@@ -15,16 +15,16 @@ const navLinks = [
 
 const workflowPoints = [
   {
-    title: '画板贴在代码旁',
-    body: '思路没定型时直接在右侧拖拽数组、链表或便签，不再切走页面或截图保存。',
+    title: '代码、画板、调试与 AI 同屏联动',
+    body: '右侧直接拖拽数据结构与手绘推演，配合条件断点、时间轴回退、9 类结构可视化与逐行 AI 解析，思路永不中断。',
   },
   {
-    title: '调试与代码同一行',
-    body: '点击行号设置断点，步进调试时局部变量、调用栈、内存与源码高亮同步移动。',
+    title: '多文件 IDE 与五标签运行底座',
+    body: '内置文件树、快照版本恢复、语法补全与格式化，用例批测、标准输入、实时诊断与编译参数就地完成。',
   },
   {
-    title: '题库直达编码台',
-    body: '在题库选中任意题目或导入新题，代码、用例、画板与调试状态一起就位。',
+    title: '题库、STL 知识库与学习管理闭环',
+    body: '支持文本/Markdown/本地与批量导题，沉淀笔记、模板与 STL 手册，并用活跃日历、计划清单和四维统计追踪成长。',
   },
 ]
 
@@ -32,37 +32,37 @@ const surfaces = [
   {
     to: '/workspace',
     title: '编码台',
-    caption: '代码编辑、思维画板与单步调试同屏联动',
+    caption: '多文件编辑、自由画板、调试时间轴与 AI 辅助同屏完成',
     shotLight: '/shots/workspace.webp',
     shotDark: '/shots/workspace-dark.webp',
   },
   {
     to: '/overview',
-    title: '概览',
-    caption: '直接回到上次写到一半的文件与待复习队列',
+    title: '概览与计划',
+    caption: '继续最近代码与画板，打卡计划清单、活跃日历与学习总结',
     shotLight: '/shots/overview.webp',
     shotDark: '/shots/overview-dark.webp',
   },
   {
     to: '/problems',
-    title: '题库',
-    caption: '按状态与难度筛选题面，对比多种解法并一键开练',
+    title: '题库管理',
+    caption: '自定义题单、星标编辑、多渠道导入与多解法版本对比',
     shotLight: '/shots/problems.webp',
     shotDark: '/shots/problems-dark.webp',
   },
   {
     to: '/notes',
-    title: '沉淀',
-    caption: '笔记、代码片段、模板与错题本，⌘J 随时写入',
+    title: '知识库与统计',
+    caption: '分类笔记、模板复用、STL 函数参考与四维学习数据分析',
     shotLight: '/shots/notes.webp',
     shotDark: '/shots/notes-dark.webp',
   },
 ]
 
 const boundaries = [
-  '云端编译、沙盒运行与真实 LLDB 调试引擎（预留状态接口）',
-  'URL / PDF 自动题面抓取与结构化解析',
-  '跨设备账号同步与全量云端备份',
+  '云端真实 g++/clang 编译执行队列与沙盒资源隔离',
+  '基于真实 LLDB/MI 的二进制指令级单步追踪服务',
+  '跨设备账号实时同步（当前工作区完整保存于本地并支持 JSON 导出备份）',
 ]
 
 export default function LandingApp() {

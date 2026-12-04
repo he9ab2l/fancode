@@ -64,6 +64,13 @@ export const CanvasIcon = (p: P) => (
   </I>
 )
 
+export const SparkleIcon = (p: P) => (
+  <I {...p}>
+    <path d="M11 3.8l1.5 4.2 4.2 1.5-4.2 1.5L11 15.2l-1.5-4.2-4.2-1.5 4.2-1.5z" />
+    <path d="M17.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+  </I>
+)
+
 export const LibraryIcon = (p: P) => (
   <I {...p}>
     <path d="M4.5 5.5A1.5 1.5 0 0 1 6 4h3.5v16H6a1.5 1.5 0 0 1-1.5-1.5z" />
@@ -116,6 +123,22 @@ export const StepOverIcon = (p: P) => (
     <path d="M5 17a7 7 0 0 1 7-7h5.5" />
     <path d="m15 7 3 3-3 3" />
     <circle cx="7" cy="19.5" r="1.3" fill="currentColor" stroke="none" />
+  </I>
+)
+
+export const StepInIcon = (p: P) => (
+  <I {...p}>
+    <path d="M12 4v9" />
+    <path d="m8.4 9.4 3.6 3.7 3.6-3.7" />
+    <path d="M5 19h14" />
+  </I>
+)
+
+export const StepOutIcon = (p: P) => (
+  <I {...p}>
+    <path d="M12 15V6" />
+    <path d="m8.4 9.6 3.6-3.7 3.6 3.7" />
+    <path d="M5 19h14" />
   </I>
 )
 
@@ -207,6 +230,13 @@ export const UndoIcon = (p: P) => (
   </I>
 )
 
+export const RedoIcon = (p: P) => (
+  <I {...p}>
+    <path d="M19.5 9.5h-9a5 5 0 0 0 0 10H15.5" />
+    <path d="m15.5 5.5 4 4-4 4" />
+  </I>
+)
+
 export const ZoomInIcon = (p: P) => (
   <I {...p}>
     <circle cx="10.8" cy="10.8" r="6" />
@@ -240,6 +270,19 @@ export const HandIcon = (p: P) => (
   </I>
 )
 
+export const PenIcon = (p: P) => (
+  <I {...p}>
+    <path d="m15.5 5.5 3 3L8 19H5v-3z" />
+  </I>
+)
+
+export const EraserIcon = (p: P) => (
+  <I {...p}>
+    <path d="m15 5 5 5-9.5 9.5H5.5l-2-2z" />
+    <path d="M9.5 10.5 14.5 15.5" />
+  </I>
+)
+
 export const PanelLeftIcon = (p: P) => (
   <I {...p}>
     <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
@@ -257,5 +300,62 @@ export const FileIcon = (p: P) => (
   <I {...p}>
     <path d="M13.5 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.5z" />
     <path d="M13.5 3.6V8.4h5" />
+  </I>
+)
+
+export const FolderIcon = (p: P) => (
+  <I {...p}>
+    <path d="M3.5 7A2 2 0 0 1 5.5 5h3l1.8 2h8.2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+  </I>
+)
+
+export const SaveIcon = (p: P) => (
+  <I {...p}>
+    <path d="M5.5 5.5A2 2 0 0 1 7.5 3.5h7.4l3.6 3.6v11.4a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z" />
+    <path d="M8.5 3.8v4.5h6M8.5 20.2v-5.2h7v5.2" />
+  </I>
+)
+
+export const DownloadIcon = (p: P) => (
+  <I {...p}>
+    <path d="M12 4v10.5M7.8 10.6 12 14.8l4.2-4.2M4.5 19.5h15" />
+  </I>
+)
+
+export const ClockIcon = (p: P) => (
+  <I {...p}>
+    <circle cx="12" cy="12" r="8.4" />
+    <path d="M12 7.5V12l3.2 2" />
+  </I>
+)
+
+export const StarIcon = ({ filled, ...rest }: P & { filled?: boolean }) => (
+  <I {...rest}>
+    <path
+      d="m12 3.8 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z"
+      fill={filled ? 'currentColor' : 'none'}
+    />
+  </I>
+)
+
+export const LayersIcon = (p: P) => (
+  <I {...p}>
+    <path d="m12 4 8 4.2-8 4.2-8-4.2z" />
+    <path d="m4 12.2 8 4.2 8-4.2M4 16.4l8 4.2 8-4.2" />
+  </I>
+)
+
+export const ExpandIcon = (p: P) => (
+  <I {...p}>
+    <path d="M14.5 4.5H19.5V9.5M9.5 19.5H4.5V14.5M19.5 4.5 14 10M4.5 19.5 10 14" />
+  </I>
+)
+
+export const GroupIcon = (p: P) => (
+  <I {...p}>
+    <rect x="3.5" y="3.5" width="6" height="6" rx="1.4" />
+    <rect x="14.5" y="3.5" width="6" height="6" rx="1.4" />
+    <rect x="3.5" y="14.5" width="6" height="6" rx="1.4" />
+    <rect x="14.5" y="14.5" width="6" height="6" rx="1.4" />
   </I>
 )

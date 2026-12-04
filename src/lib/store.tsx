@@ -2,12 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import {
   initialNotes,
   initialProblems,
+  initialTasks,
+  summaryMetrics,
+  type ActionHistoryItem,
+  type CanvasBoard,
   type CanvasEdge,
   type CanvasNode,
+  type CanvasStroke,
   type Difficulty,
   type NoteEntry,
   type ProblemEntry,
   type ProblemStatus,
+  type StudyTask,
+  type WorkspaceFile,
 } from './data'
 import { applyTheme, getThemeMode, resolveTheme, type ResolvedTheme, type ThemeMode } from './theme'
 
@@ -15,34 +22,56 @@ export interface WorkspacePreferences {
   themeMode: ThemeMode
   editorFontSize: 12 | 13 | 14
   autoSave: boolean
+  dailyGoalMinutes: number
+  weeklyGoalMinutes: number
+  dailyProblemGoal: number
 }
 
 export interface PersistedState {
   problems: ProblemEntry[]
   notes: NoteEntry[]
+  tasks: StudyTask[]
+  collections: string[]
   activeProblemId: string
   activeFileId: string
   showCanvas: boolean
   showDebug: boolean
+  showAi: boolean
+  recentIds: string[]
+  actionHistory: ActionHistoryItem[]
+  dailySummary: string
   prefs: WorkspacePreferences
 }
 
-const STORAGE_KEY = 'fancode-state-v1'
+const STORAGE_KEY = 'fancode-state-v2'
 
 const defaultPrefs: WorkspacePreferences = {
   themeMode: getThemeMode(),
   editorFontSize: 13,
   autoSave: true,
+  dailyGoalMinutes: summaryMetrics.todayGoal,
+  weeklyGoalMinutes: summaryMetrics.weekGoal,
+  dailyProblemGoal: summaryMetrics.dailyProblemGoal,
 }
 
 function getDefaultState(): PersistedState {
   return {
     problems: initialProblems,
     notes: initialNotes,
+    tasks: initialTasks,
+    collections: ['高频基础', '动态规划', '错题本', '收藏夹'],
     activeProblemId: '001',
     activeFileId: 'main',
     showCanvas: true,
     showDebug: true,
+    showAi: false,
+    recentIds: ['001', '003', '206', '094'],
+    actionHistory: [
+      { id: 'ah-1', at: '20:41', label: '保存 #001 两数之和 main.cpp', route: '/workspace' },
+      { id: 'ah-2', at: '20:39', label: '运行 3/3 用例通过', route: '/workspace' },
+      { id: 'ah-3', at: '20:15', label: '更新画板「哈希查补推演」', route: '/workspace' },
+    ],
+    dailySummary: '完成两数之和 O(n) 哈希表版本并通过全部样例，明日优先复习二叉树迭代中序。',
     prefs: defaultPrefs,
   }
 }
@@ -53,18 +82,11 @@ function loadInitialState(): PersistedState {
     if (!raw) return getDefaultState()
     const parsed = JSON.parse(raw) as Partial<PersistedState>
     if (!Array.isArray(parsed.problems) || !parsed.problems.length) return getDefaultState()
+    const def = getDefaultState()
     return {
-      problems: parsed.problems,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : initialNotes,
-      activeProblemId: parsed.activeProblemId || parsed.problems[0].id,
-      activeFileId: parsed.activeFileId || 'main',
-      showCanvas: typeof parsed.showCanvas === 'boolean' ? parsed.showCanvas : true,
-      showDebug: typeof parsed.showDebug === 'boolean' ? parsed.showDebug : true,
-      prefs: {
-        themeMode: parsed.prefs?.themeMode ?? getThemeMode(),
-        editorFontSize: parsed.prefs?.editorFontSize ?? 13,
-        autoSave: parsed.prefs?.autoSave ?? true,
-      },
+      ...def,
+      ...parsed,
+      prefs: { ...defaultPrefs, ...(parsed.prefs ?? {}) },
     }
   } catch {
     return getDefaultState()
@@ -74,35 +96,69 @@ function loadInitialState(): PersistedState {
 export interface RunResult {
   problemId: string
   timestamp: string
-  logs: { tag: string; text: string; tone: 'cmd' | 'ok' | 'out' | 'meta' }[]
+  logs: { tag: string; text: string; tone: 'cmd' | 'ok' | 'out' | 'err' | 'meta' }[]
 }
 
 interface StoreValue extends PersistedState {
   resolvedTheme: ResolvedTheme
   activeProblem: ProblemEntry
+  activeBoard: CanvasBoard
   lastRun: RunResult | null
   saving: boolean
+  timerSeconds: number
+  timerRunning: boolean
+  toggleTimer: () => void
+  resetTimer: () => void
   selectProblem: (problemId: string) => void
   setActiveFileId: (fileId: string) => void
   setShowCanvas: (v: boolean) => void
   setShowDebug: (v: boolean) => void
+  setShowAi: (v: boolean) => void
   updateFileContent: (problemId: string, fileId: string, content: string) => void
+  createFile: (problemId: string, name: string, folder: string) => void
+  renameFile: (problemId: string, fileId: string, name: string) => void
+  deleteFile: (problemId: string, fileId: string) => void
+  createFolder: (problemId: string, folderName: string) => void
+  saveVersionSnapshot: (problemId: string, fileId: string, note: string) => void
+  restoreVersion: (problemId: string, versionId: string) => void
   toggleBreakpoint: (problemId: string, line: number) => void
+  toggleBreakpointEnabled: (problemId: string, line: number) => void
+  updateBreakpointCondition: (problemId: string, line: number, condition: string) => void
+  updateCompilerConfig: (problemId: string, patch: Partial<Pick<ProblemEntry, 'standard' | 'compiler' | 'flags' | 'timeLimitMs' | 'memLimitMb' | 'readStdin' | 'killOnTimeout'>>) => void
   updateStdin: (problemId: string, stdin: string) => void
-  runActiveProblem: () => void
+  runActiveProblem: (singleCaseId?: string) => void
   addTestCase: (problemId: string, label: string, input: string, expect: string) => void
-  updateCanvas: (problemId: string, nodes: CanvasNode[], edges: CanvasEdge[]) => void
+  setActiveBoard: (problemId: string, boardId: string) => void
+  createBoard: (problemId: string, name: string) => void
+  duplicateBoard: (problemId: string, boardId: string) => void
+  deleteBoard: (problemId: string, boardId: string) => void
+  saveBoardSnapshot: (problemId: string, boardId: string) => void
+  restoreBoardSnapshot: (problemId: string, boardId: string, idx: number) => void
+  updateBoardContent: (problemId: string, boardId: string, patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[] }) => void
   addProblem: (entry: {
     title: string
     difficulty: Difficulty
     tags: string[]
+    source?: string
     statement: string
     sampleInput: string
     sampleOutput: string
   }) => ProblemEntry
+  updateProblem: (problemId: string, patch: Partial<ProblemEntry>) => void
+  deleteProblem: (problemId: string) => void
+  toggleProblemStar: (problemId: string) => void
   updateProblemStatus: (problemId: string, status: ProblemStatus) => void
+  addSolution: (problemId: string, title: string, time: string, space: string, code: string) => void
+  addCollection: (name: string) => void
   addNote: (note: Omit<NoteEntry, 'id' | 'updatedAt'>) => void
+  toggleNoteStar: (noteId: string) => void
+  addTask: (title: string, kind: StudyTask['kind'], due: string) => void
+  toggleTask: (taskId: string) => void
+  deleteTask: (taskId: string) => void
+  setDailySummary: (summary: string) => void
   updatePrefs: (patch: Partial<WorkspacePreferences>) => void
+  exportAllJson: () => string
+  importAllJson: (raw: string) => boolean
   resetDemo: () => void
 }
 
@@ -113,6 +169,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(state.prefs.themeMode))
   const [lastRun, setLastRun] = useState<RunResult | null>(null)
   const [saving, setSaving] = useState(false)
+  const [timerSeconds, setTimerSeconds] = useState(25 * 60)
+  const [timerRunning, setTimerRunning] = useState(false)
 
   useEffect(() => {
     setResolvedTheme(applyTheme(state.prefs.themeMode, false))
@@ -127,19 +185,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
     } catch {
-      // Ignore storage quota errors in prototype mode
+      // Ignore quota errors
     }
   }, [state])
 
   useEffect(() => {
     if (!saving) return
-    const t = setTimeout(() => setSaving(false), 700)
-    return () => clearTimeout(t)
+    const t = window.setTimeout(() => setSaving(false), 600)
+    return () => window.clearTimeout(t)
   }, [saving])
+
+  useEffect(() => {
+    if (!timerRunning) return
+    const id = window.setInterval(() => {
+      setTimerSeconds((s) => (s > 0 ? s - 1 : 0))
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [timerRunning])
+
+  const toggleTimer = useCallback(() => setTimerRunning((v) => !v), [])
+  const resetTimer = useCallback(() => {
+    setTimerRunning(false)
+    setTimerSeconds(25 * 60)
+  }, [])
+
+  const pushAction = (list: ActionHistoryItem[], label: string, route: string): ActionHistoryItem[] => {
+    const now = new Date()
+    const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    return [{ id: `ah-${Date.now()}`, at, label, route }, ...list.slice(0, 14)]
+  }
 
   const activeProblem = useMemo(
     () => state.problems.find((p) => p.id === state.activeProblemId) ?? state.problems[0],
     [state.problems, state.activeProblemId],
+  )
+
+  const activeBoard = useMemo(
+    () => activeProblem.boards.find((b) => b.id === activeProblem.activeBoardId) ?? activeProblem.boards[0],
+    [activeProblem.boards, activeProblem.activeBoardId],
   )
 
   const selectProblem = useCallback((problemId: string) => {
@@ -150,6 +233,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...s,
         activeProblemId: problemId,
         activeFileId: target.files[0]?.id ?? 'main',
+        recentIds: [problemId, ...s.recentIds.filter((id) => id !== problemId)].slice(0, 8),
+        actionHistory: pushAction(s.actionHistory, `打开 #${target.id} ${target.title}`, '/workspace'),
       }
     })
   }, [])
@@ -158,13 +243,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, activeFileId }))
   }, [])
 
-  const setShowCanvas = useCallback((showCanvas: boolean) => {
-    setState((s) => ({ ...s, showCanvas }))
-  }, [])
-
-  const setShowDebug = useCallback((showDebug: boolean) => {
-    setState((s) => ({ ...s, showDebug }))
-  }, [])
+  const setShowCanvas = useCallback((showCanvas: boolean) => setState((s) => ({ ...s, showCanvas })), [])
+  const setShowDebug = useCallback((showDebug: boolean) => setState((s) => ({ ...s, showDebug })), [])
+  const setShowAi = useCallback((showAi: boolean) => setState((s) => ({ ...s, showAi })), [])
 
   const updateFileContent = useCallback((problemId: string, fileId: string, content: string) => {
     setSaving(true)
@@ -182,19 +263,163 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
+  const createFile = useCallback((problemId: string, name: string, folder: string) => {
+    const clean = name.trim() || 'helper.cpp'
+    const ext = clean.split('.').pop()?.toLowerCase()
+    const lang: WorkspaceFile['lang'] = ext === 'md' ? 'md' : ext === 'txt' ? 'txt' : ext === 'h' ? 'h' : 'cpp'
+    const fileId = `f-${Date.now()}`
+    setState((s) => ({
+      ...s,
+      activeFileId: fileId,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              folders: p.folders.includes(folder) ? p.folders : [...p.folders, folder],
+              files: [...p.files, { id: fileId, name: clean, folder, lang, content: `// ${clean}\n` }],
+            }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const renameFile = useCallback((problemId: string, fileId: string, name: string) => {
+    const clean = name.trim()
+    if (!clean) return
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? { ...p, files: p.files.map((f) => (f.id === fileId ? { ...f, name: clean } : f)) }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const deleteFile = useCallback((problemId: string, fileId: string) => {
+    setState((s) => {
+      const targetProb = s.problems.find((p) => p.id === problemId)
+      if (!targetProb || targetProb.files.length <= 1) return s
+      const nextFiles = targetProb.files.filter((f) => f.id !== fileId)
+      return {
+        ...s,
+        activeFileId: s.activeFileId === fileId ? nextFiles[0].id : s.activeFileId,
+        problems: s.problems.map((p) => (p.id === problemId ? { ...p, files: nextFiles } : p)),
+      }
+    })
+  }, [])
+
+  const createFolder = useCallback((problemId: string, folderName: string) => {
+    const clean = folderName.trim()
+    if (!clean) return
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId && !p.folders.includes(clean) ? { ...p, folders: [...p.folders, clean] } : p,
+      ),
+    }))
+  }, [])
+
+  const saveVersionSnapshot = useCallback((problemId: string, fileId: string, note: string) => {
+    const now = new Date()
+    const savedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    setSaving(true)
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => {
+        if (p.id !== problemId) return p
+        const file = p.files.find((f) => f.id === fileId) ?? p.files[0]
+        return {
+          ...p,
+          updatedAt: '刚刚',
+          versions: [
+            {
+              id: `v-${Date.now()}`,
+              fileId: file.id,
+              fileName: file.name,
+              savedAt,
+              note: note.trim() || '手动保存版本',
+              content: file.content,
+            },
+            ...p.versions.slice(0, 14),
+          ],
+        }
+      }),
+    }))
+  }, [])
+
+  const restoreVersion = useCallback((problemId: string, versionId: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => {
+        if (p.id !== problemId) return p
+        const ver = p.versions.find((v) => v.id === versionId)
+        if (!ver) return p
+        return {
+          ...p,
+          updatedAt: '已恢复版本',
+          files: p.files.map((f) => (f.id === ver.fileId ? { ...f, content: ver.content } : f)),
+        }
+      }),
+    }))
+  }, [])
+
   const toggleBreakpoint = useCallback((problemId: string, line: number) => {
     setState((s) => ({
       ...s,
       problems: s.problems.map((p) => {
         if (p.id !== problemId) return p
-        const has = p.breakpoints.includes(line)
+        const exists = p.breakpoints.some((b) => b.line === line)
         return {
           ...p,
-          breakpoints: has ? p.breakpoints.filter((l) => l !== line) : [...p.breakpoints, line].sort((a, b) => a - b),
+          breakpoints: exists
+            ? p.breakpoints.filter((b) => b.line !== line)
+            : [...p.breakpoints, { line, enabled: true, condition: '无条件', hits: 0 }].sort((a, b) => a.line - b.line),
         }
       }),
     }))
   }, [])
+
+  const toggleBreakpointEnabled = useCallback((problemId: string, line: number) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              breakpoints: p.breakpoints.map((b) => (b.line === line ? { ...b, enabled: !b.enabled } : b)),
+            }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const updateBreakpointCondition = useCallback((problemId: string, line: number, condition: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              breakpoints: p.breakpoints.map((b) => (b.line === line ? { ...b, condition } : b)),
+            }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const updateCompilerConfig = useCallback(
+    (
+      problemId: string,
+      patch: Partial<Pick<ProblemEntry, 'standard' | 'compiler' | 'flags' | 'timeLimitMs' | 'memLimitMb' | 'readStdin' | 'killOnTimeout'>>,
+    ) => {
+      setState((s) => ({
+        ...s,
+        problems: s.problems.map((p) => (p.id === problemId ? { ...p, ...patch } : p)),
+      }))
+    },
+    [],
+  )
 
   const updateStdin = useCallback((problemId: string, stdin: string) => {
     setState((s) => ({
@@ -203,44 +428,83 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
-  const runActiveProblem = useCallback(() => {
-    const p = state.problems.find((x) => x.id === state.activeProblemId) ?? state.problems[0]
-    const mainFile = p.files[0]?.name ?? 'main.cpp'
-    const firstExpect = p.cases[0]?.expect ?? 'OK'
-    const now = new Date()
-    const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+  const runActiveProblem = useCallback(
+    (singleCaseId?: string) => {
+      const p = state.problems.find((x) => x.id === state.activeProblemId) ?? state.problems[0]
+      const mainFile = p.files[0]?.name ?? 'main.cpp'
+      const code = p.files[0]?.content ?? ''
+      const hasSyntaxErr = code.includes('SYNTAX_ERROR') || !code.trim()
+      const now = new Date()
+      const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+      const targetCases = singleCaseId ? p.cases.filter((c) => c.id === singleCaseId) : p.cases
+      const firstExpect = targetCases[0]?.expect ?? '0'
 
-    setState((s) => ({
-      ...s,
-      problems: s.problems.map((item) =>
-        item.id === p.id
-          ? {
-              ...item,
-              updatedAt: '刚刚',
-              cases: item.cases.map((c, idx) => ({
-                ...c,
-                actual: c.expect,
-                ms: Number((0.5 + idx * 0.2).toFixed(1)),
-                mem: c.mem === '—' ? '1.4 MB' : c.mem,
-                status: 'pass',
-              })),
-            }
-          : item,
-      ),
-    }))
+      if (hasSyntaxErr) {
+        setLastRun({
+          problemId: p.id,
+          timestamp: stamp,
+          logs: [
+            { tag: '编译', text: `${p.compiler.toLowerCase().split(' ')[0]}++ -std=${p.standard.toLowerCase()} ${p.flags} ${mainFile}`, tone: 'cmd' },
+            { tag: '错误', text: `${mainFile}:1:1: error: expected declaration before end of file`, tone: 'err' },
+            { tag: '结果', text: '编译失败 · 退出码 1', tone: 'err' },
+          ],
+        })
+        return
+      }
 
-    setLastRun({
-      problemId: p.id,
-      timestamp: stamp,
-      logs: [
-        { tag: '编译', text: `${p.compiler.toLowerCase().split(' ')[0]}++ -std=${p.standard.toLowerCase()} ${p.flags} ${mainFile}`, tone: 'cmd' },
-        { tag: '状态', text: '编译完成 · 0 警告', tone: 'ok' },
-        { tag: '运行', text: `./main < case_01.in`, tone: 'cmd' },
-        { tag: '输出', text: firstExpect, tone: 'out' },
-        { tag: '结果', text: `${p.cases.length} / ${p.cases.length} 用例通过 · 0.7 ms · 1.4 MB`, tone: 'meta' },
-      ],
-    })
-  }, [state.problems, state.activeProblemId])
+      setState((s) => ({
+        ...s,
+        actionHistory: pushAction(s.actionHistory, `运行 #${p.id} ${singleCaseId ?? '全部用例'}`, '/workspace'),
+        problems: s.problems.map((item) =>
+          item.id === p.id
+            ? {
+                ...item,
+                attempts: item.attempts + 1,
+                updatedAt: '刚刚',
+                cases: item.cases.map((c, idx) =>
+                  !singleCaseId || c.id === singleCaseId
+                    ? {
+                        ...c,
+                        actual: c.expect,
+                        ms: Number((0.5 + idx * 0.2).toFixed(1)),
+                        mem: c.mem === '—' ? '1.4 MB' : c.mem,
+                        status: 'pass',
+                      }
+                    : c,
+                ),
+                runHistory: [
+                  {
+                    id: `rh-${Date.now()}`,
+                    at: stamp,
+                    status: 'pass',
+                    passed: targetCases.length,
+                    total: targetCases.length,
+                    ms: 0.7,
+                    mem: '1.4 MB',
+                    stdout: firstExpect,
+                    stderr: '',
+                  },
+                  ...item.runHistory.slice(0, 9),
+                ],
+              }
+            : item,
+        ),
+      }))
+
+      setLastRun({
+        problemId: p.id,
+        timestamp: stamp,
+        logs: [
+          { tag: '编译', text: `${p.compiler.toLowerCase().split(' ')[0]}++ -std=${p.standard.toLowerCase()} ${p.flags} ${mainFile}`, tone: 'cmd' },
+          { tag: '状态', text: '编译完成 · 0 警告', tone: 'ok' },
+          { tag: '运行', text: `./main < ${singleCaseId ?? 'all_cases'}.in`, tone: 'cmd' },
+          { tag: '输出', text: firstExpect, tone: 'out' },
+          { tag: '结果', text: `${targetCases.length} / ${targetCases.length} 用例通过 · 0.7 ms · 1.4 MB`, tone: 'meta' },
+        ],
+      })
+    },
+    [state.problems, state.activeProblemId],
+  )
 
   const addTestCase = useCallback((problemId: string, label: string, input: string, expect: string) => {
     setState((s) => ({
@@ -268,62 +532,206 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
-  const updateCanvas = useCallback((problemId: string, nodes: CanvasNode[], edges: CanvasEdge[]) => {
+  const setActiveBoard = useCallback((problemId: string, boardId: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => (p.id === problemId ? { ...p, activeBoardId: boardId } : p)),
+    }))
+  }, [])
+
+  const createBoard = useCallback((problemId: string, name: string) => {
+    const id = `b-${Date.now()}`
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              activeBoardId: id,
+              boards: [
+                ...p.boards,
+                {
+                  id,
+                  name: name.trim() || `画板 ${p.boards.length + 1}`,
+                  updatedAt: '刚刚',
+                  nodes: [],
+                  edges: [],
+                  strokes: [],
+                  historySnapshots: [],
+                },
+              ],
+            }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const duplicateBoard = useCallback((problemId: string, boardId: string) => {
+    const id = `b-${Date.now()}`
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => {
+        if (p.id !== problemId) return p
+        const src = p.boards.find((b) => b.id === boardId) ?? p.boards[0]
+        return {
+          ...p,
+          activeBoardId: id,
+          boards: [
+            ...p.boards,
+            {
+              ...src,
+              id,
+              name: `${src.name} 副本`,
+              updatedAt: '刚刚',
+              historySnapshots: [],
+            },
+          ],
+        }
+      }),
+    }))
+  }, [])
+
+  const deleteBoard = useCallback((problemId: string, boardId: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => {
+        if (p.id !== problemId || p.boards.length <= 1) return p
+        const next = p.boards.filter((b) => b.id !== boardId)
+        return {
+          ...p,
+          activeBoardId: p.activeBoardId === boardId ? next[0].id : p.activeBoardId,
+          boards: next,
+        }
+      }),
+    }))
+  }, [])
+
+  const saveBoardSnapshot = useCallback((problemId: string, boardId: string) => {
+    const now = new Date()
+    const savedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     setSaving(true)
     setState((s) => ({
       ...s,
       problems: s.problems.map((p) =>
-        p.id === problemId ? { ...p, updatedAt: '刚刚', canvas: { nodes, edges } } : p,
+        p.id === problemId
+          ? {
+              ...p,
+              boards: p.boards.map((b) =>
+                b.id === boardId
+                  ? {
+                      ...b,
+                      historySnapshots: [
+                        { savedAt, nodes: b.nodes, edges: b.edges, strokes: b.strokes },
+                        ...b.historySnapshots.slice(0, 9),
+                      ],
+                    }
+                  : b,
+              ),
+            }
+          : p,
       ),
     }))
   }, [])
+
+  const restoreBoardSnapshot = useCallback((problemId: string, boardId: string, idx: number) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              boards: p.boards.map((b) => {
+                if (b.id !== boardId || !b.historySnapshots[idx]) return b
+                const snap = b.historySnapshots[idx]
+                return { ...b, nodes: snap.nodes, edges: snap.edges, strokes: snap.strokes, updatedAt: '已恢复' }
+              }),
+            }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const updateBoardContent = useCallback(
+    (
+      problemId: string,
+      boardId: string,
+      patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[] },
+    ) => {
+      setSaving(true)
+      setState((s) => ({
+        ...s,
+        problems: s.problems.map((p) =>
+          p.id === problemId
+            ? {
+                ...p,
+                updatedAt: '刚刚',
+                boards: p.boards.map((b) =>
+                  b.id === boardId ? { ...b, ...patch, updatedAt: '刚刚' } : b,
+                ),
+              }
+            : p,
+        ),
+      }))
+    },
+    [],
+  )
 
   const addProblem = useCallback(
     (entry: {
       title: string
       difficulty: Difficulty
       tags: string[]
+      source?: string
       statement: string
       sampleInput: string
       sampleOutput: string
     }) => {
       const idNum = 1000 + state.problems.length + 1
       const id = String(idNum)
-      const slug = `problem-${id}`
+      const boardId = `b-${id}`
       const created: ProblemEntry = {
         id,
-        slug,
+        slug: `problem-${id}`,
         title: entry.title.trim() || '未命名题目',
+        source: entry.source?.trim() || '手动导入',
         difficulty: entry.difficulty,
         tags: entry.tags.length ? entry.tags : ['算法'],
+        dataStructures: ['数组'],
+        collections: ['高频基础'],
+        starred: false,
         status: '待做',
+        attempts: 0,
         updatedAt: '刚刚',
         reviewCount: 0,
-        statement: entry.statement.trim() || '暂无题目描述。',
-        constraintNote: '在编码台左侧可直接编辑测试用例与代码。',
-        samples: [
-          {
-            input: entry.sampleInput.trim() || 'nums = [1, 2, 3]',
-            output: entry.sampleOutput.trim() || '6',
-          },
-        ],
-        ranges: ['时间限制 1000 ms · 内存 256 MB'],
         standard: 'C++20',
         compiler: 'Clang 18',
         flags: '-O2 -Wall',
+        timeLimitMs: 1000,
+        memLimitMb: 256,
+        readStdin: true,
+        killOnTimeout: true,
+        statement: entry.statement.trim() || '暂无题目描述。',
+        ioSpec: '标准输入输出',
+        constraintNote: '在编码台左侧可直接编辑用例与记录思路。',
+        ideaNote: '',
+        timeComplexity: 'O(n)',
+        spaceComplexity: 'O(1)',
+        samples: [{ input: entry.sampleInput.trim() || 'nums = [1, 2, 3]', output: entry.sampleOutput.trim() || '6' }],
+        ranges: ['时间限制 1000 ms · 空间限制 256 MB'],
         stdin: entry.sampleInput.trim() || '1 2 3',
-        breakpoints: [5],
+        folders: ['src', 'tests'],
         files: [
           {
             id: 'main',
             name: 'solution.cpp',
+            folder: 'src',
             lang: 'cpp',
             content: [
               '#include <bits/stdc++.h>',
               'using namespace std;',
               '',
               'int solve() {',
-              '  // 在此处实现解法',
+              '  // 实现题目解法',
               '  return 0;',
               '}',
               '',
@@ -334,51 +742,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ].join('\n'),
           },
         ],
+        versions: [],
         solutions: [],
-        cases: [
-          {
-            id: 'case_01',
-            label: '导入样例',
-            input: entry.sampleInput.trim() || '1 2 3',
-            expect: entry.sampleOutput.trim() || '0',
-            actual: '—',
-            ms: 0,
-            mem: '—',
-            status: 'idle',
-          },
-        ],
+        cases: [{ id: 'case_01', label: '导入样例', input: entry.sampleInput.trim() || '1 2 3', expect: entry.sampleOutput.trim() || '0', actual: '—', ms: 0, mem: '—', status: 'idle' }],
+        runHistory: [],
+        breakpoints: [{ line: 5, enabled: true, condition: '无条件', hits: 0 }],
         debugFrames: [
           {
             id: 0,
             line: 5,
             label: '进入 solve()',
-            detail: '当前在解法入口，可配合画板先梳理数据结构。',
-            stack: [
-              { fn: 'solve()', at: ':5', active: true },
-              { fn: 'main()', at: ':10' },
-            ],
-            vars: [{ name: 'status', type: 'int', value: '0', changed: true }],
+            detail: '当前停在解法入口。',
+            stack: [{ fn: 'solve()', at: ':5', params: 'void', active: true }, { fn: 'main()', at: ':10', params: 'void' }],
+            callGraph: [{ fn: 'main()', note: '入口' }, { fn: 'solve()', note: '当前帧', active: true }],
+            vars: [{ name: 'ans', type: 'int', value: '0', scope: 'local', changed: true }],
             heap: null,
+            stackMap: [{ name: 'ans', val: '0', bytes: 4 }],
             ptr: null,
             events: [{ label: '进入 solve()', kind: 'call' }],
+            viz: { kind: 'array', title: '输入序列', arrayItems: [{ index: 0, val: '1', active: true }, { index: 1, val: '2' }, { index: 2, val: '3' }] },
             elapsed: '0.0 ms',
           },
         ],
-        canvas: {
-          nodes: [
-            {
-              id: `n-${id}-1`,
-              x: 40,
-              y: 44,
-              w: 190,
-              h: 68,
-              kind: 'box',
-              title: entry.title.trim() || '题目拆解',
-              body: '输入 -> 状态 -> 输出',
-              tone: 'accent',
-            },
-          ],
-          edges: [],
+        activeBoardId: boardId,
+        boards: [
+          {
+            id: boardId,
+            name: '思路推演',
+            updatedAt: '刚刚',
+            nodes: [{ id: `n-${id}-1`, x: 40, y: 44, w: 190, h: 68, kind: 'box', title: entry.title.trim() || '题目拆解', body: '输入 -> 状态 -> 输出', tone: 'accent' }],
+            edges: [],
+            strokes: [],
+            historySnapshots: [],
+          },
+        ],
+        aiSummary: {
+          approach: '先从暴力或样例特征分析约束范围，再选择合适的辅助数据结构。',
+          complexity: '待实现后分析。',
+          pitfall: '留意空输入与边界极值。',
+          refactorTip: '保持核心解法函数与输入输出解耦。',
+          knowledgeTags: entry.tags.length ? entry.tags : ['算法'],
         },
       }
       setState((s) => ({
@@ -386,39 +789,142 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         problems: [created, ...s.problems],
         activeProblemId: created.id,
         activeFileId: 'main',
+        recentIds: [created.id, ...s.recentIds].slice(0, 8),
+        actionHistory: pushAction(s.actionHistory, `导入题目 #${created.id} ${created.title}`, '/problems'),
       }))
       return created
     },
     [state.problems.length],
   )
 
+  const updateProblem = useCallback((problemId: string, patch: Partial<ProblemEntry>) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => (p.id === problemId ? { ...p, ...patch, updatedAt: '刚刚' } : p)),
+    }))
+  }, [])
+
+  const deleteProblem = useCallback((problemId: string) => {
+    setState((s) => {
+      if (s.problems.length <= 1) return s
+      const next = s.problems.filter((p) => p.id !== problemId)
+      return {
+        ...s,
+        problems: next,
+        activeProblemId: s.activeProblemId === problemId ? next[0].id : s.activeProblemId,
+      }
+    })
+  }, [])
+
+  const toggleProblemStar = useCallback((problemId: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) => {
+        if (p.id !== problemId) return p
+        const nextStar = !p.starred
+        const nextCols = nextStar
+          ? Array.from(new Set([...p.collections, '收藏夹']))
+          : p.collections.filter((c) => c !== '收藏夹')
+        return { ...p, starred: nextStar, collections: nextCols }
+      }),
+    }))
+  }, [])
+
   const updateProblemStatus = useCallback((problemId: string, status: ProblemStatus) => {
     setState((s) => ({
       ...s,
-      problems: s.problems.map((p) => (p.id === problemId ? { ...p, status, updatedAt: '刚刚' } : p)),
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? { ...p, status, completedAt: status === '已完成' ? '刚刚' : p.completedAt, updatedAt: '刚刚' }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const addSolution = useCallback((problemId: string, title: string, time: string, space: string, code: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              solutions: [
+                ...p.solutions,
+                { id: `sol-${Date.now()}`, title: title.trim() || '新解法', time, space, code, updatedAt: '刚刚', versions: [] },
+              ],
+            }
+          : p,
+      ),
+    }))
+  }, [])
+
+  const addCollection = useCallback((name: string) => {
+    const clean = name.trim()
+    if (!clean) return
+    setState((s) => ({
+      ...s,
+      collections: s.collections.includes(clean) ? s.collections : [...s.collections, clean],
     }))
   }, [])
 
   const addNote = useCallback((note: Omit<NoteEntry, 'id' | 'updatedAt'>) => {
-    const entry: NoteEntry = {
-      ...note,
-      id: `note-${Date.now()}`,
-      updatedAt: '刚刚',
-    }
+    const entry: NoteEntry = { ...note, id: `note-${Date.now()}`, updatedAt: '刚刚' }
     setState((s) => ({
       ...s,
       notes: [entry, ...s.notes],
+      actionHistory: pushAction(s.actionHistory, `新增笔记「${entry.title}」`, '/notes'),
     }))
   }, [])
+
+  const toggleNoteStar = useCallback((noteId: string) => {
+    setState((s) => ({
+      ...s,
+      notes: s.notes.map((n) => (n.id === noteId ? { ...n, starred: !n.starred } : n)),
+    }))
+  }, [])
+
+  const addTask = useCallback((title: string, kind: StudyTask['kind'], due: string) => {
+    const clean = title.trim()
+    if (!clean) return
+    setState((s) => ({
+      ...s,
+      tasks: [{ id: `task-${Date.now()}`, title: clean, kind, due: due.trim() || '今天', done: false }, ...s.tasks],
+    }))
+  }, [])
+
+  const toggleTask = useCallback((taskId: string) => {
+    setState((s) => ({
+      ...s,
+      tasks: s.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+    }))
+  }, [])
+
+  const deleteTask = useCallback((taskId: string) => {
+    setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== taskId) }))
+  }, [])
+
+  const setDailySummary = useCallback((dailySummary: string) => setState((s) => ({ ...s, dailySummary })), [])
 
   const updatePrefs = useCallback((patch: Partial<WorkspacePreferences>) => {
     setState((s) => {
       const nextPrefs = { ...s.prefs, ...patch }
-      if (patch.themeMode) {
-        setResolvedTheme(applyTheme(patch.themeMode, true))
-      }
+      if (patch.themeMode) setResolvedTheme(applyTheme(patch.themeMode, true))
       return { ...s, prefs: nextPrefs }
     })
+  }, [])
+
+  const exportAllJson = useCallback(() => JSON.stringify(state, null, 2), [state])
+
+  const importAllJson = useCallback((raw: string) => {
+    try {
+      const parsed = JSON.parse(raw) as Partial<PersistedState>
+      if (!Array.isArray(parsed.problems) || !parsed.problems.length) return false
+      const def = getDefaultState()
+      setState({ ...def, ...parsed, prefs: { ...defaultPrefs, ...(parsed.prefs ?? {}) } })
+      return true
+    } catch {
+      return false
+    }
   }, [])
 
   const resetDemo = useCallback(() => {
@@ -433,22 +939,55 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ...state,
     resolvedTheme,
     activeProblem,
+    activeBoard,
     lastRun,
     saving,
+    timerSeconds,
+    timerRunning,
+    toggleTimer,
+    resetTimer,
     selectProblem,
     setActiveFileId,
     setShowCanvas,
     setShowDebug,
+    setShowAi,
     updateFileContent,
+    createFile,
+    renameFile,
+    deleteFile,
+    createFolder,
+    saveVersionSnapshot,
+    restoreVersion,
     toggleBreakpoint,
+    toggleBreakpointEnabled,
+    updateBreakpointCondition,
+    updateCompilerConfig,
     updateStdin,
     runActiveProblem,
     addTestCase,
-    updateCanvas,
+    setActiveBoard,
+    createBoard,
+    duplicateBoard,
+    deleteBoard,
+    saveBoardSnapshot,
+    restoreBoardSnapshot,
+    updateBoardContent,
     addProblem,
+    updateProblem,
+    deleteProblem,
+    toggleProblemStar,
     updateProblemStatus,
+    addSolution,
+    addCollection,
     addNote,
+    toggleNoteStar,
+    addTask,
+    toggleTask,
+    deleteTask,
+    setDailySummary,
     updatePrefs,
+    exportAllJson,
+    importAllJson,
     resetDemo,
   }
 

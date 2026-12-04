@@ -1,9 +1,9 @@
 /* =========================================================================
-   Overview — Focused resume entry + review & workspace list
+   Overview — Focused resume entry + goals, heatmap, tasks & review lists
    ========================================================================= */
 
 .ov {
-  max-width: 1080px;
+  max-width: 1120px;
   margin-inline: auto;
   display: flex;
   flex-direction: column;
@@ -23,17 +23,23 @@
   letter-spacing: -0.02em;
 }
 
+.ov-quick-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .ov-resume {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   overflow: hidden;
 }
 
 .ov-resume-meta {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 18px;
+  gap: 9px;
+  padding: 16px 18px;
 }
 
 .ov-resume-top {
@@ -45,9 +51,36 @@
 }
 
 .ov-resume-meta h2 {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+
+.ov-board-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: start;
+  transition: border-color 140ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ov-board-chip:hover {
+    border-color: var(--line-2);
+  }
+}
+
+.ov-board-chip em {
+  margin-inline-start: auto;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--faint);
 }
 
 .ov-chips {
@@ -61,7 +94,7 @@
   align-items: center;
   gap: 8px;
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 6px;
 }
 
 .ov-resume-code {
@@ -72,17 +105,18 @@
   min-width: 0;
 }
 
+/* 6-metric strip */
 .ov-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .ov-cell {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 14px 18px;
-  font-size: 12px;
+  padding: 12px 14px;
+  font-size: 11.5px;
 }
 
 .ov-cell + .ov-cell {
@@ -90,18 +124,150 @@
 }
 
 .ov-cell b {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 620;
   letter-spacing: -0.02em;
 }
 
 .ov-cell em {
   font-style: normal;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 450;
   color: var(--muted);
 }
 
+/* middle tasks + calendar + summary */
+.ov-mid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.ov-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ov-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ov-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ov-pill.is-active {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.ov-task-form {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 32px;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ov-task-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  font-size: 12.5px;
+}
+
+.ov-task-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ov-task-list li.is-done .ov-task-text {
+  text-decoration: line-through;
+  color: var(--faint);
+}
+
+.ov-task-check {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid var(--line-2);
+  color: var(--surface);
+  flex: none;
+}
+
+.ov-task-list li.is-done .ov-task-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ov-task-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.ov-task-due {
+  font-size: 11px;
+  flex: none;
+}
+
+.ov-task-go,
+.ov-task-del {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--faint);
+  flex: none;
+}
+
+@media (hover: hover) {
+  .ov-task-go:hover,
+  .ov-task-del:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+}
+
+.ov-cal-body,
+.ov-summary-body {
+  padding: 14px 16px;
+}
+
+.ov-text-btn {
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+
+.ov-summary-area {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  padding: 9px 11px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  outline: none;
+}
+
+.ov-summary-area:focus {
+  border-color: var(--accent);
+}
+
+/* bottom 2-col lists */
 .ov-lists {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -117,7 +283,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 11px 16px;
+  padding: 10px 16px;
   text-align: start;
   transition: background-color 120ms var(--ease-out);
 }
@@ -157,25 +323,45 @@
   flex: none;
 }
 
-@media (max-width: 860px) {
-  .ov-resume {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 1020px) {
+  .ov-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .ov-resume-code {
-    border-inline-start: 0;
+  .ov-cell:nth-child(4) {
+    border-inline-start: none;
+  }
+  .ov-cell:nth-child(n + 4) {
     border-top: 1px solid var(--line);
   }
+}
+
+@media (max-width: 860px) {
+  .ov-resume,
+  .ov-mid,
   .ov-lists {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr;
+  }
+  .ov-resume-code {
+    border-inline-start: none;
+    border-top: 1px solid var(--line);
   }
 }
 
 @media (max-width: 600px) {
   .ov-strip {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ov-cell + .ov-cell {
-    border-inline-start: 0;
+  .ov-cell {
+    border-inline-start: none;
     border-top: 1px solid var(--line);
+  }
+  .ov-cell:nth-child(odd) {
+    border-inline-start: none;
+  }
+  .ov-cell:nth-child(even) {
+    border-inline-start: 1px solid var(--line);
+  }
+  .ov-cell:nth-child(-n + 2) {
+    border-top: none;
   }
 }

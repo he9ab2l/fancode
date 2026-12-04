@@ -1,4 +1,4 @@
-/* Code display & interactive breakpoint gutter */
+/* Code display, interactive breakpoint gutter, folding & diagnostics */
 
 .cblock {
   font-family: var(--mono);
@@ -15,21 +15,22 @@
 }
 
 .cl {
-  display: grid;
-  grid-template-columns: 18px 34px minmax(0, 1fr);
-  align-items: start;
-  padding-inline: 6px 12px;
+  display: flex;
+  align-items: baseline;
+  padding-inline: 6px 14px;
   position: relative;
 }
 
 .cl code {
   white-space: pre;
   overflow: visible;
+  padding-inline-start: 4px;
 }
 
 .cbp-btn {
-  height: 100%;
-  min-height: 1.65em;
+  width: 16px;
+  flex: none;
+  height: 1.65em;
   display: grid;
   place-items: center;
   border-radius: 4px;
@@ -54,13 +55,42 @@
   background: var(--bad);
 }
 
+.cbp-btn.is-on.is-muted::after {
+  background: transparent;
+  border: 1.5px solid var(--bad);
+}
+
 .cn {
+  width: 28px;
+  flex: none;
   text-align: end;
-  padding-inline-end: 10px;
+  padding-inline-end: 6px;
   color: var(--faint);
   font-size: 0.9em;
   user-select: none;
   font-variant-numeric: tabular-nums;
+}
+
+.cfold-btn,
+.cfold-empty {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.cfold-btn:hover {
+  color: var(--ink);
+}
+
+.cfold-pill {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .cl.is-active {
@@ -79,6 +109,11 @@
   inset-block: 0;
   width: 2.5px;
   background: var(--accent);
+}
+
+.cl.is-diag code {
+  text-decoration: underline wavy var(--bad);
+  text-underline-offset: 3px;
 }
 
 .tk-k {

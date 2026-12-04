@@ -1,11 +1,12 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import LandingApp from './pages/LandingApp'
-import OverviewApp from './pages/OverviewApp'
-import WorkspaceApp from './pages/WorkspaceApp'
-import ProblemsApp from './pages/ProblemsApp'
-import NotesApp from './pages/NotesApp'
 import { StoreProvider } from './lib/store'
+
+const OverviewApp = lazy(() => import('./pages/OverviewApp'))
+const WorkspaceApp = lazy(() => import('./pages/WorkspaceApp'))
+const ProblemsApp = lazy(() => import('./pages/ProblemsApp'))
+const NotesApp = lazy(() => import('./pages/NotesApp'))
 
 function RouteMeta() {
   const { pathname } = useLocation()
@@ -29,19 +30,21 @@ export default function App() {
   return (
     <StoreProvider>
       <RouteMeta />
-      <Routes>
-        <Route path="/" element={<LandingApp />} />
-        <Route path="/overview" element={<OverviewApp />} />
-        <Route path="/workspace" element={<WorkspaceApp />} />
-        <Route path="/problems" element={<ProblemsApp />} />
-        <Route path="/notes" element={<NotesApp />} />
-        {/* Legacy route redirects so old bookmarks keep working */}
-        <Route path="/ide" element={<Navigate to="/workspace" replace />} />
-        <Route path="/debug" element={<Navigate to="/workspace" replace />} />
-        <Route path="/canvas" element={<Navigate to="/workspace" replace />} />
-        <Route path="/knowledge" element={<Navigate to="/notes" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/" element={<LandingApp />} />
+          <Route path="/overview" element={<OverviewApp />} />
+          <Route path="/workspace" element={<WorkspaceApp />} />
+          <Route path="/problems" element={<ProblemsApp />} />
+          <Route path="/notes" element={<NotesApp />} />
+          {/* Legacy route redirects so old bookmarks keep working */}
+          <Route path="/ide" element={<Navigate to="/workspace" replace />} />
+          <Route path="/debug" element={<Navigate to="/workspace" replace />} />
+          <Route path="/canvas" element={<Navigate to="/workspace" replace />} />
+          <Route path="/knowledge" element={<Navigate to="/notes" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </StoreProvider>
   )
 }

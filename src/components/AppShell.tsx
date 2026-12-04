@@ -6,7 +6,10 @@ import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
 import PreferencesModal from './PreferencesModal'
 import {
+  CanvasIcon,
+  ClockIcon,
   CodeIcon,
+  FileIcon,
   LibraryIcon,
   Mark,
   MoonIcon,
@@ -14,6 +17,7 @@ import {
   NoteIcon,
   OverviewIcon,
   PlusIcon,
+  RestartIcon,
   SearchIcon,
   SettingsIcon,
   SunIcon,
@@ -32,6 +36,12 @@ const navItems = [
   { value: 'notes', to: '/notes', label: '沉淀', icon: <NoteIcon /> },
 ]
 
+function formatTimer(sec: number) {
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
 export default function AppShell({
   tools,
   children,
@@ -43,9 +53,10 @@ export default function AppShell({
 }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { resolvedTheme, updatePrefs } = useStore()
+  const { resolvedTheme, updatePrefs, timerSeconds, timerRunning, toggleTimer, resetTimer } = useStore()
   const [palette, setPalette] = useState(false)
   const [capture, setCapture] = useState(false)
+  const [captureMode, setCaptureMode] = useState<'note' | 'task' | 'file' | 'board'>('note')
   const [prefsOpen, setPrefsOpen] = useState(false)
 
   useEffect(() => {
@@ -57,6 +68,7 @@ export default function AppShell({
       }
       if (meta && e.key.toLowerCase() === 'j') {
         e.preventDefault()
+        setCaptureMode('note')
         setCapture((v) => !v)
       }
     }
@@ -73,6 +85,11 @@ export default function AppShell({
 
   const toggleTheme = () => {
     updatePrefs({ themeMode: resolvedTheme === 'dark' ? 'light' : 'dark' })
+  }
+
+  const openCaptureAs = (m: 'note' | 'task' | 'file' | 'board') => {
+    setCaptureMode(m)
+    setCapture(true)
   }
 
   return (
@@ -112,18 +129,48 @@ export default function AppShell({
             {tools && <div className="top-tools">{tools}</div>}
 
             <div className="top-actions">
+              <div className="top-timer-wrap">
+                <button
+                  type="button"
+                  className={`top-timer${timerRunning ? ' is-running' : ''}`}
+                  aria-label={timerRunning ? `暂停专注计时 ${formatTimer(timerSeconds)}` : `启动专注计时 ${formatTimer(timerSeconds)}`}
+                  onClick={toggleTimer}
+                >
+                  <ClockIcon size={13} />
+                  <span className="num">{formatTimer(timerSeconds)}</span>
+                </button>
+                {(timerRunning || timerSeconds !== 25 * 60) && (
+                  <button
+                    type="button"
+                    className="top-timer-reset"
+                    aria-label="重置专注计时"
+                    onClick={resetTimer}
+                  >
+                    <RestartIcon size={12} />
+                  </button>
+                )}
+              </div>
+
               <Button
                 size="sm"
                 icon={<SearchIcon size={14} />}
-                aria-label="搜索与命令"
+                aria-label="全局搜索与命令"
                 onClick={() => setPalette(true)}
               />
-              <Button
-                size="sm"
+
+              <Menu
+                aria-label="快速新建"
                 icon={<PlusIcon size={14} />}
-                aria-label="快速记录"
-                onClick={() => setCapture(true)}
+                align="end"
+                items={[
+                  { label: '快速记录笔记 (⌘J)', icon: <NoteIcon size={14} />, onSelect: () => openCaptureAs('note') },
+                  { label: '新建学习任务', icon: <ClockIcon size={14} />, onSelect: () => openCaptureAs('task') },
+                  { label: '新建代码文件', icon: <FileIcon size={14} />, onSelect: () => openCaptureAs('file') },
+                  { label: '新建思维画板', icon: <CanvasIcon size={14} />, onSelect: () => openCaptureAs('board') },
+                  { label: '导入或创建题目', icon: <LibraryIcon size={14} />, onSelect: () => navigate('/problems?import=1') },
+                ]}
               />
+
               <Button
                 size="sm"
                 icon={resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />}
@@ -133,7 +180,7 @@ export default function AppShell({
               <Button
                 size="sm"
                 icon={<SettingsIcon size={14} />}
-                aria-label="偏好设置"
+                aria-label="设置与备份"
                 onClick={() => setPrefsOpen(true)}
               />
             </div>
@@ -144,14 +191,15 @@ export default function AppShell({
                 icon={<MoreIcon size={16} />}
                 align="end"
                 items={[
-                  { label: '搜索与命令 (⌘K)', icon: <SearchIcon size={14} />, onSelect: () => setPalette(true) },
-                  { label: '快速记录 (⌘J)', icon: <PlusIcon size={14} />, onSelect: () => setCapture(true) },
+                  { label: '全局搜索与命令 (⌘K)', icon: <SearchIcon size={14} />, onSelect: () => setPalette(true) },
+                  { label: '快速新建与记录 (⌘J)', icon: <PlusIcon size={14} />, onSelect: () => openCaptureAs('note') },
+                  { label: timerRunning ? `暂停计时 (${formatTimer(timerSeconds)})` : `开始专注 (${formatTimer(timerSeconds)})`, icon: <ClockIcon size={14} />, onSelect: toggleTimer },
                   {
                     label: resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色',
                     icon: resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />,
                     onSelect: toggleTheme,
                   },
-                  { label: '偏好设置', icon: <SettingsIcon size={14} />, onSelect: () => setPrefsOpen(true) },
+                  { label: '设置与备份恢复', icon: <SettingsIcon size={14} />, onSelect: () => setPrefsOpen(true) },
                   'separator',
                   { label: '查看介绍页', onSelect: () => navigate('/') },
                 ]}
@@ -187,10 +235,10 @@ export default function AppShell({
       <CommandPalette
         open={palette}
         onOpenChange={setPalette}
-        onCapture={() => setCapture(true)}
+        onCapture={() => openCaptureAs('note')}
         onOpenPrefs={() => setPrefsOpen(true)}
       />
-      <QuickCapture open={capture} onOpenChange={setCapture} />
+      <QuickCapture open={capture} onOpenChange={setCapture} initialMode={captureMode} />
       <PreferencesModal open={prefsOpen} onOpenChange={setPrefsOpen} />
     </div>
   )

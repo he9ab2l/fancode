@@ -1,3 +1,5 @@
+import { useMemo, useState } from 'react'
+
 const KEYWORDS = new Set([
   'include', 'using', 'namespace', 'return', 'for', 'while', 'if', 'else', 'const',
   'auto', 'struct', 'class', 'public', 'private', 'new', 'delete', 'void', 'true',
@@ -39,42 +41,136 @@ export default function CodeBlock({
   start = 1,
   active,
   breakpoints = [],
+  disabledBreakpoints = [],
+  diagnosticLines = [],
   onToggleBreakpoint,
+  onSelectLine,
+  foldable,
   compact,
 }: {
   lines: string[]
   start?: number
   active?: number
   breakpoints?: number[]
+  disabledBreakpoints?: number[]
+  diagnosticLines?: number[]
   onToggleBreakpoint?: (line: number) => void
+  onSelectLine?: (line: number) => void
+  foldable?: boolean
   compact?: boolean
 }) {
+  const [folded, setFolded] = useState<Record<number, number>>({})
+
+  const foldRanges = useMemo(() => {
+    const map = new Map<number, number>()
+    if (!foldable) return map
+    const stack: number[] = []
+    lines.forEach((line, i) => {
+      const lineNo = start + i
+      const trimmed = line.trim()
+      if (trimmed.endsWith('{') && !trimmed.startsWith('//')) {
+        stack.push(lineNo)
+      } else if (trimmed.startsWith('}') && stack.length > 0) {
+        const openLine = stack.pop()!
+        if (lineNo - openLine >= 2) {
+          map.set(openLine, lineNo)
+        }
+      }
+    })
+    return map
+  }, [lines, start, foldable])
+
+  const hiddenLines = useMemo(() => {
+    const hidden = new Set<number>()
+    for (const [startStr, endLine] of Object.entries(folded)) {
+      const sLine = Number(startStr)
+      for (let ln = sLine + 1; ln <= endLine; ln++) hidden.add(ln)
+    }
+    return hidden
+  }, [folded])
+
+  const toggleFold = (openLine: number) => {
+    const endLine = foldRanges.get(openLine)
+    if (!endLine) return
+    setFolded((prev) => {
+      const next = { ...prev }
+      if (next[openLine]) delete next[openLine]
+      else next[openLine] = endLine
+      return next
+    })
+  }
+
   return (
     <div className={`cblock${compact ? ' is-compact' : ''}`}>
       {lines.map((line, i) => {
         const n = start + i
+        if (hiddenLines.has(n)) return null
         const isActive = n === active
         const isBp = breakpoints.includes(n)
+        const isBpDisabled = disabledBreakpoints.includes(n)
+        const hasDiag = diagnosticLines.includes(n)
+        const foldEnd = foldRanges.get(n)
+        const isFolded = Boolean(folded[n])
         return (
-          <div className={`cl${isActive ? ' is-active' : ''}`} key={n}>
+          <div
+            className={`cl${isActive ? ' is-active' : ''}${hasDiag ? ' is-diag' : ''}`}
+            key={n}
+            onClick={() => onSelectLine?.(n)}
+          >
             {onToggleBreakpoint ? (
               <button
                 type="button"
-                className={`cbp-btn${isBp ? ' is-on' : ''}`}
+                className={`cbp-btn${isBp ? ' is-on' : ''}${isBpDisabled ? ' is-muted' : ''}`}
                 aria-label={`切换第 ${n} 行断点`}
                 aria-pressed={isBp}
-                onClick={() => onToggleBreakpoint(n)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onToggleBreakpoint(n)
+                }}
               />
             ) : (
               <span className={`cbp-btn${isBp ? ' is-on' : ''}`} aria-hidden="true" />
             )}
+
             <span className="cn">{n}</span>
+
+            {foldable ? (
+              foldEnd ? (
+                <button
+                  type="button"
+                  className="cfold-btn"
+                  aria-label={isFolded ? `展开第 ${n} 行代码块` : `折叠第 ${n} 行代码块`}
+                  aria-expanded={!isFolded}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleFold(n)
+                  }}
+                >
+                  {isFolded ? '▸' : '▾'}
+                </button>
+              ) : (
+                <span className="cfold-empty" aria-hidden="true" />
+              )
+            ) : null}
+
             <code>
               {line.length === 0 ? '\u00a0' : tokenize(line).map((t, k) => (
                 <span key={k} className={t.cls ? `tk-${t.cls}` : undefined}>
                   {t.text}
                 </span>
               ))}
+              {isFolded && foldEnd && (
+                <button
+                  type="button"
+                  className="cfold-pill"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleFold(n)
+                  }}
+                >
+                  … {foldEnd - n} 行
+                </button>
+              )}
             </code>
           </div>
         )

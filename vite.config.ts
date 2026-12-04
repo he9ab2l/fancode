@@ -9,4 +9,14 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: ['.p.prized.dev'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          glisse: ['glisse'],
+        },
+      },
+    },
+  },
 })
