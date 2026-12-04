@@ -112,7 +112,7 @@ src/
 │  ├─ AppShell.tsx          Glisse Sidebar + Toolbar 外壳
 │  ├─ CommandPalette.tsx    命令面板
 │  ├─ QuickCapture.tsx      快速记录
-│  ├─ Charts.tsx            柱状图 / 活跃日历 / 进度环 / 迷你折线 / 分类条
+│  ├─ Charts.tsx            柱状图 / 活跃日历 / 迷你折线 / 分类条
 │  ├─ CodeBlock.tsx         行号 + 语法着色
 │  ├─ LinkButton.tsx        像按钮的链接（语义仍是 a）
 │  ├─ Icons.tsx             单色描边图标集
@@ -123,6 +123,10 @@ src/
 │  └─ code.css              代码块与语法色
 └─ pages/                   六个页面，各带一份同名 css
 ```
+
+## 设计文档
+
+[`docs/ui-review.md`](docs/ui-review.md) —— 一次外部 UI 评审的沉淀：问题清单、冻结的设计方向（Minimal Developer Workspace）、颜色与形状规范、各页视觉重心，以及哪几条建议故意没采纳（玻璃材质与光场保留，理由写在文档里）。
 
 ## 与 PRD 的边界
 
