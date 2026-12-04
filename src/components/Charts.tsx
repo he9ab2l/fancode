@@ -4,10 +4,12 @@ import { useId } from 'react'
 export function WeekBars({
   data,
   height = 132,
+  width = 320,
   goal,
 }: {
   data: { day: string; minutes: number }[]
   height?: number
+  width?: number
   goal?: number
 }) {
   const max = Math.max(...data.map((d) => d.minutes), goal ?? 0) * 1.12
@@ -15,14 +17,15 @@ export function WeekBars({
   const plot = height - 34
   const unit = plot / max
   const gridLines = [0, 25, 50, 75, 100]
+  const bar = Math.min(52, Math.round((width / data.length) * 0.44))
 
   return (
-    <svg className="chart" viewBox={`0 0 320 ${height}`} role="img" aria-label="最近七天学习时长">
+    <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="最近七天学习时长">
       {gridLines.map((g) => {
         const y = top + plot - (plot * g) / 100
         return (
           <g key={g}>
-            <line x1="0" x2="320" y1={y} y2={y} className="chart-grid" />
+            <line x1="0" x2={width} y1={y} y2={y} className="chart-grid" />
             {g % 50 === 0 && (
               <text x="0" y={y - 5} className="chart-axis">
                 {Math.round((max * g) / 100 / 60) === 0 ? '' : `${((max * g) / 100 / 60).toFixed(1)}h`}
@@ -36,20 +39,20 @@ export function WeekBars({
         <g>
           <line
             x1="0"
-            x2="320"
+            x2={width}
             y1={top + plot - goal * unit}
             y2={top + plot - goal * unit}
             className="chart-goal"
           />
-          <text x="318" y={top + plot - goal * unit - 5} className="chart-axis" textAnchor="end">
+          <text x={width - 2} y={top + plot - goal * unit - 5} className="chart-axis" textAnchor="end">
             目标 {Math.round(goal / 60)}h
           </text>
         </g>
       )}
 
       {data.map((d, i) => {
-        const w = 22
-        const step = 320 / data.length
+        const w = bar
+        const step = width / data.length
         const x = step * i + step / 2 - w / 2
         const h = Math.max(3, d.minutes * unit)
         const y = top + plot - h
@@ -115,33 +118,6 @@ export function ActivityHeatmap() {
           <i key={l} data-level={l} />
         ))}
         <span>多</span>
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------- goal ring */
-export function GoalRing({ value, total }: { value: number; total: number }) {
-  const pct = Math.min(1, value / total)
-  const r = 52
-  const c = 2 * Math.PI * r
-  return (
-    <div className="ring-wrap">
-      <svg viewBox="0 0 128 128" className="ring" role="img" aria-label={`今日专注 ${value} 分钟，目标 ${total} 分钟`}>
-        <circle cx="64" cy="64" r={r} className="ring-track" />
-        <circle
-          cx="64"
-          cy="64"
-          r={r}
-          className="ring-fill"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct)}
-        />
-      </svg>
-      <div className="ring-txt">
-        <b className="num">{value}</b>
-        <span>/ {total} 分钟</span>
-        <em>{Math.round(pct * 100)}%</em>
       </div>
     </div>
   )

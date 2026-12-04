@@ -358,8 +358,8 @@ export default function ProblemsApp() {
                 aria-label="选择解法"
                 size="sm"
                 items={[
-                  { value: '0', label: '哈希表 · O(n)' },
-                  { value: '1', label: '暴力枚举 · O(n²)' },
+                  { value: '0', label: '哈希表' },
+                  { value: '1', label: '暴力枚举' },
                 ]}
                 value={String(solution)}
                 onValueChange={(v) => setSolution(Number(v))}

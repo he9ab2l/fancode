@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Menu, SegmentedControl, Select, Switch } from 'glisse'
+import { Button, Menu, SegmentedControl, Select, Sheet, Switch } from 'glisse'
 import AppShell from '../components/AppShell'
 import LinkButton from '../components/LinkButton'
 import { WeekBars, ActivityHeatmap, TagBars, Spark } from '../components/Charts'
@@ -20,6 +20,7 @@ import {
   Settings,
   Canvas,
   ArrowRight,
+  Insight,
 } from '../components/Icons'
 import { notes, categories, reviewQueue, week } from '../lib/data'
 import './knowledge.css'
@@ -44,6 +45,7 @@ export default function KnowledgeApp() {
   const [tab, setTab] = useState('overview')
   const [settings, setSettings] = useState(false)
   const [density, setDensity] = useState('comfortable')
+  const [statsOpen, setStatsOpen] = useState(false)
 
   const filtered = useMemo(
     () => notes.filter((n) => !query.trim() || n.title.includes(query.trim()) || n.body.includes(query.trim())),
@@ -105,22 +107,13 @@ export default function KnowledgeApp() {
                 <em>{s.count}</em>
               </button>
             ))}
-          </div>
-
-          <div className="kn-nav-block">
-            <span className="eyebrow">学习统计</span>
-            <div className="kn-stattabs" role="group" aria-label="统计视图">
-              {statsTabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`kn-stattab${tab === t.id ? ' is-active' : ''}`}
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <button type="button" className="kn-section kn-section-stats" onClick={() => setStatsOpen(true)}>
+              <Insight />
+              <span>学习统计</span>
+              <em aria-hidden="true">
+                <ChevronRight size={12} />
+              </em>
+            </button>
           </div>
 
           <div className="kn-nav-block">
@@ -206,8 +199,13 @@ export default function KnowledgeApp() {
 
           <div className="kn-body">
             <div className="kn-grid">
-              {filtered.map((n) => (
-                <article className="kn-card" key={n.title}>
+              {filtered.map((n) => {
+                const isCode = n.kind === '代码片段' || n.kind === '模板'
+                return (
+                <article
+                  className={`kn-card${isCode ? ' is-code' : ''}${n.kind === '错题' ? ' is-wrong' : ''}`}
+                  key={n.title}
+                >
                   <div className="kn-card-top">
                     <span className={`kn-kind k-${n.kind}`}>{n.kind}</span>
                     <span className="kn-grow" />
@@ -216,7 +214,7 @@ export default function KnowledgeApp() {
                     </button>
                   </div>
                   <h2>{n.title}</h2>
-                  <p>{n.body}</p>
+                  {isCode ? <pre className="kn-card-code">{n.body}</pre> : <p>{n.body}</p>}
                   <div className="kn-card-foot">
                     <div className="kn-card-tags">
                       {n.tags.map((t) => (
@@ -228,7 +226,8 @@ export default function KnowledgeApp() {
                     <span className="kn-card-meta">{n.meta}</span>
                   </div>
                 </article>
-              ))}
+                )
+              })}
               {filtered.length === 0 && (
                 <div className="empty kn-empty">
                   <b>没有匹配的内容</b>
@@ -261,7 +260,9 @@ export default function KnowledgeApp() {
                     </div>
                     <span className="kn-review-times">已复习 {r.times} 次</span>
                     <span className={`chip ${r.due === '今天' ? 'chip-warn' : ''}`}>{r.due}</span>
-                    <LinkButton to="/problems">去复习</LinkButton>
+                    <Link className="kn-review-go" to="/problems">
+                      去复习 <ChevronRight size={12} />
+                    </Link>
                   </div>
                 ))}
               </div>
@@ -284,10 +285,18 @@ export default function KnowledgeApp() {
           </div>
         </section>
 
-        {/* ------------------------------------------------------------ stats */}
-        <aside className="kn-stats">
+      </div>
+
+      <Sheet open={statsOpen} onOpenChange={setStatsOpen} title="学习统计">
+        <div className="kn-stats">
           <div className="kn-stats-head">
-            <span className="eyebrow">学习统计</span>
+            <SegmentedControl
+              aria-label="统计视图"
+              size="sm"
+              items={statsTabs.map((t) => ({ value: t.id, label: t.label }))}
+              value={tab}
+              onValueChange={setTab}
+            />
             <span className="chip chip-outline">演示数据</span>
           </div>
 
@@ -468,8 +477,8 @@ export default function KnowledgeApp() {
               </button>
             </div>
           </div>
-        </aside>
-      </div>
+        </div>
+      </Sheet>
     </AppShell>
   )
 }

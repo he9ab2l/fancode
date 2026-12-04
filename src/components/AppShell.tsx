@@ -17,6 +17,7 @@ import {
   Toolbar,
   ToolbarTitle,
 } from 'glisse'
+import { stats } from '../lib/data'
 import {
   Mark,
   Dashboard,
@@ -152,12 +153,17 @@ export default function AppShell({ title, subtitle, tools, children, flush }: Sh
               <div className="sb-today">
                 <div className="sb-today-row">
                   <span>专注时长</span>
-                  <b className="num">1h 42m</b>
+                  <b className="num">
+                    {Math.floor(stats.today / 60)}h {stats.today % 60}m
+                  </b>
                 </div>
                 <div className="sb-meter" aria-hidden="true">
-                  <i style={{ width: '68%' }} />
+                  <i style={{ width: `${(stats.today / stats.todayGoal) * 100}%` }} />
                 </div>
-                <p>今日目标 2h 30m，还差 48 分钟</p>
+                <p>
+                  今日目标 {Math.floor(stats.todayGoal / 60)}h {stats.todayGoal % 60}m，还差{' '}
+                  {stats.todayGoal - stats.today} 分钟
+                </p>
               </div>
             </SidebarGroupContent>
           </SidebarGroup>

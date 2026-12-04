@@ -35,15 +35,16 @@
   --bad: #b93229;
   --bad-soft: rgba(185, 50, 41, 0.1);
 
-  /* geometry */
-  --r-2xl: 24px;
-  --r-xl: 18px;
-  --r-lg: 13px;
-  --r-md: 9px;
+  /* geometry — one scale, three steps in practice: panel / surface / control */
+  --r-2xl: 16px;
+  --r-xl: 12px;
+  --r-lg: 10px;
+  --r-md: 8px;
   --r-sm: 6px;
 
-  --sh-1: 0 1px 2px rgba(13, 14, 18, 0.05), 0 0 0 0.5px rgba(13, 14, 18, 0.04);
-  --sh-2: 0 18px 44px -24px rgba(13, 14, 18, 0.3), 0 1px 2px rgba(13, 14, 18, 0.05);
+  /* surfaces carry a hairline, not a shadow; only floating layers cast */
+  --sh-1: 0 1px 2px rgba(13, 14, 18, 0.04);
+  --sh-2: 0 18px 44px -24px rgba(13, 14, 18, 0.26), 0 1px 2px rgba(13, 14, 18, 0.05);
 
   /* type */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
@@ -84,7 +85,7 @@
   --bad: #ff7d72;
   --bad-soft: rgba(255, 125, 114, 0.14);
 
-  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.05);
+  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --sh-2: 0 22px 52px -26px rgba(0, 0, 0, 0.75), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
 }
 
@@ -279,18 +280,18 @@ svg {
   z-index: 0;
   overflow: hidden;
   background:
-    radial-gradient(120% 90% at 12% 0%, #dfe8fb 0%, rgba(223, 232, 251, 0) 58%),
-    radial-gradient(100% 80% at 88% 6%, #fbe9dd 0%, rgba(251, 233, 221, 0) 54%),
-    radial-gradient(120% 100% at 70% 100%, #d9efe9 0%, rgba(217, 239, 233, 0) 62%),
-    linear-gradient(168deg, #eceff4 0%, #e6e9ef 48%, #e2e6ec 100%);
+    radial-gradient(120% 90% at 8% 0%, #e4ebf6 0%, rgba(228, 235, 246, 0) 56%),
+    radial-gradient(95% 75% at 92% 4%, #f7efe7 0%, rgba(247, 239, 231, 0) 52%),
+    radial-gradient(120% 100% at 74% 100%, #e6efec 0%, rgba(230, 239, 236, 0) 60%),
+    linear-gradient(168deg, #eef0f3 0%, #e9ebef 50%, #e4e7eb 100%);
 }
 
 [data-theme="dark"] .ambient {
   background:
-    radial-gradient(120% 90% at 10% 0%, #16223b 0%, rgba(22, 34, 59, 0) 58%),
-    radial-gradient(100% 80% at 90% 4%, #33231c 0%, rgba(51, 35, 28, 0) 52%),
-    radial-gradient(120% 100% at 68% 100%, #122a26 0%, rgba(18, 42, 38, 0) 60%),
-    linear-gradient(168deg, #0a0b0f 0%, #08090d 60%, #06070a 100%);
+    radial-gradient(120% 90% at 10% 0%, #141b28 0%, rgba(20, 27, 40, 0) 58%),
+    radial-gradient(100% 80% at 90% 4%, #241d19 0%, rgba(36, 29, 25, 0) 52%),
+    radial-gradient(120% 100% at 68% 100%, #131f1d 0%, rgba(19, 31, 29, 0) 60%),
+    linear-gradient(168deg, #0a0b0e 0%, #08090c 60%, #07080a 100%);
 }
 
 .ambient::after {
@@ -359,11 +360,9 @@ svg {
 }
 
 .eyebrow {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* page entrance — occasional, short, opacity + 6px */

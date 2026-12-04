@@ -72,7 +72,7 @@
 | `/debug` | 调试观察 |
 | `/problems` | 题目库 |
 | `/canvas` | 思维画板 |
-| `/knowledge` | 知识与统计 |
+| `/knowledge` | 知识库（统计在左侧「学习统计」抽屉里） |
 
 全局：`⌘K` 命令面板 · `⌘J` 快速记录 · `⌘B` 折叠侧栏 · 右上角切换深浅色（记忆选择）
 
@@ -119,7 +119,7 @@ src/
 │  └─ appshell.css
 ├─ styles/
 │  ├─ global.css            设计令牌 · 光场 · 复位 · 可访问性
-│  ├─ ui.css                卡片 / chip / 统计卡 / 行
+│  ├─ ui.css                卡片 / chip / 行 / 标签进度
 │  └─ code.css              代码块与语法色
 └─ pages/                   六个页面，各带一份同名 css
 ```
