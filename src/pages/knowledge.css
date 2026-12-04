@@ -125,7 +125,7 @@
   font-size: 10px;
   color: var(--muted);
   background: color-mix(in oklab, var(--ink) 5%, transparent);
-  transition: all 130ms ease;
+  transition: background 130ms ease, color 130ms ease;
 }
 
 .kn-tag:hover {

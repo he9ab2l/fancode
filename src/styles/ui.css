@@ -168,11 +168,6 @@
   color: var(--warn);
 }
 
-.chip-bad {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-
 .dot-status {
   display: inline-flex;
   align-items: center;
@@ -294,30 +289,6 @@
 }
 
 /* --------------------------------------------------------------- sections */
-.panel-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.panel-title h2 {
-  font-size: 15px;
-  font-weight: 620;
-  letter-spacing: -0.02em;
-}
-
-.panel-title span {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.divider {
-  height: 1px;
-  background: var(--line);
-  margin: 10px 0;
-}
-
 .empty {
   display: flex;
   flex-direction: column;

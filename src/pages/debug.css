@@ -791,7 +791,7 @@
   border-radius: 50%;
   background: var(--card);
   border: 1.5px solid var(--line-2);
-  transition: all 150ms ease;
+  transition: background 150ms ease, border-color 150ms ease;
 }
 
 .dbg-tick.is-done i {
