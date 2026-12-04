@@ -1,0 +1,410 @@
+/* =========================================================================
+   Shared product-UI pieces: cards, chips, rows, meters, links
+   ========================================================================= */
+
+/* ------------------------------------------------------- link-as-button */
+.lnkbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 120ms var(--ease-out);
+}
+
+.lnkbtn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.lnkbtn.is-filled {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 1px 2px rgba(13, 14, 18, 0.18);
+}
+
+.lnkbtn.is-md {
+  height: 32px;
+  padding: 0 13px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+
+.lnkbtn.is-icon {
+  width: 28px;
+  padding: 0;
+}
+
+.lnkbtn:hover {
+  background: var(--card-2);
+  border-color: color-mix(in oklab, var(--ink) 22%, transparent);
+}
+
+.lnkbtn.is-filled:hover {
+  background: color-mix(in oklab, var(--ink) 88%, transparent);
+  border-color: transparent;
+}
+
+.lnkbtn:active {
+  transform: scale(0.97);
+}
+
+.lnkbtn.is-off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .lnkbtn.is-filled {
+  background: #f2f3f6;
+  border-color: #f2f3f6;
+  color: #0b0c10;
+}
+
+[data-theme='dark'] .lnkbtn.is-filled:hover {
+  background: #dfe1e8;
+}
+
+/* --------------------------------------------------------------- surfaces */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-1);
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+
+.card-head h3 {
+  font-size: 12.5px;
+  font-weight: 620;
+  letter-spacing: -0.008em;
+  color: var(--ink);
+}
+
+.card-head p {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border-radius: 6px;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+.card-link:hover {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+}
+
+.card-link svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ------------------------------------------------------------------ chips */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  white-space: nowrap;
+}
+
+.chip-outline {
+  background: transparent;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+}
+
+.chip-accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.chip-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.chip-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.chip-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.dot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.dot-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.dot-status.ok {
+  color: var(--ok);
+}
+
+.dot-status.warn {
+  color: var(--warn);
+}
+
+/* ------------------------------------------------------------------ stats */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stat {
+  padding: 12px 13px 11px;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.stat-top svg {
+  width: 13px;
+  height: 13px;
+  color: var(--faint);
+}
+
+.stat-val {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1.05;
+}
+
+.stat-val b {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-val span {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.stat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--faint);
+  min-height: 20px;
+}
+
+.stat-foot em {
+  font-style: normal;
+  color: var(--ok);
+  font-weight: 550;
+}
+
+/* ------------------------------------------------------------------- list */
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  text-align: start;
+  width: 100%;
+  min-height: 42px;
+  transition: background-color 120ms ease;
+}
+
+.row-item:hover {
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
+}
+
+.row-item + .row-item {
+  border-top: 1px solid var(--line);
+}
+
+.row-ico {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--ink) 5.5%, transparent);
+  color: var(--ink-2);
+}
+
+.row-ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+.row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.row-main b {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-main span {
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-meta {
+  font-size: 10px;
+  color: var(--faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+/* ----------------------------------------------------------------- meters */
+.meter {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  overflow: hidden;
+  display: block;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink);
+}
+
+.meter.accent i {
+  background: linear-gradient(90deg, #5b9df7, var(--accent));
+}
+
+/* --------------------------------------------------------------- sections */
+.panel-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.panel-title h2 {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+
+.panel-title span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.divider {
+  height: 1px;
+  background: var(--line);
+  margin: 10px 0;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 32px 18px;
+  text-align: center;
+}
+
+.empty b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.empty p {
+  font-size: 11.5px;
+  color: var(--muted);
+  max-width: 34ch;
+  line-height: 1.5;
+}

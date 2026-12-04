@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+*.local
+.vite/
+
+# Project-level agent skills (tooling assets, not part of this app)
+.agents/

@@ -1,0 +1,877 @@
+/* =========================================================================
+   Problem library — outlines, table, reading pane
+   ========================================================================= */
+
+.prob {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) minmax(340px, 392px);
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  padding: 0 4px 4px;
+}
+
+/* ------------------------------------------------------------------- nav */
+.prob-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.prob-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 8px 6px 11px;
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  z-index: 1;
+}
+
+.prob-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 6px;
+}
+
+.prob-set {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  text-align: start;
+}
+
+.prob-set svg {
+  color: var(--faint);
+  flex: none;
+}
+
+.prob-set span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prob-set em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.prob-set:hover {
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+}
+
+.prob-set.is-active {
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.prob-set.is-active svg {
+  color: var(--accent);
+}
+
+.prob-nav-section {
+  padding: 10px 6px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+
+.prob-nav-section .eyebrow {
+  padding: 0 5px 6px;
+  display: block;
+}
+
+.prob-taglist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.prob-tagchip {
+  padding: 5px 8px;
+  min-height: 24px;
+  border-radius: 5px;
+  font-size: 10px;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+  transition:
+    background-color 130ms ease,
+    color 130ms ease;
+}
+
+.prob-tagchip:hover {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
+}
+
+.prob-tagchip.is-active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.prob-statrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: start;
+}
+
+.prob-statrow:hover {
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.prob-statrow.is-active {
+  color: var(--ink);
+  font-weight: 550;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+}
+
+.prob-statrow span {
+  flex: 1;
+}
+
+.prob-statrow em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.pdot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.pdot.idle {
+  background: var(--faint);
+}
+
+.pdot.doing {
+  background: var(--accent);
+}
+
+.pdot.done {
+  background: var(--ok);
+}
+
+.pdot.review {
+  background: var(--warn);
+}
+
+.pdot.star {
+  background: #b07ae0;
+}
+
+.prob-nav-foot {
+  margin-top: auto;
+  padding: 10px 10px 11px;
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+}
+
+.prob-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------ list */
+.prob-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-1);
+  overflow: hidden;
+}
+
+.prob-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--card-2);
+}
+
+.prob-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  color: var(--faint);
+  flex: 1;
+  min-width: 148px;
+  max-width: 260px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.prob-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+.prob-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.prob-search input::placeholder {
+  color: var(--faint);
+}
+
+.prob-search button {
+  color: var(--faint);
+  font-size: 10px;
+  padding: 2px;
+}
+
+.prob-search button:hover {
+  color: var(--ink);
+}
+
+.prob-filters {
+  display: flex;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.prob-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.prob-filter {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.prob-filter:hover {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+}
+
+.prob-filter.is-active {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 550;
+}
+
+.prob-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.prob-thead {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1.6fr) 62px minmax(0, 1fr) 66px 62px;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 9.5px;
+  color: var(--faint);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+  background: var(--card);
+}
+
+.prob-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.prob-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1.6fr) 62px minmax(0, 1fr) 66px 62px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+  transition: background-color 110ms ease;
+  min-height: 44px;
+}
+
+.prob-row:hover {
+  background: color-mix(in oklab, var(--ink) 3.5%, transparent);
+}
+
+.prob-row.is-active {
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.prob-id {
+  font-size: 10px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.prob-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.prob-name b {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prob-name em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.prob-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.prob-diff i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.prob-diff.easy {
+  color: var(--ok);
+}
+
+.prob-diff.mid {
+  color: var(--warn);
+}
+
+.prob-diff.hard {
+  color: var(--bad);
+}
+
+.prob-tags {
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prob-status {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  width: fit-content;
+}
+
+.prob-status.idle {
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  color: var(--muted);
+}
+
+.prob-status.doing {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.prob-status.done {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.prob-status.review {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.prob-status.star {
+  background: color-mix(in oklab, #b07ae0 14%, transparent);
+  color: #7f4bc0;
+}
+
+[data-theme='dark'] .prob-status.star {
+  color: #cfa9f2;
+}
+
+.prob-time {
+  font-size: 9.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  text-align: end;
+}
+
+.prob-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--muted);
+  flex: none;
+  background: var(--card-2);
+}
+
+.prob-foot-grow {
+  flex: 1;
+}
+
+.empty-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* ---------------------------------------------------------------- detail */
+.prob-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-1);
+  overflow: hidden;
+}
+
+.prob-detail-head {
+  padding: 11px 14px 10px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.prob-detail-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.prob-detail-grow {
+  flex: 1;
+}
+
+.prob-detail-head h2 {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+}
+
+.prob-detail-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+
+.prob-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prob-detail-body section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prob-detail-body h4 {
+  font-size: 10px;
+  font-weight: 620;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.prob-detail-body p {
+  font-size: 11.5px;
+  line-height: 1.62;
+  color: var(--ink-2);
+}
+
+.prob-detail-body p code {
+  font-size: 10.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.prob-note {
+  color: var(--muted) !important;
+  font-size: 10.5px !important;
+}
+
+.prob-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+}
+
+.prob-sample > div {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.prob-sample span {
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.prob-sample code {
+  font-size: 10.5px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.prob-range {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prob-range li {
+  font-size: 10.5px;
+  color: var(--muted);
+  padding-inline-start: 10px;
+  position: relative;
+  line-height: 1.55;
+}
+
+.prob-range li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 7px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.prob-range code {
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+.prob-sol-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prob-sol-meta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 0 2px;
+}
+
+.prob-sol-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.prob-code {
+  margin: 0;
+  padding: 10px 11px;
+  border-radius: 9px;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  overflow: auto;
+  font: 10.5px/1.65 var(--mono);
+  color: var(--ink-2);
+  max-height: 168px;
+}
+
+.prob-sol-links {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.prob-links {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prob-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.prob-link:hover {
+  border-color: var(--line-2);
+  background: var(--card);
+}
+
+.prob-link-ico {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  color: var(--ink-2);
+}
+
+.prob-link-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.prob-link > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.prob-link b {
+  font-size: 11px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prob-link em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--faint);
+}
+
+.prob-link svg:last-child {
+  color: var(--faint);
+  flex: none;
+}
+
+.prob-detail-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--card-2);
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- import */
+.prob-import {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.prob-import-mode {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+}
+
+.prob-import-area {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--code-bg);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+  resize: vertical;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.prob-import-area.is-mono {
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.prob-import-area:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+.prob-import-hint {
+  font-size: 10.5px;
+  color: var(--faint);
+  line-height: 1.5;
+}
+
+.prob-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 22px 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: 11px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--card-2);
+}
+
+.prob-drop svg {
+  color: var(--faint);
+  margin-bottom: 2px;
+}
+
+.prob-drop b {
+  font-size: 11.5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.prob-drop span {
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.prob-dupe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-inline-end: auto;
+  cursor: pointer;
+}
+
+.prob-dupe input {
+  accent-color: var(--accent);
+}
+
+/* ------------------------------------------------------------ responsive */
+@media (max-width: 1320px) {
+  .prob {
+    grid-template-columns: 176px minmax(0, 1fr) 336px;
+  }
+}
+
+@media (max-width: 1160px) {
+  .prob {
+    grid-template-columns: 172px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .prob-detail {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .prob {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prob-nav {
+    display: none;
+  }
+
+  .prob-thead {
+    grid-template-columns: 42px minmax(0, 1fr) 58px 62px;
+  }
+
+  .prob-thead span:nth-child(4),
+  .prob-thead span:nth-child(6) {
+    display: none;
+  }
+
+  .prob-row {
+    grid-template-columns: 42px minmax(0, 1fr) 58px 62px;
+  }
+
+  .prob-row .prob-tags,
+  .prob-row .prob-time {
+    display: none;
+  }
+}
