@@ -1,0 +1,451 @@
+/* =========================================================================
+   Landing — Editorial minimalism + Glisse Liquid Glass floating bar
+   ========================================================================= */
+
+.ld-page {
+  min-height: 100dvh;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.ld-wrap {
+  width: min(1200px, 100% - 48px);
+  margin-inline: auto;
+}
+
+/* ------------------------------------------------------------------ Nav */
+.ld-nav {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 20;
+  padding-block: max(10px, env(safe-area-inset-top)) 0;
+  pointer-events: none;
+}
+
+.ld-nav-glass {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 52px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 18px;
+}
+
+.ld-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+}
+
+.ld-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.ld-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ld-links a {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ld-links a:hover {
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+    color: var(--ink);
+  }
+}
+
+.ld-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ld-menu-btn {
+  display: none;
+}
+
+/* ----------------------------------------------------------------- Hero */
+.ld-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5.2fr) minmax(0, 6.8fr);
+  gap: 48px;
+  align-items: center;
+  padding-block: 112px 72px;
+  min-height: min(92dvh, 780px);
+}
+
+.ld-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ld-hero-copy h1 {
+  font-size: clamp(30px, 3.6vw, 48px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.ld-lead {
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 34ch;
+}
+
+.ld-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ld-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ld-facts dt {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.ld-facts dd {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ld-hero-stage {
+  position: relative;
+}
+
+.ld-frame {
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+}
+
+.ld-frame img {
+  width: 100%;
+  display: block;
+}
+
+.ld-float-pill {
+  position: absolute;
+  inset-inline: 16px;
+  inset-block-end: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* -------------------------------------------------------------- Sections */
+.ld-section {
+  padding-block: 72px;
+  border-top: 1px solid var(--line);
+}
+
+.ld-split {
+  display: grid;
+  grid-template-columns: minmax(0, 4.3fr) minmax(0, 7.7fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.ld-split-side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ld-split-side h2,
+.ld-sec-head h2,
+.ld-boundary h2 {
+  font-size: clamp(24px, 2.8vw, 34px);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.ld-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  gap: 2px;
+}
+
+.ld-toggle button {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ld-toggle button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 550;
+}
+
+.ld-points {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.ld-points li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ld-points strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.ld-points p {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.ld-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.ld-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent-ink);
+}
+
+.ld-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 24px;
+}
+
+.ld-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ld-card-shot {
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ld-card-shot:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--ink) 28%, transparent);
+  }
+}
+
+.ld-card-shot img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.ld-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ld-card-foot h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ld-card-foot p {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* ------------------------------------------------------------- Boundary */
+.ld-boundary {
+  padding-block: 72px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.ld-boundary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.ld-boundary-desc {
+  margin-top: 14px;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--muted);
+  max-width: 36ch;
+}
+
+.ld-boundary-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.ld-boundary-list {
+  border-top: 1px solid var(--line);
+}
+
+.ld-boundary-list li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14.5px;
+  color: var(--ink-2);
+}
+
+/* --------------------------------------------------------------- Footer */
+.ld-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-block: 28px 36px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ld-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+@media (hover: hover) {
+  .ld-footer-links a:hover {
+    color: var(--ink);
+  }
+}
+
+.ld-sheet-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ld-sheet-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px;
+  border-radius: var(--r-md);
+  font-size: 16px;
+}
+
+.ld-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.ld-modal-bar p {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* ----------------------------------------------------------- Responsive */
+@media (max-width: 900px) {
+  .ld-wrap {
+    width: min(1200px, 100% - 32px);
+  }
+  .ld-links {
+    display: none;
+  }
+  .ld-menu-btn {
+    display: inline-flex;
+  }
+  .ld-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-block: 88px 48px;
+    min-height: auto;
+  }
+  .ld-float-pill {
+    display: none;
+  }
+  .ld-split,
+  .ld-boundary-grid,
+  .ld-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .ld-section,
+  .ld-boundary {
+    padding-block: 48px;
+  }
+}
+
+@media (max-width: 520px) {
+  .ld-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ld-hero-actions .lnkbtn {
+    width: 100%;
+  }
+}

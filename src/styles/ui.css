@@ -1,149 +1,112 @@
 /* =========================================================================
-   Shared product-UI pieces: cards, chips, rows, meters, links
+   Shared primitives: surfaces, chips, status dots, link-buttons, empty states
    ========================================================================= */
 
-/* ------------------------------------------------------- link-as-button */
 .lnkbtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 11.5px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
   font-weight: 550;
   white-space: nowrap;
   color: var(--ink);
   border: 1px solid var(--line-2);
-  background: var(--card);
+  background: var(--surface);
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
     transform 120ms var(--ease-out);
 }
 
 .lnkbtn svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 
+.lnkbtn.is-sm {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.lnkbtn.is-lg {
+  height: 42px;
+  padding: 0 22px;
+  font-size: 14px;
+}
+
 .lnkbtn.is-filled {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.lnkbtn.is-ink {
   background: var(--ink);
   border-color: var(--ink);
-  color: var(--bg);
-  box-shadow: 0 1px 2px rgba(13, 14, 18, 0.18);
+  color: var(--surface);
 }
 
-.lnkbtn.is-md {
-  height: 32px;
-  padding: 0 13px;
-  font-size: 12px;
-  border-radius: 9px;
+.lnkbtn:not(:disabled):active {
+  transform: scale(0.96);
 }
 
-.lnkbtn.is-icon {
-  width: 28px;
-  padding: 0;
+@media (hover: hover) {
+  .lnkbtn:hover {
+    background: var(--surface-2);
+    border-color: color-mix(in oklab, var(--ink) 26%, transparent);
+  }
+  .lnkbtn.is-filled:hover {
+    background: var(--accent-ink);
+    border-color: var(--accent-ink);
+  }
+  .lnkbtn.is-ink:hover {
+    opacity: 0.88;
+  }
 }
 
-.lnkbtn:hover {
-  background: var(--card-2);
-  border-color: color-mix(in oklab, var(--ink) 22%, transparent);
-}
-
-.lnkbtn.is-filled:hover {
-  background: color-mix(in oklab, var(--ink) 88%, transparent);
-  border-color: transparent;
-}
-
-.lnkbtn:active {
-  transform: scale(0.97);
-}
-
-.lnkbtn.is-off {
-  opacity: 0.45;
-  pointer-events: none;
-}
-
-[data-theme='dark'] .lnkbtn.is-filled {
-  background: #f2f3f6;
-  border-color: #f2f3f6;
-  color: #0b0c10;
-}
-
-[data-theme='dark'] .lnkbtn.is-filled:hover {
-  background: #dfe1e8;
-}
-
-/* --------------------------------------------------------------- surfaces */
-.card {
-  background: var(--card);
+/* panel surface */
+.panel {
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-xl);
+  border-radius: var(--r-lg);
 }
 
-.card-head {
+.panel-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 0;
-}
-
-.card-head h3 {
-  font-size: 12.5px;
-  font-weight: 620;
-  letter-spacing: -0.008em;
-  color: var(--ink);
-}
-
-.card-head p {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.card-link {
-  display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-  padding: 3px 6px;
-  margin: -3px -6px;
-  border-radius: 6px;
-  transition:
-    color 140ms ease,
-    background-color 140ms ease;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
 }
 
-.card-link:hover {
+.panel-head h2,
+.panel-head h3 {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
-  background: color-mix(in oklab, var(--ink) 6%, transparent);
 }
 
-.card-link svg {
-  width: 12px;
-  height: 12px;
-}
-
-/* ------------------------------------------------------------------ chips */
+/* chips */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 19px;
-  padding: 0 7px;
-  border-radius: 5px;
-  font-size: 10px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  font-size: 11px;
   font-weight: 500;
   color: var(--ink-2);
-  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  background: color-mix(in oklab, var(--ink) 5.5%, transparent);
   white-space: nowrap;
 }
 
@@ -168,22 +131,26 @@
   color: var(--warn);
 }
 
+.chip-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
 .dot-status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 10.5px;
+  gap: 6px;
+  font-size: 11.5px;
   color: var(--muted);
   white-space: nowrap;
 }
 
 .dot-status::before {
   content: '';
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.8;
 }
 
 .dot-status.ok {
@@ -194,81 +161,35 @@
   color: var(--warn);
 }
 
-/* ------------------------------------------------------------------- list */
-.rows {
-  display: flex;
-  flex-direction: column;
+.dot-status.bad {
+  color: var(--bad);
 }
 
-.row-item {
+/* empty state */
+.empty-box {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 9px 16px;
-  text-align: start;
-  width: 100%;
-  min-height: 42px;
-  transition: background-color 120ms ease;
+  justify-content: center;
+  gap: 6px;
+  padding: 36px 20px;
+  text-align: center;
 }
 
-.row-item:hover {
-  background: color-mix(in oklab, var(--ink) 4%, transparent);
-}
-
-.row-item + .row-item {
-  border-top: 1px solid var(--line);
-}
-
-.row-ico {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: 7px;
-  background: color-mix(in oklab, var(--ink) 5.5%, transparent);
-  color: var(--ink-2);
-}
-
-.row-ico svg {
-  width: 14px;
-  height: 14px;
-}
-
-.row-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  gap: 1px;
-}
-
-.row-main b {
-  font-size: 11.5px;
-  font-weight: 550;
+.empty-box b {
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.row-main span {
-  font-size: 10.5px;
-  color: var(--faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.empty-box p {
+  font-size: 12.5px;
+  color: var(--muted);
+  max-width: 34ch;
+  line-height: 1.5;
 }
 
-.row-meta {
-  font-size: 10px;
-  color: var(--faint);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-
-/* ----------------------------------------------------------------- meters */
+/* meter & tagbars */
 .meter {
   height: 4px;
   border-radius: 999px;
@@ -281,61 +202,34 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--ink);
+  background: var(--accent);
 }
 
-.meter.accent i {
-  background: linear-gradient(90deg, #5b9df7, var(--accent));
-}
-
-/* --------------------------------------------------------------- sections */
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 32px 18px;
-  text-align: center;
-}
-
-.empty b {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.empty p {
-  font-size: 11.5px;
-  color: var(--muted);
-  max-width: 34ch;
-  line-height: 1.5;
-}
-
-/* ------------------------------------------------------------- tag bars */
 .tagbars {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
 }
 
 .tagbar {
   display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) 42px;
+  grid-template-columns: 64px minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 
 .tagbar-name {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-2);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tagbar-track {
   height: 5px;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
   overflow: hidden;
 }
 
@@ -344,11 +238,10 @@
   height: 100%;
   border-radius: 999px;
   background: var(--accent);
-  transition: width 500ms var(--ease-out);
 }
 
 .tagbar b {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   text-align: end;
   color: var(--ink);
@@ -358,4 +251,44 @@
   font-style: normal;
   font-weight: 400;
   color: var(--faint);
+}
+
+/* charts */
+.chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.chart-axis {
+  font-size: 9px;
+  fill: var(--faint);
+  font-family: var(--font);
+}
+
+.chart-bar {
+  fill: color-mix(in oklab, var(--ink) 14%, transparent);
+}
+
+.chart-bar.is-active {
+  fill: var(--accent);
+}
+
+.chart-value {
+  font-size: 9.5px;
+  font-weight: 600;
+  fill: var(--accent-ink);
+  font-family: var(--font);
+}
+
+.chart-goal {
+  stroke: color-mix(in oklab, var(--warn) 45%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
 }

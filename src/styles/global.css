@@ -1,92 +1,103 @@
 /* =========================================================================
-   Personal Algorithm Workstation — design tokens & base layer
-   Quiet, light-first surfaces; liquid glass for chrome; one accent (blue).
+   fancode — design tokens & base layer
+   Apple + OpenAI minimalist restraint; Glisse Liquid Glass on floating chrome.
    ========================================================================= */
 
 :root {
   color-scheme: light;
 
-  /* surfaces */
-  --bg: #e9ecf1;
-  --surface: #fcfcfd;
-  --surface-2: #f4f5f8;
-  --card: #ffffff;
-  --card-2: #fafbfc;
-  --code-bg: #fcfcfe;
+  /* content surfaces */
+  --bg: #f3f4f6;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --code-bg: #fbfcfd;
 
   /* ink */
-  --ink: #0d0e12;
-  --ink-2: #3b3c45;
-  --muted: #63646d;
-  --faint: #63646d;
+  --ink: #0d0e11;
+  --ink-2: #2d2f36;
+  --muted: #5a5e69;
+  --faint: #676b76;
 
-  /* lines */
-  --line: rgba(13, 14, 18, 0.075);
-  --line-2: rgba(13, 14, 18, 0.14);
+  /* structural borders */
+  --line: rgba(13, 14, 17, 0.085);
+  --line-2: rgba(13, 14, 17, 0.15);
 
-  /* accent + status */
-  --accent: #0a6cf0;
-  --accent-ink: #0a58c0;
-  --accent-soft: rgba(10, 108, 240, 0.09);
-  --ok: #147a45;
-  --ok-soft: rgba(20, 122, 69, 0.1);
-  --warn: #8a6100;
-  --warn-soft: rgba(138, 97, 0, 0.11);
-  --bad: #b93229;
-  --bad-soft: rgba(185, 50, 41, 0.1);
+  /* single accent + semantic status */
+  --accent: #0066ff;
+  --accent-ink: #0050c8;
+  --accent-soft: rgba(0, 102, 255, 0.09);
+  --ok: #137947;
+  --ok-soft: rgba(19, 121, 71, 0.1);
+  --warn: #8c5a00;
+  --warn-soft: rgba(140, 90, 0, 0.1);
+  --bad: #c02b24;
+  --bad-soft: rgba(192, 43, 36, 0.1);
 
-  /* geometry — one scale, three steps in practice: panel / surface / control */
-  --r-2xl: 16px;
-  --r-xl: 12px;
-  --r-lg: 10px;
+  /* concentric radius scale */
+  --r-xl: 18px;
+  --r-lg: 14px;
   --r-md: 8px;
   --r-sm: 6px;
 
-  /* surfaces carry a hairline, not a shadow; only floating layers cast */
-  --sh-1: 0 1px 2px rgba(13, 14, 18, 0.04);
-  --sh-2: 0 18px 44px -24px rgba(13, 14, 18, 0.26), 0 1px 2px rgba(13, 14, 18, 0.05);
+  /* typography */
+  --font: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+    'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* type */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-    "Helvetica Neue", "Segoe UI", Inter, Roboto, "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
-    "Liberation Mono", monospace;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
+  /* Glisse Liquid Glass tokens (documented API only) */
+  --lg-fill: #0066ff;
+  --lg-on: #137947;
+  --lg-off: rgba(13, 14, 17, 0.16);
+  --lg-destructive: #c02b24;
+  --lg-foreground: #0d0e11;
+  --lg-glass: rgba(255, 255, 255, 0.68);
+  --lg-blur: 24px;
+  --lg-rim-shine: 0.42;
+  --lg-corner-shape: round;
+  --lg-press-stretch: none;
 }
 
-[data-theme="dark"] {
+[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #08090c;
-  --surface: #0f1015;
-  --surface-2: #15161b;
-  --card: #17181e;
-  --card-2: #1b1c23;
-  --code-bg: #0c0d11;
+  --bg: #090a0d;
+  --surface: #111216;
+  --surface-2: #17181f;
+  --code-bg: #0d0e12;
 
-  --ink: #f2f3f6;
-  --ink-2: #c4c6ce;
-  --muted: #94969f;
-  --faint: #94969f;
+  --ink: #f4f5f7;
+  --ink-2: #d0d3dc;
+  --muted: #9a9ea9;
+  --faint: #8e929e;
 
-  --line: rgba(255, 255, 255, 0.085);
-  --line-2: rgba(255, 255, 255, 0.16);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.17);
 
-  --accent: #4d9bff;
-  --accent-ink: #90c0ff;
-  --accent-soft: rgba(77, 155, 255, 0.14);
-  --ok: #4ec27f;
-  --ok-soft: rgba(78, 194, 127, 0.14);
-  --warn: #e2ae4a;
-  --warn-soft: rgba(226, 174, 74, 0.14);
-  --bad: #ff7d72;
-  --bad-soft: rgba(255, 125, 114, 0.14);
+  --accent: #4d94ff;
+  --accent-ink: #8bb9ff;
+  --accent-soft: rgba(77, 148, 255, 0.15);
+  --ok: #46c47f;
+  --ok-soft: rgba(70, 196, 127, 0.15);
+  --warn: #e2ad47;
+  --warn-soft: rgba(226, 173, 71, 0.15);
+  --bad: #ff7a70;
+  --bad-soft: rgba(255, 122, 112, 0.15);
 
-  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --sh-2: 0 22px 52px -26px rgba(0, 0, 0, 0.75), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --lg-fill: #3d84f5;
+  --lg-on: #46c47f;
+  --lg-off: rgba(255, 255, 255, 0.2);
+  --lg-destructive: #ff7a70;
+  --lg-foreground: #f4f5f7;
+  --lg-glass: rgba(22, 23, 29, 0.72);
+  --lg-rim-shine: 0.38;
+}
+
+.is-theme-switching *,
+.is-theme-switching *::before,
+.is-theme-switching *::after {
+  transition: none !important;
 }
 
 *,
@@ -95,54 +106,23 @@
   box-sizing: border-box;
 }
 
-/* ------------------------------------------------------- Glisse theming
-   Only the documented --lg-* properties are set; the glass keeps drawing
-   its own rims, frost and refraction. */
-:root {
-  --lg-fill: #0a6cf0;
-  --lg-on: #147a45;
-  --lg-off: color-mix(in oklab, #0d0e12 16%, transparent);
-  --lg-destructive: #b93229;
-  --lg-foreground: #0d0e12;
-  --lg-sidebar-width: 236px;
-  --lg-sidebar-width-icon: 52px;
-  --lg-sidebar-glass: rgb(255 255 255 / 0.44);
-  --lg-sidebar-selection: rgb(13 14 18 / 0.075);
-  --lg-glass: rgb(255 255 255 / 0.5);
-  --lg-blur: 34px;
-  --lg-corner-shape: round;
-  --lg-rim-shine: 0.62;
-  --lg-press-stretch: none;
-}
-
-[data-theme="dark"] {
-  --lg-fill: #3670cf;
-  --lg-on: #4ec27f;
-  --lg-off: color-mix(in oklab, #ffffff 20%, transparent);
-  --lg-destructive: #ff7d72;
-  --lg-foreground: #f2f3f6;
-  --lg-sidebar-glass: rgb(16 17 22 / 0.56);
-  --lg-sidebar-selection: rgb(255 255 255 / 0.09);
-  --lg-glass: rgb(18 19 24 / 0.52);
-  --lg-rim-shine: 0.5;
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 html,
 body,
 #root {
-  height: 100%;
-}
-
-html {
-  -webkit-text-size-adjust: 100%;
+  min-height: 100%;
 }
 
 body {
   margin: 0;
-  overflow: hidden;
   background: var(--bg);
   color: var(--ink);
-  font: 13px/1.5 var(--font);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -162,6 +142,7 @@ button {
   border: 0;
   background: none;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {
@@ -173,11 +154,15 @@ h1,
 h2,
 h3,
 h4,
-h5,
 p,
 figure,
 blockquote {
   margin: 0;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
 }
 
 ul,
@@ -197,36 +182,42 @@ svg {
   display: block;
 }
 
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 6px;
 }
 
-/* Glisse draws its own ring; make it the accent so it reads over glass. */
 :is(.lg-glass, .lg-button, .lg-input, .lg-select, .lg-menu-item):focus-visible {
   outline: 2px solid var(--accent) !important;
   outline-offset: 2px !important;
 }
 
-[data-theme="dark"] :is(.lg-glass, .lg-button, .lg-input, .lg-select, .lg-menu-item):focus-visible {
-  outline-color: #8ab6ff !important;
+::selection {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+  color: var(--ink);
 }
 
 .skip-link {
   position: fixed;
-  inset-inline-start: 12px;
-  inset-block-start: 12px;
+  inset-inline-start: 14px;
+  inset-block-start: 10px;
   z-index: 100;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 8px 14px;
+  border-radius: var(--r-md);
   background: var(--ink);
-  color: var(--bg);
-  font-size: 12px;
+  color: var(--surface);
+  font-size: 13px;
   font-weight: 550;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-4px);
+  transform: translateY(-8px);
   transition:
     opacity 140ms var(--ease-out),
     transform 140ms var(--ease-out);
@@ -236,23 +227,17 @@ svg {
   opacity: 1;
   pointer-events: auto;
   transform: none;
-  outline-offset: 3px;
 }
 
-::selection {
-  background: color-mix(in oklab, var(--accent) 26%, transparent);
-  color: var(--ink);
-}
-
-/* thin, quiet scrollbars */
+/* quiet scrollbars */
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--ink) 18%, transparent) transparent;
 }
 
 *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 
 *::-webkit-scrollbar-track {
@@ -261,51 +246,19 @@ svg {
 
 *::-webkit-scrollbar-thumb {
   background: color-mix(in oklab, var(--ink) 16%, transparent);
-  border: 3px solid transparent;
+  border: 2.5px solid transparent;
   background-clip: content-box;
   border-radius: 999px;
 }
 
-*::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklab, var(--ink) 28%, transparent);
-  background-clip: content-box;
+@media (hover: hover) {
+  *::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--ink) 28%, transparent);
+    background-clip: content-box;
+  }
 }
 
-/* ---------------------------------------------------------------- ambient
-   The glass needs something to refract. This fixed light field is what the
-   sidebar, toolbar and overlays bend; swap it to change the whole mood. */
-.ambient {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 8% 0%, #e4ebf6 0%, rgba(228, 235, 246, 0) 56%),
-    radial-gradient(95% 75% at 92% 4%, #f7efe7 0%, rgba(247, 239, 231, 0) 52%),
-    radial-gradient(120% 100% at 74% 100%, #e6efec 0%, rgba(230, 239, 236, 0) 60%),
-    linear-gradient(168deg, #eef0f3 0%, #e9ebef 50%, #e4e7eb 100%);
-}
-
-[data-theme="dark"] .ambient {
-  background:
-    radial-gradient(120% 90% at 10% 0%, #141b28 0%, rgba(20, 27, 40, 0) 58%),
-    radial-gradient(100% 80% at 90% 4%, #241d19 0%, rgba(36, 29, 25, 0) 52%),
-    radial-gradient(120% 100% at 68% 100%, #131f1d 0%, rgba(19, 31, 29, 0) 60%),
-    linear-gradient(168deg, #0a0b0e 0%, #08090c 60%, #07080a 100%);
-}
-
-.ambient::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(120% 120% at 50% 40%, transparent 55%, rgba(13, 14, 18, 0.07) 100%);
-}
-
-[data-theme="dark"] .ambient::after {
-  background: radial-gradient(120% 120% at 50% 40%, transparent 45%, rgba(0, 0, 0, 0.45) 100%);
-}
-
-/* --------------------------------------------------------------- utilities */
+/* utilities */
 .num {
   font-variant-numeric: tabular-nums;
 }
@@ -329,24 +282,6 @@ svg {
   min-width: 0;
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.spread {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -359,29 +294,18 @@ svg {
   border: 0;
 }
 
-.eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-/* page entrance — occasional, short, opacity + 6px */
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
   }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.page {
-  animation: page-in 260ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   *::before,
   *::after {

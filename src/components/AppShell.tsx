@@ -1,84 +1,52 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import {
-  SidebarProvider,
-  Sidebar,
-  SidebarHeader,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarGroupContent,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
-  SidebarTrigger,
-  SidebarInset,
-  Toolbar,
-  ToolbarTitle,
-} from 'glisse'
-import { stats } from '../lib/data'
-import {
-  Mark,
-  Dashboard,
-  Code,
-  Bug,
-  Library,
-  Canvas,
-  Insight,
-  Search,
-  Sun,
-  Moon,
-  Plus,
-  Settings,
-  User,
-  CloudCheck,
-  Keyboard,
-} from './Icons'
+import { forwardRef, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Button, Glass, Menu, TabBar } from 'glisse'
+import { useStore } from '../lib/store'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
-import { getTheme, setTheme, type Theme } from '../lib/theme'
+import PreferencesModal from './PreferencesModal'
+import {
+  CodeIcon,
+  LibraryIcon,
+  Mark,
+  MoonIcon,
+  MoreIcon,
+  NoteIcon,
+  OverviewIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  SunIcon,
+} from './Icons'
 
-const nav = [
-  {
-    label: '学习',
-    items: [
-      { to: '/', value: 'dashboard', label: '学习概览', icon: <Dashboard /> },
-      { to: '/ide', value: 'ide', label: '代码实验室', icon: <Code /> },
-      { to: '/debug', value: 'debug', label: '调试观察', icon: <Bug /> },
-    ],
+const TabLink = forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement>>(
+  function TabLink({ href = '/', ...rest }, ref) {
+    return <Link ref={ref} to={href} {...rest} />
   },
-  {
-    label: '资料',
-    items: [
-      { to: '/problems', value: 'problems', label: '题目库', icon: <Library /> },
-      { to: '/canvas', value: 'canvas', label: '思维画板', icon: <Canvas /> },
-      { to: '/knowledge', value: 'knowledge', label: '知识与统计', icon: <Insight /> },
-    ],
-  },
+)
+
+const navItems = [
+  { value: 'overview', to: '/overview', label: '概览', icon: <OverviewIcon /> },
+  { value: 'workspace', to: '/workspace', label: '编码台', icon: <CodeIcon /> },
+  { value: 'problems', to: '/problems', label: '题库', icon: <LibraryIcon /> },
+  { value: 'notes', to: '/notes', label: '沉淀', icon: <NoteIcon /> },
 ]
 
-type ShellProps = {
-  title: string
-  subtitle?: string
+export default function AppShell({
+  tools,
+  children,
+  flush,
+}: {
   tools?: ReactNode
   children: ReactNode
   flush?: boolean
-}
-
-export default function AppShell({ title, subtitle, tools, children, flush }: ShellProps) {
+}) {
   const { pathname } = useLocation()
-  const [theme, setThemeState] = useState<Theme>(getTheme())
+  const navigate = useNavigate()
+  const { resolvedTheme, updatePrefs } = useStore()
   const [palette, setPalette] = useState(false)
   const [capture, setCapture] = useState(false)
-
-  useEffect(() => {
-    setTheme(theme)
-  }, [theme])
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((t) => (t === 'dark' ? 'light' : 'dark'))
-  }, [])
+  const [prefsOpen, setPrefsOpen] = useState(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -96,144 +64,134 @@ export default function AppShell({ title, subtitle, tools, children, flush }: Sh
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const activeValue = useMemo(() => {
-    if (pathname.startsWith('/ide')) return 'ide'
-    if (pathname.startsWith('/debug')) return 'debug'
+  const activeTab = useMemo(() => {
+    if (pathname.startsWith('/workspace')) return 'workspace'
     if (pathname.startsWith('/problems')) return 'problems'
-    if (pathname.startsWith('/canvas')) return 'canvas'
-    if (pathname.startsWith('/knowledge')) return 'knowledge'
-    return 'dashboard'
+    if (pathname.startsWith('/notes')) return 'notes'
+    return 'overview'
   }, [pathname])
 
+  const toggleTheme = () => {
+    updatePrefs({ themeMode: resolvedTheme === 'dark' ? 'light' : 'dark' })
+  }
+
   return (
-    <SidebarProvider defaultOpen>
-      <a className="skip-link" href="#workstation-main">
-        跳到主要内容
+    <div className="app-frame">
+      <a className="skip-link" href="#fancode-main">
+        跳到内容
       </a>
-      <Sidebar collapsible="icon" aria-label="工作站导航" defaultValue={activeValue}>
-        <SidebarHeader>
-          <div className="sb-brand">
-            <span className="sb-mark" aria-hidden="true">
-              <Mark size={19} />
-            </span>
-            <span className="sb-name">
-              <b>Workstation</b>
-              <i>算法学习工作站</i>
-            </span>
-            <SidebarTrigger className="sb-trigger" />
+
+      <header className="top-chrome">
+        <Glass className="top-glass" variant="regular">
+          <div className="top-left">
+            <Link to="/" className="top-brand" aria-label="fancode 介绍页">
+              <span className="top-mark" aria-hidden="true">
+                <Mark size={16} />
+              </span>
+              <span className="top-wordmark">fancode</span>
+            </Link>
+
+            <nav className="top-nav" aria-label="主导航">
+              {navItems.map((item) => {
+                const isActive = activeTab === item.value
+                return (
+                  <Link
+                    key={item.value}
+                    to={item.to}
+                    className={`top-nav-link${isActive ? ' is-active' : ''}`}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </nav>
           </div>
-        </SidebarHeader>
 
-        <SidebarContent>
-          {nav.map((group) => (
-            <SidebarGroup key={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items.map((item) => (
-                    <SidebarMenuItem key={item.value}>
-                      <SidebarMenuButton
-                        isActive={activeValue === item.value}
-                        tooltip={item.label}
-                        render={<Link to={item.to} />}
-                      >
-                        {item.icon}
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
+          <div className="top-right">
+            {tools && <div className="top-tools">{tools}</div>}
 
-          <SidebarGroup>
-            <SidebarGroupLabel>今天</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <div className="sb-today">
-                <div className="sb-today-row">
-                  <span>专注时长</span>
-                  <b className="num">
-                    {Math.floor(stats.today / 60)}h {stats.today % 60}m
-                  </b>
-                </div>
-                <div className="sb-meter" aria-hidden="true">
-                  <i style={{ width: `${(stats.today / stats.todayGoal) * 100}%` }} />
-                </div>
-                <p>
-                  今日目标 {Math.floor(stats.todayGoal / 60)}h {stats.todayGoal % 60}m，还差{' '}
-                  {stats.todayGoal - stats.today} 分钟
-                </p>
-              </div>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-
-        <SidebarFooter>
-          <div className="sb-foot">
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="偏好设置" render={<Link to="/knowledge" />}>
-                  <Settings />
-                  <span>偏好设置</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-            <div className="sb-user">
-              <span className="sb-avatar" aria-hidden="true">
-                L
-              </span>
-              <span className="sb-user-txt">
-                <b>Lin</b>
-                <i>
-                  <CloudCheck size={11} /> 全部已保存
-                </i>
-              </span>
-              <User size={14} className="sb-user-ico" />
+            <div className="top-actions">
+              <Button
+                size="sm"
+                icon={<SearchIcon size={14} />}
+                aria-label="搜索与命令"
+                onClick={() => setPalette(true)}
+              />
+              <Button
+                size="sm"
+                icon={<PlusIcon size={14} />}
+                aria-label="快速记录"
+                onClick={() => setCapture(true)}
+              />
+              <Button
+                size="sm"
+                icon={resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />}
+                aria-label={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
+                onClick={toggleTheme}
+              />
+              <Button
+                size="sm"
+                icon={<SettingsIcon size={14} />}
+                aria-label="偏好设置"
+                onClick={() => setPrefsOpen(true)}
+              />
             </div>
-          </div>
-        </SidebarFooter>
-      </Sidebar>
 
-      <SidebarInset>
-        <div className="shell">
-          <div className="shell-bar">
-            <Toolbar
-              aria-label={`${title}工具栏`}
-              items={[
-                <ToolbarTitle key="t" title={title} subtitle={subtitle} />,
-                'spacer',
-                tools,
-                [
-                  { label: '搜索与命令', icon: <Search />, onSelect: () => setPalette(true) },
-                  { label: '快速记录', icon: <Plus />, onSelect: () => setCapture(true) },
+            <div className="top-mobile-more">
+              <Menu
+                aria-label="更多操作"
+                icon={<MoreIcon size={16} />}
+                align="end"
+                items={[
+                  { label: '搜索与命令 (⌘K)', icon: <SearchIcon size={14} />, onSelect: () => setPalette(true) },
+                  { label: '快速记录 (⌘J)', icon: <PlusIcon size={14} />, onSelect: () => setCapture(true) },
                   {
-                    label: theme === 'dark' ? '切换到浅色外观' : '切换到深色外观',
-                    icon: theme === 'dark' ? <Sun /> : <Moon />,
+                    label: resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色',
+                    icon: resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />,
                     onSelect: toggleTheme,
                   },
-                ],
-              ]}
-            />
-            <button className="shell-palette" onClick={() => setPalette(true)} type="button">
-              <Search size={13} />
-              <span>搜索题目、代码、笔记</span>
-              <kbd>⌘K</kbd>
-            </button>
+                  { label: '偏好设置', icon: <SettingsIcon size={14} />, onSelect: () => setPrefsOpen(true) },
+                  'separator',
+                  { label: '查看介绍页', onSelect: () => navigate('/') },
+                ]}
+              />
+            </div>
           </div>
+        </Glass>
+      </header>
 
-          <div className={`shell-main${flush ? ' is-flush' : ''}`} id="workstation-main" role="main" tabIndex={-1}>
-            {children}
-          </div>
-        </div>
-      </SidebarInset>
+      <main
+        id="fancode-main"
+        className={`app-main${flush ? ' is-flush' : ''}`}
+        data-glisse-backdrop=""
+        tabIndex={-1}
+      >
+        {children}
+      </main>
 
-      <CommandPalette open={palette} onOpenChange={setPalette} onCapture={() => setCapture(true)} />
-      <QuickCapture open={capture} onOpenChange={setCapture} />
-
-      <div className="shell-hint" aria-hidden="true">
-        <Keyboard size={12} /> ⌘K 命令 · ⌘B 侧栏 · ⌘J 快速记录
+      <div className="mobile-tabbar">
+        <TabBar
+          aria-label="移动导航"
+          value={activeTab}
+          link={TabLink}
+          items={navItems.map((item) => ({
+            value: item.value,
+            label: item.label,
+            icon: item.icon,
+            href: item.to,
+          }))}
+        />
       </div>
-    </SidebarProvider>
+
+      <CommandPalette
+        open={palette}
+        onOpenChange={setPalette}
+        onCapture={() => setCapture(true)}
+        onOpenPrefs={() => setPrefsOpen(true)}
+      />
+      <QuickCapture open={capture} onOpenChange={setCapture} />
+      <PreferencesModal open={prefsOpen} onOpenChange={setPrefsOpen} />
+    </div>
   )
 }

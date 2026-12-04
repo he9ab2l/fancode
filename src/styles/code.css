@@ -1,21 +1,24 @@
-/* global code-block styles shared by IDE, debugger and dashboard */
+/* Code display & interactive breakpoint gutter */
 
 .cblock {
-  font: 11.5px/1.72 var(--mono);
+  font-family: var(--mono);
+  font-size: var(--editor-size, 13px);
+  line-height: 1.65;
   color: var(--ink-2);
   tab-size: 2;
+  min-width: max-content;
 }
 
 .cblock.is-compact {
-  font-size: 10.5px;
-  line-height: 1.62;
+  font-size: 11.5px;
+  line-height: 1.58;
 }
 
 .cl {
   display: grid;
-  grid-template-columns: 14px 30px minmax(0, 1fr);
+  grid-template-columns: 18px 34px minmax(0, 1fr);
   align-items: start;
-  padding-inline: 6px;
+  padding-inline: 6px 12px;
   position: relative;
 }
 
@@ -24,38 +27,44 @@
   overflow: visible;
 }
 
-.cbp {
+.cbp-btn {
   height: 100%;
-  min-height: 1.72em;
+  min-height: 1.65em;
   display: grid;
   place-items: center;
-  font-size: 0;
+  border-radius: 4px;
 }
 
-.cbp::after {
+.cbp-btn::after {
   content: '';
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: transparent;
-  transition: background-color 120ms ease;
+  transition: background-color 120ms var(--ease-out);
 }
 
-.cbp.is-on::after {
+@media (hover: hover) {
+  .cbp-btn:hover::after {
+    background: color-mix(in oklab, var(--bad) 36%, transparent);
+  }
+}
+
+.cbp-btn.is-on::after {
   background: var(--bad);
 }
 
 .cn {
   text-align: end;
-  padding-inline-end: 8px;
+  padding-inline-end: 10px;
   color: var(--faint);
-  font-size: 0.92em;
+  font-size: 0.9em;
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
 
 .cl.is-active {
-  background: color-mix(in oklab, var(--accent) 9%, transparent);
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
 }
 
 .cl.is-active .cn {
@@ -68,20 +77,20 @@
   position: absolute;
   inset-inline-start: 0;
   inset-block: 0;
-  width: 2px;
+  width: 2.5px;
   background: var(--accent);
 }
 
 .tk-k {
-  color: #9b3fb3;
+  color: #8b32a8;
 }
 
 .tk-t {
-  color: #167d84;
+  color: #0e747a;
 }
 
 .tk-s {
-  color: #a8551f;
+  color: #a64d14;
 }
 
 .tk-c {
@@ -90,15 +99,15 @@
 }
 
 .tk-n2 {
-  color: #1d63c9;
+  color: #1659c7;
 }
 
 .tk-p {
-  color: #7a5aa8;
+  color: #6b4c9a;
 }
 
 .tk-ty {
-  color: #1e7a5a;
+  color: #157350;
 }
 
 .tk-o {
@@ -106,15 +115,15 @@
 }
 
 [data-theme='dark'] .tk-k {
-  color: #d98ae8;
+  color: #dc8eeb;
 }
 
 [data-theme='dark'] .tk-t {
-  color: #6dd2d8;
+  color: #6fd4da;
 }
 
 [data-theme='dark'] .tk-s {
-  color: #e3a878;
+  color: #e6a875;
 }
 
 [data-theme='dark'] .tk-n2 {
@@ -122,20 +131,9 @@
 }
 
 [data-theme='dark'] .tk-p {
-  color: #b79bea;
+  color: #b99dec;
 }
 
 [data-theme='dark'] .tk-ty {
-  color: #6fd3a6;
-}
-
-.spark {
-  width: 96px;
-  height: 26px;
-  flex: none;
-  overflow: visible;
-}
-
-.spark-dot {
-  fill: var(--accent);
+  color: #6bd4a5;
 }

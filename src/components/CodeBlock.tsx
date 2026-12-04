@@ -1,9 +1,7 @@
-/* Minimal C++ / generic highlighting for prototype display only. */
-
 const KEYWORDS = new Set([
   'include', 'using', 'namespace', 'return', 'for', 'while', 'if', 'else', 'const',
   'auto', 'struct', 'class', 'public', 'private', 'new', 'delete', 'void', 'true',
-  'false', 'nullptr', 'break', 'continue', 'template', 'typename', 'inline',
+  'false', 'nullptr', 'break', 'continue', 'template', 'typename', 'inline', 'unsigned',
 ])
 
 const TYPES = new Set([
@@ -41,12 +39,14 @@ export default function CodeBlock({
   start = 1,
   active,
   breakpoints = [],
+  onToggleBreakpoint,
   compact,
 }: {
   lines: string[]
   start?: number
   active?: number
   breakpoints?: number[]
+  onToggleBreakpoint?: (line: number) => void
   compact?: boolean
 }) {
   return (
@@ -54,9 +54,20 @@ export default function CodeBlock({
       {lines.map((line, i) => {
         const n = start + i
         const isActive = n === active
+        const isBp = breakpoints.includes(n)
         return (
           <div className={`cl${isActive ? ' is-active' : ''}`} key={n}>
-            <span className={`cbp${breakpoints.includes(n) ? ' is-on' : ''}`} aria-hidden="true" />
+            {onToggleBreakpoint ? (
+              <button
+                type="button"
+                className={`cbp-btn${isBp ? ' is-on' : ''}`}
+                aria-label={`切换第 ${n} 行断点`}
+                aria-pressed={isBp}
+                onClick={() => onToggleBreakpoint(n)}
+              />
+            ) : (
+              <span className={`cbp-btn${isBp ? ' is-on' : ''}`} aria-hidden="true" />
+            )}
             <span className="cn">{n}</span>
             <code>
               {line.length === 0 ? '\u00a0' : tokenize(line).map((t, k) => (

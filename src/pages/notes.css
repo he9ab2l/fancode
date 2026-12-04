@@ -1,0 +1,206 @@
+/* =========================================================================
+   Notes — Knowledge cards, snippets, templates, mistakes + stats sheet
+   ========================================================================= */
+
+.nt-wrap {
+  max-width: 1120px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.nt-head h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.nt-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nt-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  width: 210px;
+  padding: 0 9px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+}
+
+.nt-search:focus-within {
+  border-color: var(--accent);
+}
+
+.nt-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.nt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.nt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.nt-card.is-warn {
+  border-color: color-mix(in oklab, var(--warn) 34%, transparent);
+}
+
+.nt-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nt-time {
+  font-size: 11px;
+}
+
+.nt-copy {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-inline-start: auto;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .nt-copy:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+}
+
+.nt-card h2 {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.nt-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.nt-code {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.58;
+  color: var(--ink-2);
+  overflow-x: auto;
+}
+
+.nt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.nt-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nt-link {
+  font-size: 11.5px;
+  color: var(--accent-ink);
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+}
+
+.nt-empty {
+  grid-column: 1 / -1;
+}
+
+/* Sheet stats */
+.nt-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 12px;
+}
+
+.nt-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.nt-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+
+.nt-stat b {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.nt-stat-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nt-stat-sec h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .nt-controls,
+  .nt-search {
+    width: 100%;
+  }
+  .nt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

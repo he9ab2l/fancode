@@ -1,521 +1,362 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Button, Menu, Modal, SegmentedControl, Select, Input } from 'glisse'
+import { useNavigate } from 'react-router-dom'
+import { Button, Input, Modal, SegmentedControl, Select } from 'glisse'
 import AppShell from '../components/AppShell'
-import LinkButton from '../components/LinkButton'
-import {
-  Search,
-  Plus,
-  Library,
-  Check,
-  Clock,
-  More,
-  Code,
-  Canvas,
-  Note,
-  Copy,
-  ArrowUpRight,
-  Layers,
-  ChevronRight,
-  Download,
-  Sparkle,
-} from '../components/Icons'
-import { problems, type Problem } from '../lib/data'
+import { useStore } from '../lib/store'
+import type { Difficulty, ProblemStatus } from '../lib/data'
+import { CloseIcon, PlayIcon, PlusIcon, SearchIcon } from '../components/Icons'
 import './problems.css'
 
-const filters = ['全部', '待练习', '进行中', '已完成', '需复习', '已收藏'] as const
+const statusFilters = ['全部', '待做', '进行中', '已完成', '需复习'] as const
 
-const labelTone: Record<string, string> = { 简单: 'easy', 中等: 'mid', 困难: 'hard' }
-
-const statusTone: Record<string, string> = {
-  待练习: 'idle',
-  进行中: 'doing',
-  已完成: 'done',
-  需复习: 'review',
-  已收藏: 'star',
+const diffTone: Record<Difficulty, string> = {
+  简单: 'ok',
+  中等: 'warn',
+  困难: 'bad',
 }
 
 export default function ProblemsApp() {
-  const [filter, setFilter] = useState<string>('全部')
-  const [query, setQuery] = useState('')
-  const [tag, setTag] = useState('全部标签')
-  const [selectedId, setSelectedId] = useState('001')
-  const [solution, setSolution] = useState(0)
-  const [importOpen, setImportOpen] = useState(false)
-  const [importTab, setImportTab] = useState('粘贴文本')
-  const [dupe, setDupe] = useState(true)
+  const navigate = useNavigate()
+  const { problems, activeProblemId, selectProblem, addProblem, updateProblemStatus } = useStore()
 
-  const list = useMemo(
-    () =>
-      problems.filter((p) => {
-        const okStatus = filter === '全部' || p.status === filter
-        const okQuery = !query.trim() || p.name.includes(query.trim()) || p.id.includes(query.trim())
-        const okTag = tag === '全部标签' || p.tags.includes(tag)
-        return okStatus && okQuery && okTag
-      }),
-    [filter, query, tag],
-  )
+  const [statusFilter, setStatusFilter] = useState<string>('全部')
+  const [diffFilter, setDiffFilter] = useState<string>('all')
+  const [query, setQuery] = useState('')
+  const [selectedId, setSelectedId] = useState(activeProblemId)
+  const [solutionIdx, setSolutionIdx] = useState(0)
+  const [mobileDetail, setMobileDetail] = useState(false)
+
+  const [importOpen, setImportOpen] = useState(false)
+  const [impTitle, setImpTitle] = useState('')
+  const [impDiff, setImpDiff] = useState<Difficulty>('中等')
+  const [impTags, setImpTags] = useState('数组, 哈希表')
+  const [impStmt, setImpStmt] = useState('')
+  const [impIn, setImpIn] = useState('')
+  const [impOut, setImpOut] = useState('')
+  const [impError, setImpError] = useState('')
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return problems.filter((p) => {
+      if (statusFilter !== '全部' && p.status !== statusFilter) return false
+      if (diffFilter !== 'all' && p.difficulty !== diffFilter) return false
+      if (q && !p.title.toLowerCase().includes(q) && !p.id.includes(q) && !p.tags.some((t) => t.includes(q))) {
+        return false
+      }
+      return true
+    })
+  }, [problems, statusFilter, diffFilter, query])
 
   const selected = problems.find((p) => p.id === selectedId) ?? problems[0]
-  const tags = ['全部标签', ...Array.from(new Set(problems.flatMap((p) => p.tags)))]
+
+  const openInWorkspace = (id: string) => {
+    selectProblem(id)
+    navigate('/workspace')
+  }
+
+  const handleImport = () => {
+    if (!impTitle.trim()) {
+      setImpError('请输入题目名称')
+      return
+    }
+    const created = addProblem({
+      title: impTitle,
+      difficulty: impDiff,
+      tags: impTags
+        .split(/[,，\s]+/)
+        .map((t) => t.trim())
+        .filter(Boolean),
+      statement: impStmt,
+      sampleInput: impIn,
+      sampleOutput: impOut,
+    })
+    setSelectedId(created.id)
+    setImportOpen(false)
+    setImpTitle('')
+    setImpStmt('')
+    setImpIn('')
+    setImpOut('')
+    setImpError('')
+    navigate('/workspace')
+  }
 
   return (
     <AppShell
-      title="题目库"
-      subtitle={`${problems.length} 道题 · ${problems.filter((p) => p.status === '已完成').length} 道已完成`}
       flush
       tools={
-        <>
-          <Select
-            aria-label="按难度筛选"
-            size="sm"
-            items={[
-              { value: 'all', label: '全部难度' },
-              { value: 'easy', label: '简单' },
-              { value: 'mid', label: '中等' },
-              { value: 'hard', label: '困难' },
-            ]}
-          />
-          <Button size="sm" icon={<Plus />} onClick={() => setImportOpen(true)}>
-            导入题目
-          </Button>
-          <LinkButton to="/ide" tone="filled" icon={<Code />}>
-            写代码
-          </LinkButton>
-        </>
+        <Button size="sm" icon={<PlusIcon size={13} />} onClick={() => setImportOpen(true)}>
+          导入题目
+        </Button>
       }
     >
-      <div className="prob page">
-        {/* ---------------------------------------------------------- sidebar */}
-        <aside className="prob-nav">
-          <div className="prob-nav-head">
-            <span className="eyebrow">题单</span>
-            <Menu
-              aria-label="题单操作"
-              items={[
-                { label: '新建题单', onSelect: () => {} },
-                { label: '导入题目', onSelect: () => setImportOpen(true) },
-                'separator' as const,
-                { label: '导出全部', onSelect: () => {} },
-              ]}
-              icon={<Plus size={14} />}
-              align="end"
-            />
-          </div>
-
-          <div className="prob-sets">
-            {[
-              { name: '全部题目', count: problems.length, active: true },
-              { name: '算法基础', count: 12 },
-              { name: '动态规划', count: 6 },
-              { name: '待复习', count: 3 },
-              { name: '收藏', count: 2 },
-            ].map((s) => (
-              <button className={`prob-set${s.active ? ' is-active' : ''}`} key={s.name} type="button">
-                <Library size={13} />
-                <span>{s.name}</span>
-                <em>{s.count}</em>
-              </button>
-            ))}
-          </div>
-
-          <div className="prob-nav-section">
-            <span className="eyebrow">算法标签</span>
-            <div className="prob-taglist">
-              {tags.slice(1).map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  className={`prob-tagchip${tag === t ? ' is-active' : ''}`}
-                  onClick={() => setTag(tag === t ? '全部标签' : t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="prob-nav-section">
-            <span className="eyebrow">按状态</span>
-            {filters.slice(1).map((f) => {
-              const n = problems.filter((p) => p.status === f).length
-              return (
-                <button
-                  type="button"
-                  key={f}
-                  className={`prob-statrow${filter === f ? ' is-active' : ''}`}
-                  onClick={() => setFilter(filter === f ? '全部' : f)}
-                >
-                  <i className={`pdot ${statusTone[f]}`} aria-hidden="true" />
-                  <span>{f}</span>
-                  <em>{n}</em>
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="prob-nav-foot">
-            <div className="prob-progress">
-              <div className="spread">
-                <span className="eyebrow">完成进度</span>
-                <span className="num muted">
-                  {problems.filter((p) => p.status === '已完成').length}/{problems.length}
-                </span>
-              </div>
-              <span className="meter accent">
-                <i
-                  style={{
-                    width: `${(problems.filter((p) => p.status === '已完成').length / problems.length) * 100}%`,
-                  }}
-                />
-              </span>
-            </div>
-          </div>
-        </aside>
-
-        {/* ------------------------------------------------------------- list */}
-        <section className="prob-list" aria-label="题目列表">
-          <div className="prob-toolbar">
-            <label className="prob-search">
-              <Search size={13} />
+      <div className={`pb-grid${mobileDetail ? ' is-detail' : ''}`}>
+        <section className="pb-list panel" aria-label="题目列表">
+          <div className="pb-toolbar">
+            <label className="pb-search">
+              <SearchIcon size={13} />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索题号或名称"
+                placeholder="搜索题号、名称或标签"
                 aria-label="搜索题目"
               />
               {query && (
                 <button type="button" aria-label="清除搜索" onClick={() => setQuery('')}>
-                  ✕
+                  <CloseIcon size={12} />
                 </button>
               )}
             </label>
-            <div className="prob-filters" role="group" aria-label="状态筛选">
-              {filters.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={`prob-filter${filter === f ? ' is-active' : ''}`}
-                  onClick={() => setFilter(f)}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
+
+            <Select
+              aria-label="按难度筛选"
+              size="sm"
+              value={diffFilter}
+              onValueChange={setDiffFilter}
+              items={[
+                { value: 'all', label: '全部难度' },
+                { value: '简单', label: '简单' },
+                { value: '中等', label: '中等' },
+                { value: '困难', label: '困难' },
+              ]}
+            />
           </div>
 
-          <div className="prob-table">
-            <div className="prob-thead">
-              <span>题号</span>
-              <span>题目</span>
-              <span>难度</span>
-              <span>标签</span>
-              <span>状态</span>
-              <span>最近练习</span>
-            </div>
-            <div className="prob-rows">
-              {list.map((p: Problem) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`prob-row${selectedId === p.id ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setSelectedId(p.id)
-                    setSolution(0)
-                  }}
-                >
-                  <span className="prob-id mono">{p.id}</span>
-                  <span className="prob-name">
-                    <b>{p.name}</b>
-                    <em>{p.solutions > 0 ? `${p.solutions} 个解法` : '尚无解法'}</em>
-                  </span>
-                  <span className={`prob-diff ${labelTone[p.difficulty]}`}>
-                    <i aria-hidden="true" />
-                    {p.difficulty}
-                  </span>
-                  <span className="prob-tags">{p.tags.join(' · ')}</span>
-                  <span className={`prob-status ${statusTone[p.status]}`}>{p.status}</span>
-                  <span className="prob-time">{p.time}</span>
-                </button>
-              ))}
-              {list.length === 0 && (
-                <div className="empty">
-                  <b>没有符合条件的题目</b>
-                  <p>试着清除筛选，或导入一道新题。</p>
-                  <div className="empty-actions">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setFilter('全部')
-                        setQuery('')
-                        setTag('全部标签')
-                      }}
-                    >
-                      清除筛选
-                    </Button>
-                    <Button size="sm" variant="filled" icon={<Plus />} onClick={() => setImportOpen(true)}>
-                      导入题目
-                    </Button>
-                  </div>
+          <div className="pb-filters" role="group" aria-label="状态筛选">
+            {statusFilters.map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`pb-filter${statusFilter === st ? ' is-active' : ''}`}
+                onClick={() => setStatusFilter(st)}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          <div className="pb-rows">
+            {filtered.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`pb-row${selected.id === p.id ? ' is-active' : ''}`}
+                onClick={() => {
+                  setSelectedId(p.id)
+                  setSolutionIdx(0)
+                  setMobileDetail(true)
+                }}
+              >
+                <span className="pb-id mono">{p.id}</span>
+                <span className="pb-main">
+                  <b>{p.title}</b>
+                  <span className="muted truncate">{p.tags.join(' · ')}</span>
+                </span>
+                <span className={`dot-status ${diffTone[p.difficulty]}`}>{p.difficulty}</span>
+                <span className="chip">{p.status}</span>
+              </button>
+            ))}
+
+            {filtered.length === 0 && (
+              <div className="empty-box">
+                <b>没有匹配的题目</b>
+                <p>清除筛选条件，或直接导入一道新题。</p>
+                <div className="pb-empty-actions">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setStatusFilter('全部')
+                      setDiffFilter('all')
+                      setQuery('')
+                    }}
+                  >
+                    清除筛选
+                  </Button>
+                  <Button size="sm" variant="filled" onClick={() => setImportOpen(true)}>
+                    导入题目
+                  </Button>
                 </div>
-              )}
-            </div>
-            <div className="prob-foot">
-              <span>
-                共 {list.length} 道题{tag !== '全部标签' ? ` · 标签「${tag}」` : ''}
-              </span>
-              <span className="prob-foot-grow" />
-              <span className="faint">点击行查看题目详情与解法</span>
-            </div>
+              </div>
+            )}
           </div>
         </section>
 
-        {/* ----------------------------------------------------------- detail */}
-        <aside className="prob-detail">
-          <div className="prob-detail-head">
-            <div className="prob-detail-top">
-              <span className="prob-id mono">#{selected.id}</span>
-              <span className={`prob-status ${statusTone[selected.status]}`}>{selected.status}</span>
-              <span className="prob-detail-grow" />
-              <Menu
-                aria-label="题目操作"
-                items={[
-                  { label: '复制题面', onSelect: () => {} },
-                  { label: '导出为 Markdown', onSelect: () => {} },
-                  'separator' as const,
-                  { label: '删除题目', destructive: true, onSelect: () => {} },
-                ]}
-                icon={<More size={14} />}
-                align="end"
-              />
+        <aside className="pb-detail panel" aria-label="题目详情">
+          <div className="pb-detail-head">
+            <div className="pb-detail-top">
+              <button type="button" className="pb-back" onClick={() => setMobileDetail(false)}>
+                返回列表
+              </button>
+              <span className="mono muted">#{selected.id}</span>
+              <span className={`dot-status ${diffTone[selected.difficulty]}`}>{selected.difficulty}</span>
+              <div className="pb-status-pick">
+                <Select
+                  aria-label="修改题目状态"
+                  size="sm"
+                  value={selected.status}
+                  onValueChange={(v) => updateProblemStatus(selected.id, v as ProblemStatus)}
+                  items={[
+                    { value: '待做', label: '待做' },
+                    { value: '进行中', label: '进行中' },
+                    { value: '已完成', label: '已完成' },
+                    { value: '需复习', label: '需复习' },
+                  ]}
+                />
+              </div>
             </div>
-            <h2>{selected.name}</h2>
-            <div className="prob-detail-chips">
-              <span className={`prob-diff ${labelTone[selected.difficulty]}`}>
-                <i aria-hidden="true" />
-                {selected.difficulty}
-              </span>
+            <h1>{selected.title}</h1>
+            <div className="pb-tags">
               {selected.tags.map((t) => (
                 <span className="chip" key={t}>
                   {t}
                 </span>
               ))}
-              <span className="chip chip-outline">LeetCode 来源</span>
             </div>
           </div>
 
-          <div className="prob-detail-body">
+          <div className="pb-detail-body">
             <section>
-              <h3>题目描述</h3>
-              <p>
-                给定一个整数数组 <code>nums</code> 和一个整数目标值 <code>target</code>
-                ，请在该数组中找出和为目标值的两个整数，并返回它们的数组下标。
-              </p>
-              <p className="prob-note">可以假设每种输入只会对应一个答案，且不能重复使用同一个元素。</p>
+              <h2>题目描述</h2>
+              <p>{selected.statement}</p>
+              <p className="muted">{selected.constraintNote}</p>
             </section>
 
             <section>
-              <h3>示例</h3>
-              <div className="prob-sample">
-                <div>
-                  <span>输入</span>
-                  <code>nums = [2,7,11,15], target = 9</code>
+              <h2>示例</h2>
+              {selected.samples.map((s, idx) => (
+                <div className="pb-sample" key={idx}>
+                  <div>
+                    <span>输入</span>
+                    <code>{s.input}</code>
+                  </div>
+                  <div>
+                    <span>输出</span>
+                    <code>{s.output}</code>
+                  </div>
+                  {s.note && (
+                    <div>
+                      <span>说明</span>
+                      <span className="muted">{s.note}</span>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <span>输出</span>
-                  <code>[0,1]</code>
-                </div>
-                <div>
-                  <span>解释</span>
-                  <code>nums[0] + nums[1] == 9</code>
-                </div>
-              </div>
+              ))}
             </section>
 
             <section>
-              <h3>数据范围</h3>
-              <ul className="prob-range">
-                <li>
-                  <code>2 ≤ nums.length ≤ 10⁴</code>
-                </li>
-                <li>
-                  <code>-10⁹ ≤ nums[i] ≤ 10⁹</code>
-                </li>
-                <li>时间限制 1s · 空间限制 256 MB</li>
+              <h2>数据范围</h2>
+              <ul className="pb-ranges">
+                {selected.ranges.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
               </ul>
             </section>
 
-            <section>
-              <div className="prob-sol-head">
-                <h3>解法</h3>
-                <span className="chip chip-outline">{selected.solutions} 个</span>
-                <span className="prob-detail-grow" />
-                <button className="card-link" type="button">
-                  <Plus size={11} /> 新解法
-                </button>
-              </div>
-              <SegmentedControl
-                aria-label="选择解法"
-                size="sm"
-                items={[
-                  { value: '0', label: '哈希表' },
-                  { value: '1', label: '暴力枚举' },
-                ]}
-                value={String(solution)}
-                onValueChange={(v) => setSolution(Number(v))}
-              />
-              <div className="prob-sol-meta">
-                <span>
-                  <Clock size={11} /> 时间 O(n)
-                </span>
-                <span>
-                  <Layers size={11} /> 空间 O(n)
-                </span>
-                <span>
-                  <Check size={11} /> 3 个用例通过
-                </span>
-              </div>
-              <pre className="prob-code">
-                <code>
-                  {solution === 0
-                    ? `vector<int> twoSum(vector<int>& nums, int target) {
-  unordered_map<int, int> seen;
-  for (int i = 0; i < nums.size(); ++i) {
-    int need = target - nums[i];
-    if (seen.count(need)) return { seen[need], i };
-    seen[nums[i]] = i;
-  }
-  return {};
-}`
-                    : `vector<int> twoSum(vector<int>& nums, int target) {
-  for (int i = 0; i < nums.size(); ++i)
-    for (int j = i + 1; j < nums.size(); ++j)
-      if (nums[i] + nums[j] == target)
-        return { i, j };
-  return {};
-}`}
-                </code>
-              </pre>
-              <div className="prob-sol-links">
-                <LinkButton to="/ide" icon={<Code />}>
-                  在工作区打开
-                </LinkButton>
-                <LinkButton to="/debug" icon={<Sparkle />}>
-                  调试解法
-                </LinkButton>
-              </div>
-            </section>
-
-            <section>
-              <h3>关联</h3>
-              <div className="prob-links">
-                <Link to="/canvas" className="prob-link">
-                  <span className="prob-link-ico">
-                    <Canvas />
-                  </span>
-                  <span>
-                    <b>两数之和 · 思路推演</b>
-                    <em>画板 · 12 个元素</em>
-                  </span>
-                  <ChevronRight size={12} />
-                </Link>
-                <Link to="/knowledge" className="prob-link">
-                  <span className="prob-link-ico">
-                    <Note />
-                  </span>
-                  <span>
-                    <b>哈希表补数思路</b>
-                    <em>笔记 · 昨天更新</em>
-                  </span>
-                  <ChevronRight size={12} />
-                </Link>
-              </div>
-            </section>
+            {selected.solutions.length > 0 && (
+              <section>
+                <div className="pb-sol-head">
+                  <h2>参考解法</h2>
+                  {selected.solutions.length > 1 && (
+                    <SegmentedControl
+                      aria-label="切换解法"
+                      size="sm"
+                      value={String(solutionIdx)}
+                      onValueChange={(v) => setSolutionIdx(Number(v))}
+                      items={selected.solutions.map((s, idx) => ({ value: String(idx), label: s.title }))}
+                    />
+                  )}
+                </div>
+                {(() => {
+                  const sol = selected.solutions[solutionIdx] ?? selected.solutions[0]
+                  return (
+                    <>
+                      <div className="pb-sol-meta muted">
+                        <span>时间 {sol.time}</span>
+                        <span>空间 {sol.space}</span>
+                      </div>
+                      <pre className="pb-code">
+                        <code>{sol.code}</code>
+                      </pre>
+                    </>
+                  )
+                })()}
+              </section>
+            )}
           </div>
 
-          <div className="prob-detail-foot">
-            <Button size="sm" icon={<Copy />} style={{ flex: 1 }}>
-              复制题面
+          <div className="pb-detail-foot">
+            <Button
+              variant="filled"
+              size="md"
+              icon={<PlayIcon size={13} />}
+              onClick={() => openInWorkspace(selected.id)}
+              style={{ width: '100%' }}
+            >
+              在编码台打开
             </Button>
-            <LinkButton to="/ide" tone="filled" icon={<Code />}>
-              开始练习
-            </LinkButton>
           </div>
         </aside>
       </div>
 
-      {/* --------------------------------------------------------- import */}
       <Modal
         open={importOpen}
         onOpenChange={setImportOpen}
         title="导入题目"
         size="sm"
-        action={<span className="prob-import-mode">支持批量</span>}
         footer={
           <>
-            <label className="prob-dupe">
-              <input type="checkbox" checked={dupe} onChange={(e) => setDupe(e.target.checked)} />
-              <span>识别重复题目</span>
-            </label>
             <Button onClick={() => setImportOpen(false)}>取消</Button>
-            <Button variant="filled" onClick={() => setImportOpen(false)}>
-              导入 1 道题
+            <Button variant="filled" onClick={handleImport}>
+              导入并打开
             </Button>
           </>
         }
       >
-        <div className="prob-import">
-          <SegmentedControl
-            aria-label="导入方式"
-            items={[
-              { value: '粘贴文本', label: '粘贴文本' },
-              { value: 'Markdown', label: 'Markdown' },
-              { value: '文件与链接', label: '文件与链接' },
-            ]}
-            value={importTab}
-            onValueChange={setImportTab}
+        <div className="pb-import">
+          <Input
+            aria-label="题目名称"
+            placeholder="例如：合并区间"
+            value={impTitle}
+            onValueChange={(v) => {
+              setImpTitle(v)
+              if (impError) setImpError('')
+            }}
+            autoFocus
           />
-
-          {importTab === '粘贴文本' && (
-            <>
-              <Input aria-label="题目名称" placeholder="题目名称，例如：两数之和" defaultValue="两数之和" />
-              <textarea
-                className="prob-import-area"
-                aria-label="题目正文"
-                rows={7}
-                defaultValue={
-                  '给定一个整数数组 nums 和一个整数目标值 target，请在该数组中找出和为目标值的两个整数，并返回它们的数组下标。\n\n示例：\n输入：nums = [2,7,11,15], target = 9\n输出：[0,1]'
-                }
-              />
-              <p className="prob-import-hint">会自动识别样例、数据范围与数学公式；导入后可以逐项修正。</p>
-            </>
+          {impError && (
+            <p className="pb-imp-err" role="alert">
+              {impError}
+            </p>
           )}
-
-          {importTab === 'Markdown' && (
-            <>
-              <textarea
-                className="prob-import-area is-mono"
-                aria-label="Markdown 内容"
-                rows={9}
-                defaultValue={
-                  '# 两数之和\n\n## 题目描述\n\n给定一个整数数组 `nums`…\n\n## 示例\n\n```\n输入：nums = [2,7,11,15], target = 9\n输出：[0,1]\n```'
-                }
-              />
-              <p className="prob-import-hint">支持代码块、数学公式与表格，标题层级会被转换为字段。</p>
-            </>
-          )}
-
-          {importTab === '文件与链接' && (
-            <>
-              <div className="prob-drop">
-                <Download size={17} />
-                <b>拖入 PDF 或文本文件</b>
-                <span>PDF 会先做文字识别，识别结果需要你确认</span>
-              </div>
-              <Input aria-label="题目链接" placeholder="https://…" icon={<ArrowUpRight />} />
-              <p className="prob-import-hint">网页导入只保留正文、代码块与样例，不抓取无关内容。</p>
-            </>
-          )}
+          <div className="pb-import-row">
+            <Select
+              aria-label="难度"
+              value={impDiff}
+              onValueChange={(v) => setImpDiff(v as Difficulty)}
+              items={[
+                { value: '简单', label: '简单' },
+                { value: '中等', label: '中等' },
+                { value: '困难', label: '困难' },
+              ]}
+            />
+            <Input
+              aria-label="标签"
+              placeholder="数组, 排序"
+              value={impTags}
+              onValueChange={setImpTags}
+            />
+          </div>
+          <textarea
+            className="pb-import-area"
+            aria-label="题目描述"
+            placeholder="粘贴题面描述或要点"
+            value={impStmt}
+            onChange={(e) => setImpStmt(e.target.value)}
+            rows={4}
+          />
+          <div className="pb-import-row">
+            <Input aria-label="样例输入" placeholder="样例输入" value={impIn} onValueChange={setImpIn} />
+            <Input aria-label="样例输出" placeholder="样例输出" value={impOut} onValueChange={setImpOut} />
+          </div>
         </div>
       </Modal>
     </AppShell>

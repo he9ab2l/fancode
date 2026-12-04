@@ -1,49 +1,47 @@
-import { useEffect, useState } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
-import Dashboard from './pages/Dashboard'
-import IdeApp from './pages/IdeApp'
-import DebugApp from './pages/DebugApp'
+import { useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import LandingApp from './pages/LandingApp'
+import OverviewApp from './pages/OverviewApp'
+import WorkspaceApp from './pages/WorkspaceApp'
 import ProblemsApp from './pages/ProblemsApp'
-import CanvasApp from './pages/CanvasApp'
-import KnowledgeApp from './pages/KnowledgeApp'
+import NotesApp from './pages/NotesApp'
+import { StoreProvider } from './lib/store'
 
-function RouteTitle() {
+function RouteMeta() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const map: Record<string, string> = {
-      '/': '学习概览',
-      '/ide': '代码实验室',
-      '/debug': '调试观察',
-      '/problems': '题目库',
-      '/canvas': '思维画板',
-      '/knowledge': '知识与统计',
+    const titles: Record<string, string> = {
+      '/': 'fancode · 个人算法工作台',
+      '/overview': '概览 · fancode',
+      '/workspace': '编码台 · fancode',
+      '/problems': '题库 · fancode',
+      '/notes': '沉淀 · fancode',
     }
-    const key = Object.keys(map).find((k) => (k === '/' ? pathname === '/' : pathname.startsWith(k)))
-    document.title = `${map[key ?? '/']} · Workstation`
+    const matched = Object.keys(titles).find((k) => (k === '/' ? pathname === '/' : pathname.startsWith(k)))
+    document.title = titles[matched ?? '/']
+    window.scrollTo(0, 0)
     document.querySelector('main')?.scrollTo({ top: 0 })
   }, [pathname])
   return null
 }
 
 export default function App() {
-  const [ready, setReady] = useState(false)
-  useEffect(() => setReady(true), [])
-
   return (
-    <>
-      <div className="ambient" aria-hidden="true" />
-      <RouteTitle />
-      <div className={ready ? undefined : 'sr-only'}>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/ide" element={<IdeApp />} />
-          <Route path="/debug" element={<DebugApp />} />
-          <Route path="/problems" element={<ProblemsApp />} />
-          <Route path="/canvas" element={<CanvasApp />} />
-          <Route path="/knowledge" element={<KnowledgeApp />} />
-          <Route path="*" element={<Dashboard />} />
-        </Routes>
-      </div>
-    </>
+    <StoreProvider>
+      <RouteMeta />
+      <Routes>
+        <Route path="/" element={<LandingApp />} />
+        <Route path="/overview" element={<OverviewApp />} />
+        <Route path="/workspace" element={<WorkspaceApp />} />
+        <Route path="/problems" element={<ProblemsApp />} />
+        <Route path="/notes" element={<NotesApp />} />
+        {/* Legacy route redirects so old bookmarks keep working */}
+        <Route path="/ide" element={<Navigate to="/workspace" replace />} />
+        <Route path="/debug" element={<Navigate to="/workspace" replace />} />
+        <Route path="/canvas" element={<Navigate to="/workspace" replace />} />
+        <Route path="/knowledge" element={<Navigate to="/notes" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </StoreProvider>
   )
 }

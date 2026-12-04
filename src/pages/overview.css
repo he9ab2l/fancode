@@ -1,0 +1,181 @@
+/* =========================================================================
+   Overview — Focused resume entry + review & workspace list
+   ========================================================================= */
+
+.ov {
+  max-width: 1080px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ov-head h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ov-resume {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.ov-resume-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+.ov-resume-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ov-resume-meta h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ov-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.ov-resume-code {
+  border-inline-start: 1px solid var(--line);
+  background: var(--code-bg);
+  padding: 12px 0;
+  overflow: auto;
+  min-width: 0;
+}
+
+.ov-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ov-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  font-size: 12px;
+}
+
+.ov-cell + .ov-cell {
+  border-inline-start: 1px solid var(--line);
+}
+
+.ov-cell b {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ov-cell em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.ov-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ov-rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ov-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+  text-align: start;
+  transition: background-color 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ov-row:hover {
+    background: var(--surface-2);
+  }
+}
+
+.ov-id {
+  font-size: 12px;
+  color: var(--faint);
+  flex: none;
+}
+
+.ov-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ov-row-main b {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ov-row-main span {
+  font-size: 11.5px;
+}
+
+.ov-time {
+  font-size: 11.5px;
+  flex: none;
+}
+
+@media (max-width: 860px) {
+  .ov-resume {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-resume-code {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+  .ov-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .ov-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-cell + .ov-cell {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+}
