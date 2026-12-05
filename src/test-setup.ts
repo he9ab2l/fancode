@@ -12,3 +12,22 @@ if (!window.matchMedia) {
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
 }
+if (!globalThis.ResizeObserver) {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver
+}
+// jsdom 没有 2D 画布实现；glisse 的玻璃边缘绘制需要能在无画布环境里跑通。
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() =>
+    new Proxy(
+      {},
+      {
+        get: (_target, key) => (key === 'canvas' ? null : () => ({ addColorStop() {} })),
+        set: () => true,
+      },
+    )) as unknown as typeof HTMLCanvasElement.prototype.getContext
+}
