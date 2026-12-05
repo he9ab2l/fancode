@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button, Input, Modal, SearchField, SegmentedControl, Select } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
@@ -62,6 +62,7 @@ function parseMarkdownProblem(md: string) {
 
 export default function ProblemsApp() {
   const navigate = useNavigate()
+  const { slug: routeSlug } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const {
     problems,
@@ -86,6 +87,13 @@ export default function ProblemsApp() {
   const [tagFilter, setTagFilter] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(activeProblemId)
+
+  useEffect(() => {
+    if (!routeSlug) return
+    const match = problems.find((p) => p.slug === routeSlug || p.id === routeSlug)
+    if (match) setSelectedId(match.id)
+    else navigate('/problems', { replace: true })
+  }, [routeSlug, problems, navigate])
   const [solutionIdx, setSolutionIdx] = useState(0)
   const [mobileDetail, setMobileDetail] = useState(false)
 
@@ -422,6 +430,7 @@ export default function ProblemsApp() {
                     setSolutionIdx(0)
                     setEditing(false)
                     setMobileDetail(true)
+                    navigate(`/problems/${p.slug}`)
                   }}
                 >
                   <span className="pb-id mono">{p.id}</span>

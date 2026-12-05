@@ -11,6 +11,10 @@ const NotesApp = lazy(() => import('./pages/NotesApp'))
 const PlaygroundApp = lazy(() => import('./pages/PlaygroundApp'))
 const StatsPage = lazy(() => import('./pages/StatsPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const TemplatesPage = lazy(() => import('./pages/TemplatesPage'))
+const ListsPage = lazy(() => import('./pages/ListsPage'))
+const KnowledgePage = lazy(() => import('./pages/KnowledgePage'))
+const ManagePage = lazy(() => import('./pages/ManagePage'))
 
 function RouteMeta() {
   const { pathname } = useLocation()
@@ -22,7 +26,11 @@ function RouteMeta() {
       '/problems': '题库 · fancode',
       '/notes': '知识库 · fancode',
       '/playground': '演草室 · fancode',
-      '/stats': '统计 · fancode',
+      '/stats': '学习统计 · fancode',
+      '/lists': '题单 · fancode',
+      '/knowledge': '知识库 · fancode',
+      '/templates': '代码模板 · fancode',
+      '/manage': '管理 · fancode',
       '/settings': '设置 · fancode',
     }
     const matched = Object.keys(titles).find((k) => (k === '/' ? pathname === '/' : pathname.startsWith(k)))
@@ -44,9 +52,19 @@ export default function App() {
           <Route path="/workspace" element={<WorkspaceListPage />} />
           <Route path="/workspace/:id" element={<WorkspaceApp />} />
           <Route path="/problems" element={<ProblemsApp />} />
+          <Route path="/problems/:slug" element={<ProblemsApp />} />
+          <Route path="/lists" element={<ListsPage />} />
+          <Route path="/lists/:name" element={<ListsPage />} />
+          <Route path="/knowledge" element={<KnowledgePage />} />
+          <Route path="/templates" element={<TemplatesPage />} />
+          <Route path="/manage" element={<ManagePage />} />
           <Route path="/notes" element={<NotesApp />} />
+          <Route path="/notes/:id" element={<NotesApp />} />
           <Route path="/playground" element={<PlaygroundApp />} />
           <Route path="/stats" element={<StatsPage />} />
+          <Route path="/stats/skills" element={<StatsPage />} />
+          <Route path="/stats/review" element={<StatsPage />} />
+          <Route path="/stats/history" element={<StatsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           {/* Legacy route redirects so old bookmarks keep working */}
           <Route path="/ide" element={<Navigate to="/workspace" replace />} />

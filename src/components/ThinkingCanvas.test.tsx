@@ -18,7 +18,7 @@ class FakeReader {
   readAsDataURL() {}
 }
 
-describe('画板粘贴', () => {
+describe('画板图片插入', () => {
   let reader: FakeReader
   const originalReader = globalThis.FileReader
 
@@ -70,6 +70,50 @@ describe('画板粘贴', () => {
     const calls = onUpdate.mock.calls
     const patch = calls[calls.length - 1]?.[0]
     expect(patch.nodes.map((n: CanvasNode) => n.id)).toEqual(['n1', 'n2', expect.stringMatching(/^img-/)])
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  it('上传图片走同一状态源，不会覆盖重渲染后的节点', () => {
+    const onUpdate = vi.fn()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+
+    const render = (nodes: CanvasNode[]) =>
+      act(() =>
+        root.render(
+          <ThinkingCanvas
+            boards={[makeBoard(nodes)]}
+            activeBoard={makeBoard(nodes)}
+            onSelectBoard={() => {}}
+            onCreateBoard={() => {}}
+            onDuplicateBoard={() => {}}
+            onDeleteBoard={() => {}}
+            onSaveSnapshot={() => {}}
+            onRestoreSnapshot={() => {}}
+            onUpdate={onUpdate}
+          />,
+        ),
+      )
+
+    render([makeNode('n1')])
+
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')
+    expect(input).not.toBeNull()
+    const file = new File(['x'], 'shot.png', { type: 'image/png' })
+    Object.defineProperty(input!, 'files', { value: [file], configurable: true })
+    act(() => {
+      input!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    render([makeNode('n1'), makeNode('n2')])
+    act(() => reader.onload?.())
+
+    const calls = onUpdate.mock.calls
+    const patch = calls[calls.length - 1]?.[0]
+    expect(patch.nodes.map((n: CanvasNode) => n.id)).toEqual(['n1', 'n2', expect.stringMatching(/^img-/)])
+    expect(patch.nodes[2].title).toBe('shot.png')
     act(() => root.unmount())
     host.remove()
   })

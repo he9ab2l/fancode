@@ -74,7 +74,14 @@ export default function OverviewApp() {
     <AppShell>
       <div className="ov">
         <header className="ov-head">
-          <h1>概览</h1>
+          <div>
+            <h1>概览</h1>
+            <p className="muted">继续上次的工作，或规划今天的学习</p>
+          </div>
+          <Link to="/workspace" className="ui-btn" data-variant="glass">
+            <span className="ui-btn-label">打开工作空间</span>
+            <ChevronRightIcon size={13} />
+          </Link>
         </header>
 
         <Panel className="ov-resume" role="region" aria-labelledby="ov-resume-title">
@@ -167,10 +174,10 @@ export default function OverviewApp() {
             </b>
           </div>
           <div className="ov-cell">
-            <span className="muted">待复习</span>
+            <span className="muted">完成进度</span>
             <b className="num">
-              {reviewList.length}
-              <em> 题</em>
+              {problems.filter((p) => p.status === '已完成').length}
+              <em> / {problems.length} 题</em>
             </b>
           </div>
         </Panel>

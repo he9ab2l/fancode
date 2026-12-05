@@ -39,7 +39,7 @@ const navItems = [
   { value: 'overview', to: '/overview', label: '概览', icon: <OverviewIcon /> },
   { value: 'workspace', to: '/workspace', label: '工作空间', icon: <CodeIcon /> },
   { value: 'problems', to: '/problems', label: '算法题库', icon: <LibraryIcon /> },
-  { value: 'notes', to: '/notes', label: '知识库', icon: <NoteIcon /> },
+  { value: 'notes', to: '/knowledge', label: '知识库', icon: <NoteIcon /> },
   { value: 'stats', to: '/stats', label: '学习统计', icon: <ChartIcon /> },
 ]
 
@@ -71,11 +71,11 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
   const activeTab = useMemo(() => {
     if (pathname.startsWith('/workspace')) return 'workspace'
     if (pathname.startsWith('/problems')) return 'problems'
-    if (pathname.startsWith('/notes')) return 'notes'
+    if (pathname.startsWith('/knowledge') || pathname.startsWith('/notes')) return 'notes'
     if (pathname.startsWith('/playground')) return 'playground'
     if (pathname.startsWith('/stats')) return 'stats'
-    if (pathname === '/settings') return ''
-    return 'overview'
+    if (pathname === '/overview') return 'overview'
+    return ''
   }, [pathname])
 
   const toggleTheme = () => {
@@ -153,6 +153,14 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
           <Link to="/playground" className="rail-link rail-tool" aria-current={activeTab === 'playground' ? 'page' : undefined}>
             <FileIcon />
             <span>演草室</span>
+          </Link>
+          <Link to="/lists" className="rail-link rail-tool">
+            <LibraryIcon />
+            <span>题单</span>
+          </Link>
+          <Link to="/templates" className="rail-link rail-tool">
+            <CodeIcon />
+            <span>代码模板</span>
           </Link>
           <div className="rail-utils">
             <Menu

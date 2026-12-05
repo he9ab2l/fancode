@@ -463,7 +463,7 @@ export default function ThinkingCanvas({
     if (!file) return
     const reader = new FileReader()
     reader.onload = () => {
-      const id = `img-${Date.now()}`
+      const id = stampId('img')
       const node: CanvasNode = {
         id,
         x: 40,
@@ -475,7 +475,7 @@ export default function ThinkingCanvas({
         body: '',
         imageUrl: String(reader.result),
       }
-      commit({ nodes: [...nodes, node] })
+      commit({ nodes: [...stateRef.current.nodes, node] })
       setSelectedIds([id])
     }
     reader.readAsDataURL(file)

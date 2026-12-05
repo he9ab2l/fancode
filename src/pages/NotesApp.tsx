@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button, Input, Modal, SearchField, Select } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
@@ -32,6 +32,8 @@ const filterCats = [
 
 export default function NotesApp() {
   const navigate = useNavigate()
+  const { id: routeNoteId } = useParams()
+  const [searchParams] = useSearchParams()
   const {
     notes,
     activeProblem,
@@ -45,7 +47,7 @@ export default function NotesApp() {
     updateFileContent,
   } = useStore()
 
-  const [category, setCategory] = useState<string>('全部')
+  const [category, setCategory] = useState<string>(searchParams.get('category') ?? '全部')
   const [tagFilter, setTagFilter] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -102,16 +104,29 @@ export default function NotesApp() {
   const jumpProblem = (problemId: string, withCanvas = false) => {
     selectProblem(problemId)
     if (withCanvas) setShowCanvas(true)
-    navigate('/workspace')
+    navigate(`/workspace/${problemId}`)
   }
 
-  const openEdit = (n: NoteEntry) => {
+  function openEdit(n: NoteEntry) {
     setEditId(n.id)
     setETitle(n.title)
     setEBody(n.body)
     setECategory(n.category)
     setETags(n.tags.join(', '))
     setEProblem(n.problemId ?? '')
+  }
+
+  useEffect(() => {
+    if (!routeNoteId) return
+    const note = notes.find((n) => n.id === routeNoteId)
+    if (note) openEdit(note)
+    else navigate('/notes', { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeNoteId])
+
+  const closeEdit = () => {
+    setEditId(null)
+    if (routeNoteId) navigate('/notes')
   }
 
   const saveEdit = () => {
@@ -126,7 +141,7 @@ export default function NotesApp() {
         .filter(Boolean),
       problemId: eProblem || undefined,
     })
-    setEditId(null)
+    closeEdit()
   }
 
   return (
@@ -307,12 +322,12 @@ export default function NotesApp() {
 
       <Modal
         open={Boolean(editId)}
-        onOpenChange={(open) => !open && setEditId(null)}
+        onOpenChange={(open) => !open && closeEdit()}
         title="编辑笔记"
         size="sm"
         footer={
           <>
-            <Button onClick={() => setEditId(null)}>取消</Button>
+            <Button onClick={closeEdit}>取消</Button>
             <Button variant="filled" onClick={saveEdit}>
               保存
             </Button>
