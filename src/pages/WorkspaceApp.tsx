@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, Menu, Select, SegmentedControl, Switch } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
@@ -37,6 +38,8 @@ const autocompleteSnippets = [
 ]
 
 export default function WorkspaceApp() {
+  const { id: routeId } = useParams()
+  const navigate = useNavigate()
   const {
     problems,
     activeProblem,
@@ -225,6 +228,17 @@ export default function WorkspaceApp() {
     return activeProblem.files.filter((f) => !q || f.name.toLowerCase().includes(q))
   }, [activeProblem.files, treeQuery])
 
+  useEffect(() => {
+    if (!routeId) {
+      navigate('/workspace', { replace: true })
+      return
+    }
+    if (activeProblem.id === routeId) return
+    const match = problems.find((p) => p.id === routeId)
+    if (match) selectProblem(match.id)
+    else navigate('/workspace', { replace: true })
+  }, [routeId, activeProblem.id, problems, selectProblem, navigate])
+
   const openTabs = activeProblem.files.filter((f) => openFileIds.includes(f.id))
 
   const closeTab = (id: string) => {
@@ -256,6 +270,9 @@ export default function WorkspaceApp() {
     <AppShell flush>
       <div className="ws-topbar">
         <div className="ws-top-left">
+          <Link className="ui-icon-btn ws-back" to="/workspace" aria-label="返回工作空间列表" title="返回工作空间列表">
+            <ChevronRightIcon size={14} className="flip-x" />
+          </Link>
           <Button
             size="sm"
             className="ws-icon-toggle"
@@ -270,7 +287,7 @@ export default function WorkspaceApp() {
             className="ws-prob-select"
             size="sm"
             value={activeProblem.id}
-            onValueChange={(id) => selectProblem(id)}
+            onValueChange={(next) => navigate(`/workspace/${next}`)}
             items={problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` }))}
           />
           <span className="ws-top-meta num">

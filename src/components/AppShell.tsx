@@ -11,7 +11,6 @@ import { Button, Menu, TabBar } from './ui'
 import { useStore } from '../lib/store'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
-import PreferencesModal from './PreferencesModal'
 import {
   CanvasIcon,
   ChartIcon,
@@ -51,7 +50,6 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
   const [palette, setPalette] = useState(false)
   const [capture, setCapture] = useState(false)
   const [captureMode, setCaptureMode] = useState<'note' | 'task' | 'file' | 'board'>('note')
-  const [prefsOpen, setPrefsOpen] = useState(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -76,6 +74,7 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
     if (pathname.startsWith('/notes')) return 'notes'
     if (pathname.startsWith('/playground')) return 'playground'
     if (pathname.startsWith('/stats')) return 'stats'
+    if (pathname === '/settings') return ''
     return 'overview'
   }, [pathname])
 
@@ -151,7 +150,7 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
         </nav>
 
         <div className="rail-foot">
-          <Link to="/playground" className="rail-link">
+          <Link to="/playground" className="rail-link rail-tool" aria-current={activeTab === 'playground' ? 'page' : undefined}>
             <FileIcon />
             <span>演草室</span>
           </Link>
@@ -173,9 +172,9 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
             <Button
               size="sm"
               icon={<SettingsIcon size={15} />}
-              aria-label="设置与备份"
-              title="设置与备份"
-              onClick={() => setPrefsOpen(true)}
+              aria-label="设置"
+              title="设置"
+              onClick={() => navigate('/settings')}
             />
           </div>
         </div>
@@ -216,7 +215,7 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
               {
                 label: '设置与备份恢复',
                 icon: <SettingsIcon size={14} />,
-                onSelect: () => setPrefsOpen(true),
+                onSelect: () => navigate('/settings'),
               },
               'separator',
               { label: '查看介绍页', onSelect: () => navigate('/') },
@@ -253,10 +252,9 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
         open={palette}
         onOpenChange={setPalette}
         onCapture={() => openCaptureAs('note')}
-        onOpenPrefs={() => setPrefsOpen(true)}
+        onOpenPrefs={() => navigate('/settings')}
       />
       <QuickCapture open={capture} onOpenChange={setCapture} initialMode={captureMode} />
-      <PreferencesModal open={prefsOpen} onOpenChange={setPrefsOpen} />
     </div>
   )
 }
