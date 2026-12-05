@@ -9,6 +9,7 @@ import {
   type CanvasEdge,
   type CanvasNode,
   type CanvasStroke,
+  type CodeVersion,
   type Difficulty,
   type NoteEntry,
   type ProblemEntry,
@@ -37,6 +38,9 @@ export interface PersistedState {
   showCanvas: boolean
   showDebug: boolean
   showAi: boolean
+  playgroundFiles: WorkspaceFile[]
+  playgroundFolders: string[]
+  playgroundVersions: CodeVersion[]
   recentIds: string[]
   actionHistory: ActionHistoryItem[]
   dailySummary: string
@@ -62,16 +66,34 @@ function getDefaultState(): PersistedState {
     collections: ['高频基础', '动态规划', '错题本', '收藏夹'],
     activeProblemId: '001',
     activeFileId: 'main',
-    showCanvas: true,
-    showDebug: true,
+    showCanvas: false,
+    showDebug: false,
     showAi: false,
+    playgroundFiles: [
+      {
+        id: 'pg-main',
+        name: 'scratch.cpp',
+        folder: '',
+        lang: 'cpp',
+        content: '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n  // 自由演草：不计入题目进度\n  cout << "hello" << endl;\n  return 0;\n}\n',
+      },
+      {
+        id: 'pg-notes',
+        name: 'notes.md',
+        folder: '',
+        lang: 'md',
+        content: '# 演草笔记\n\n- 记录临时思路与片段\n',
+      },
+    ],
+    playgroundFolders: ['片段'],
+    playgroundVersions: [],
     recentIds: ['001', '003', '206', '094'],
     actionHistory: [
       { id: 'ah-1', at: '20:41', label: '保存 #001 两数之和 main.cpp', route: '/workspace' },
       { id: 'ah-2', at: '20:39', label: '运行 3/3 用例通过', route: '/workspace' },
       { id: 'ah-3', at: '20:15', label: '更新画板「哈希查补推演」', route: '/workspace' },
     ],
-    dailySummary: '完成两数之和 O(n) 哈希表版本并通过全部样例，明日优先复习二叉树迭代中序。',
+    dailySummary: '完成两数之和 O(n) 哈希表版本并通过全部样例，优先复习 #094 二叉树的中序遍历。',
     prefs: defaultPrefs,
   }
 }
@@ -105,10 +127,6 @@ interface StoreValue extends PersistedState {
   activeBoard: CanvasBoard
   lastRun: RunResult | null
   saving: boolean
-  timerSeconds: number
-  timerRunning: boolean
-  toggleTimer: () => void
-  resetTimer: () => void
   selectProblem: (problemId: string) => void
   setActiveFileId: (fileId: string) => void
   setShowCanvas: (v: boolean) => void
@@ -151,12 +169,20 @@ interface StoreValue extends PersistedState {
   addSolution: (problemId: string, title: string, time: string, space: string, code: string) => void
   addCollection: (name: string) => void
   addNote: (note: Omit<NoteEntry, 'id' | 'updatedAt'>) => void
+  updateNote: (noteId: string, patch: Partial<Pick<NoteEntry, 'title' | 'body' | 'category' | 'tags' | 'problemId'>>) => void
+  deleteNote: (noteId: string) => void
   toggleNoteStar: (noteId: string) => void
   addTask: (title: string, kind: StudyTask['kind'], due: string) => void
   toggleTask: (taskId: string) => void
   deleteTask: (taskId: string) => void
   setDailySummary: (summary: string) => void
   updatePrefs: (patch: Partial<WorkspacePreferences>) => void
+  createPlaygroundFile: (name: string, folder: string) => void
+  updatePlaygroundFile: (fileId: string, content: string) => void
+  renamePlaygroundFile: (fileId: string, name: string) => void
+  deletePlaygroundFile: (fileId: string) => void
+  createPlaygroundFolder: (name: string) => void
+  savePlaygroundVersion: (fileId: string) => void
   exportAllJson: () => string
   importAllJson: (raw: string) => boolean
   resetDemo: () => void
@@ -169,8 +195,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(state.prefs.themeMode))
   const [lastRun, setLastRun] = useState<RunResult | null>(null)
   const [saving, setSaving] = useState(false)
-  const [timerSeconds, setTimerSeconds] = useState(25 * 60)
-  const [timerRunning, setTimerRunning] = useState(false)
 
   useEffect(() => {
     setResolvedTheme(applyTheme(state.prefs.themeMode, false))
@@ -194,20 +218,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const t = window.setTimeout(() => setSaving(false), 600)
     return () => window.clearTimeout(t)
   }, [saving])
-
-  useEffect(() => {
-    if (!timerRunning) return
-    const id = window.setInterval(() => {
-      setTimerSeconds((s) => (s > 0 ? s - 1 : 0))
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [timerRunning])
-
-  const toggleTimer = useCallback(() => setTimerRunning((v) => !v), [])
-  const resetTimer = useCallback(() => {
-    setTimerRunning(false)
-    setTimerSeconds(25 * 60)
-  }, [])
 
   const pushAction = (list: ActionHistoryItem[], label: string, route: string): ActionHistoryItem[] => {
     const now = new Date()
@@ -455,40 +465,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setState((s) => ({
         ...s,
         actionHistory: pushAction(s.actionHistory, `运行 #${p.id} ${singleCaseId ?? '全部用例'}`, '/workspace'),
-        problems: s.problems.map((item) =>
-          item.id === p.id
-            ? {
-                ...item,
-                attempts: item.attempts + 1,
-                updatedAt: '刚刚',
-                cases: item.cases.map((c, idx) =>
-                  !singleCaseId || c.id === singleCaseId
-                    ? {
-                        ...c,
-                        actual: c.expect,
-                        ms: Number((0.5 + idx * 0.2).toFixed(1)),
-                        mem: c.mem === '—' ? '1.4 MB' : c.mem,
-                        status: 'pass',
-                      }
-                    : c,
-                ),
-                runHistory: [
-                  {
-                    id: `rh-${Date.now()}`,
-                    at: stamp,
-                    status: 'pass',
-                    passed: targetCases.length,
-                    total: targetCases.length,
-                    ms: 0.7,
-                    mem: '1.4 MB',
-                    stdout: firstExpect,
-                    stderr: '',
-                  },
-                  ...item.runHistory.slice(0, 9),
-                ],
-              }
-            : item,
-        ),
+        problems: s.problems.map((item) => {
+          if (item.id !== p.id) return item
+          const nextCases = item.cases.map((c, idx) =>
+            !singleCaseId || c.id === singleCaseId
+              ? {
+                  ...c,
+                  actual: c.expect,
+                  ms: Number((0.5 + idx * 0.2).toFixed(1)),
+                  mem: c.mem === '—' ? '1.4 MB' : c.mem,
+                  status: 'pass' as const,
+                }
+              : c,
+          )
+          const allPass = nextCases.every((c) => c.status === 'pass')
+          return {
+            ...item,
+            attempts: item.attempts + 1,
+            updatedAt: '刚刚',
+            status: allPass ? ('已完成' as const) : item.status === '待做' ? ('进行中' as const) : item.status,
+            completedAt: allPass ? (item.completedAt ?? new Date().toLocaleDateString('zh-CN')) : item.completedAt,
+            cases: nextCases,
+            runHistory: [
+              {
+                id: `rh-${Date.now()}`,
+                at: stamp,
+                status: 'pass',
+                passed: targetCases.length,
+                total: targetCases.length,
+                ms: 0.7,
+                mem: '1.4 MB',
+                stdout: firstExpect,
+                stderr: '',
+              },
+              ...item.runHistory.slice(0, 9),
+            ],
+          }
+        }),
       }))
 
       setLastRun({
@@ -876,6 +889,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
+  const updateNote = useCallback(
+    (noteId: string, patch: Partial<Pick<NoteEntry, 'title' | 'body' | 'category' | 'tags' | 'problemId'>>) => {
+      setState((s) => ({
+        ...s,
+        notes: s.notes.map((n) => (n.id === noteId ? { ...n, ...patch, updatedAt: '刚刚' } : n)),
+      }))
+    },
+    [],
+  )
+
+  const deleteNote = useCallback((noteId: string) => {
+    setState((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== noteId) }))
+  }, [])
+
   const toggleNoteStar = useCallback((noteId: string) => {
     setState((s) => ({
       ...s,
@@ -913,6 +940,66 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const createPlaygroundFile = useCallback((name: string, folder: string) => {
+    const clean = name.trim() || 'scratch.cpp'
+    const ext = clean.split('.').pop()?.toLowerCase()
+    const lang: WorkspaceFile['lang'] = ext === 'md' ? 'md' : ext === 'txt' ? 'txt' : ext === 'h' ? 'h' : 'cpp'
+    setState((s) => ({
+      ...s,
+      playgroundFiles: [
+        ...s.playgroundFiles,
+        { id: `pg-${Date.now()}`, name: clean, folder, lang, content: lang === 'md' ? `# ${clean}\n` : `// ${clean}\n` },
+      ],
+      playgroundFolders: folder && !s.playgroundFolders.includes(folder) ? [...s.playgroundFolders, folder] : s.playgroundFolders,
+      actionHistory: pushAction(s.actionHistory, `新建演草文件 ${clean}`, '/playground'),
+    }))
+  }, [])
+
+  const updatePlaygroundFile = useCallback((fileId: string, content: string) => {
+    setSaving(true)
+    setState((s) => ({
+      ...s,
+      playgroundFiles: s.playgroundFiles.map((f) => (f.id === fileId ? { ...f, content } : f)),
+    }))
+  }, [])
+
+  const renamePlaygroundFile = useCallback((fileId: string, name: string) => {
+    const clean = name.trim()
+    if (!clean) return
+    setState((s) => ({ ...s, playgroundFiles: s.playgroundFiles.map((f) => (f.id === fileId ? { ...f, name: clean } : f)) }))
+  }, [])
+
+  const deletePlaygroundFile = useCallback((fileId: string) => {
+    setState((s) => {
+      if (s.playgroundFiles.length <= 1) return s
+      return { ...s, playgroundFiles: s.playgroundFiles.filter((f) => f.id !== fileId) }
+    })
+  }, [])
+
+  const createPlaygroundFolder = useCallback((name: string) => {
+    const clean = name.trim()
+    if (!clean) return
+    setState((s) => ({ ...s, playgroundFolders: s.playgroundFolders.includes(clean) ? s.playgroundFolders : [...s.playgroundFolders, clean] }))
+  }, [])
+
+  const savePlaygroundVersion = useCallback((fileId: string) => {
+    setSaving(true)
+    setState((s) => {
+      const file = s.playgroundFiles.find((f) => f.id === fileId)
+      if (!file) return s
+      const now = new Date()
+      const savedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      return {
+        ...s,
+        playgroundVersions: [
+          { id: `pgv-${Date.now()}`, fileId, fileName: file.name, savedAt, note: '手动保存', content: file.content },
+          ...s.playgroundVersions.slice(0, 19),
+        ],
+        actionHistory: pushAction(s.actionHistory, `保存演草 ${file.name}`, '/playground'),
+      }
+    })
+  }, [])
+
   const exportAllJson = useCallback(() => JSON.stringify(state, null, 2), [state])
 
   const importAllJson = useCallback((raw: string) => {
@@ -942,10 +1029,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     activeBoard,
     lastRun,
     saving,
-    timerSeconds,
-    timerRunning,
-    toggleTimer,
-    resetTimer,
     selectProblem,
     setActiveFileId,
     setShowCanvas,
@@ -980,12 +1063,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     addSolution,
     addCollection,
     addNote,
+    updateNote,
+    deleteNote,
     toggleNoteStar,
     addTask,
     toggleTask,
     deleteTask,
     setDailySummary,
     updatePrefs,
+    createPlaygroundFile,
+    updatePlaygroundFile,
+    renamePlaygroundFile,
+    deletePlaygroundFile,
+    createPlaygroundFolder,
+    savePlaygroundVersion,
     exportAllJson,
     importAllJson,
     resetDemo,

@@ -1,5 +1,5 @@
 export type Difficulty = '简单' | '中等' | '困难'
-export type ProblemStatus = '待做' | '进行中' | '已完成' | '需复习'
+export type ProblemStatus = '待做' | '进行中' | '已完成' | '错题' | '需复习'
 
 export interface WorkspaceFile {
   id: string
@@ -200,17 +200,6 @@ export interface NoteEntry {
   updatedAt: string
 }
 
-export interface StlDocEntry {
-  id: string
-  name: string
-  header: string
-  summary: string
-  params: string
-  returns: string
-  example: string
-  snippet: string
-}
-
 export interface StudyTask {
   id: string
   title: string
@@ -250,49 +239,6 @@ export const codeTemplates = [
   },
 ]
 
-export const stlLibrary: StlDocEntry[] = [
-  {
-    id: 'stl-vector',
-    name: 'std::vector',
-    header: '<vector>',
-    summary: '动态连续数组，支持 O(1) 随机访问与均摊 O(1) 尾插。',
-    params: 'vector<T> v(n, init)',
-    returns: 'push_back 返回 void；size() 返回 size_t',
-    example: 'vector<int> nums = {2, 7, 11};\nnums.push_back(15);',
-    snippet: 'vector<int> nums;',
-  },
-  {
-    id: 'stl-umap',
-    name: 'std::unordered_map',
-    header: '<unordered_map>',
-    summary: '基于哈希表的键值映射，平均 O(1) 查找与插入。',
-    params: 'unordered_map<K, V> mp',
-    returns: 'count(k) 返回 0/1；find(k) 返回迭代器',
-    example: 'unordered_map<int, int> seen;\nif (seen.count(need)) return seen[need];',
-    snippet: 'unordered_map<int, int> seen;',
-  },
-  {
-    id: 'stl-pq',
-    name: 'std::priority_queue',
-    header: '<queue>',
-    summary: '二叉堆实现，默认大根堆，配合 greater<T> 构建小根堆。',
-    params: 'priority_queue<T, vector<T>, greater<T>> pq',
-    returns: 'top() 返回堆顶常量引用；pop() 返回 void',
-    example: 'priority_queue<int, vector<int>, greater<int>> pq;\npq.push(3);',
-    snippet: 'priority_queue<int, vector<int>, greater<int>> pq;',
-  },
-  {
-    id: 'stl-lb',
-    name: 'std::lower_bound',
-    header: '<algorithm>',
-    summary: '在有序区间 [first, last) 内二分查找首个 >= val 的位置。',
-    params: 'lower_bound(v.begin(), v.end(), val)',
-    returns: '目标元素的迭代器，可减去 begin() 得下标',
-    example: 'int idx = lower_bound(a.begin(), a.end(), x) - a.begin();',
-    snippet: 'auto it = lower_bound(nums.begin(), nums.end(), target);',
-  },
-]
-
 export const initialProblems: ProblemEntry[] = [
   {
     id: '001',
@@ -317,8 +263,8 @@ export const initialProblems: ProblemEntry[] = [
     readStdin: true,
     killOnTimeout: true,
     statement: '给定一个整数数组 nums 和一个整数目标值 target，在数组中找出和为 target 的两个整数，返回它们的下标。',
-    ioSpec: '输入第一行数组长度 n，第二行 n 个整数，第三行目标值 target；输出两个下标。',
-    constraintNote: '每种输入只对应一个答案，同一个元素不能重复使用。',
+    ioSpec: '输入 nums 与 target，返回和为目标值的两个下标的数组。',
+    constraintNote: '每种输入只对应一个答案，同一个元素不能重复使用，顺序不限。',
     ideaNote: '用 unordered_map 记录已扫描数值到下标的映射；每次先查补数 need = target - nums[i]，再写入当前值。',
     timeComplexity: 'O(n)',
     spaceComplexity: 'O(n)',

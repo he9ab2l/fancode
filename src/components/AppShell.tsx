@@ -1,13 +1,21 @@
-import { forwardRef, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
+import {
+  forwardRef,
+  useEffect,
+  useMemo,
+  useState,
+  type AnchorHTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Glass, Menu, TabBar } from 'glisse'
+import { Button, Menu, TabBar } from 'glisse'
 import { useStore } from '../lib/store'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
 import PreferencesModal from './PreferencesModal'
 import {
   CanvasIcon,
-  ClockIcon,
+  ChartIcon,
+  CheckIcon,
   CodeIcon,
   FileIcon,
   LibraryIcon,
@@ -17,7 +25,6 @@ import {
   NoteIcon,
   OverviewIcon,
   PlusIcon,
-  RestartIcon,
   SearchIcon,
   SettingsIcon,
   SunIcon,
@@ -33,27 +40,15 @@ const navItems = [
   { value: 'overview', to: '/overview', label: '概览', icon: <OverviewIcon /> },
   { value: 'workspace', to: '/workspace', label: '编码台', icon: <CodeIcon /> },
   { value: 'problems', to: '/problems', label: '题库', icon: <LibraryIcon /> },
-  { value: 'notes', to: '/notes', label: '沉淀', icon: <NoteIcon /> },
+  { value: 'playground', to: '/playground', label: '演草室', icon: <FileIcon /> },
+  { value: 'notes', to: '/notes', label: '知识库', icon: <NoteIcon /> },
+  { value: 'stats', to: '/stats', label: '统计', icon: <ChartIcon /> },
 ]
 
-function formatTimer(sec: number) {
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-export default function AppShell({
-  tools,
-  children,
-  flush,
-}: {
-  tools?: ReactNode
-  children: ReactNode
-  flush?: boolean
-}) {
+export default function AppShell({ children, flush }: { children: ReactNode; flush?: boolean }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { resolvedTheme, updatePrefs, timerSeconds, timerRunning, toggleTimer, resetTimer } = useStore()
+  const { resolvedTheme, updatePrefs } = useStore()
   const [palette, setPalette] = useState(false)
   const [capture, setCapture] = useState(false)
   const [captureMode, setCaptureMode] = useState<'note' | 'task' | 'file' | 'board'>('note')
@@ -80,6 +75,8 @@ export default function AppShell({
     if (pathname.startsWith('/workspace')) return 'workspace'
     if (pathname.startsWith('/problems')) return 'problems'
     if (pathname.startsWith('/notes')) return 'notes'
+    if (pathname.startsWith('/playground')) return 'playground'
+    if (pathname.startsWith('/stats')) return 'stats'
     return 'overview'
   }, [pathname])
 
@@ -92,121 +89,137 @@ export default function AppShell({
     setCapture(true)
   }
 
+  const captureMenu = [
+    {
+      label: '快速记录笔记 (⌘J)',
+      icon: <NoteIcon size={14} />,
+      onSelect: () => openCaptureAs('note'),
+    },
+    { label: '新建学习任务', icon: <CheckIcon size={14} />, onSelect: () => openCaptureAs('task') },
+    { label: '新建代码文件', icon: <FileIcon size={14} />, onSelect: () => openCaptureAs('file') },
+    {
+      label: '新建思维画板',
+      icon: <CanvasIcon size={14} />,
+      onSelect: () => openCaptureAs('board'),
+    },
+    {
+      label: '导入或创建题目',
+      icon: <LibraryIcon size={14} />,
+      onSelect: () => navigate('/problems?import=1'),
+    },
+  ]
+
   return (
     <div className="app-frame">
       <a className="skip-link" href="#fancode-main">
         跳到内容
       </a>
 
-      <header className="top-chrome">
-        <Glass className="top-glass" variant="regular">
-          <div className="top-left">
-            <Link to="/" className="top-brand" aria-label="fancode 介绍页">
-              <span className="top-mark" aria-hidden="true">
-                <Mark size={16} />
-              </span>
-              <span className="top-wordmark">fancode</span>
-            </Link>
+      <aside className="rail" aria-label="主导航">
+        <Link to="/" className="rail-brand" aria-label="fancode 介绍页">
+          <span className="rail-mark" aria-hidden="true">
+            <Mark size={15} />
+          </span>
+          <span className="rail-wordmark">fancode</span>
+        </Link>
 
-            <nav className="top-nav" aria-label="主导航">
-              {navItems.map((item) => {
-                const isActive = activeTab === item.value
-                return (
-                  <Link
-                    key={item.value}
-                    to={item.to}
-                    className={`top-nav-link${isActive ? ' is-active' : ''}`}
-                    aria-current={isActive ? 'page' : undefined}
-                  >
-                    {item.label}
-                  </Link>
-                )
-              })}
-            </nav>
+        <button
+          type="button"
+          className="rail-search"
+          onClick={() => setPalette(true)}
+          aria-label="全局搜索与命令"
+        >
+          <SearchIcon size={15} />
+          <span>搜索</span>
+          <kbd>⌘K</kbd>
+        </button>
+
+        <nav className="rail-nav" aria-label="页面">
+          {navItems.map((item) => {
+            const isActive = activeTab === item.value
+            return (
+              <Link
+                key={item.value}
+                to={item.to}
+                className={`rail-link${isActive ? ' is-active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Link>
+            )
+          })}
+        </nav>
+
+        <div className="rail-foot">
+          <div className="rail-utils">
+            <Menu
+              aria-label="快速新建"
+              title="快速新建"
+              align="start"
+              icon={<PlusIcon size={15} />}
+              items={captureMenu}
+            />
+            <Button
+              size="sm"
+              icon={resolvedTheme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+              aria-label={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
+              title={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
+              onClick={toggleTheme}
+            />
+            <Button
+              size="sm"
+              icon={<SettingsIcon size={15} />}
+              aria-label="设置与备份"
+              title="设置与备份"
+              onClick={() => setPrefsOpen(true)}
+            />
           </div>
+        </div>
+      </aside>
 
-          <div className="top-right">
-            {tools && <div className="top-tools">{tools}</div>}
-
-            <div className="top-actions">
-              <div className="top-timer-wrap">
-                <button
-                  type="button"
-                  className={`top-timer${timerRunning ? ' is-running' : ''}`}
-                  aria-label={timerRunning ? `暂停专注计时 ${formatTimer(timerSeconds)}` : `启动专注计时 ${formatTimer(timerSeconds)}`}
-                  onClick={toggleTimer}
-                >
-                  <ClockIcon size={13} />
-                  <span className="num">{formatTimer(timerSeconds)}</span>
-                </button>
-                {(timerRunning || timerSeconds !== 25 * 60) && (
-                  <button
-                    type="button"
-                    className="top-timer-reset"
-                    aria-label="重置专注计时"
-                    onClick={resetTimer}
-                  >
-                    <RestartIcon size={12} />
-                  </button>
-                )}
-              </div>
-
-              <Button
-                size="sm"
-                icon={<SearchIcon size={14} />}
-                aria-label="全局搜索与命令"
-                onClick={() => setPalette(true)}
-              />
-
-              <Menu
-                aria-label="快速新建"
-                icon={<PlusIcon size={14} />}
-                align="end"
-                items={[
-                  { label: '快速记录笔记 (⌘J)', icon: <NoteIcon size={14} />, onSelect: () => openCaptureAs('note') },
-                  { label: '新建学习任务', icon: <ClockIcon size={14} />, onSelect: () => openCaptureAs('task') },
-                  { label: '新建代码文件', icon: <FileIcon size={14} />, onSelect: () => openCaptureAs('file') },
-                  { label: '新建思维画板', icon: <CanvasIcon size={14} />, onSelect: () => openCaptureAs('board') },
-                  { label: '导入或创建题目', icon: <LibraryIcon size={14} />, onSelect: () => navigate('/problems?import=1') },
-                ]}
-              />
-
-              <Button
-                size="sm"
-                icon={resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />}
-                aria-label={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
-                onClick={toggleTheme}
-              />
-              <Button
-                size="sm"
-                icon={<SettingsIcon size={14} />}
-                aria-label="设置与备份"
-                onClick={() => setPrefsOpen(true)}
-              />
-            </div>
-
-            <div className="top-mobile-more">
-              <Menu
-                aria-label="更多操作"
-                icon={<MoreIcon size={16} />}
-                align="end"
-                items={[
-                  { label: '全局搜索与命令 (⌘K)', icon: <SearchIcon size={14} />, onSelect: () => setPalette(true) },
-                  { label: '快速新建与记录 (⌘J)', icon: <PlusIcon size={14} />, onSelect: () => openCaptureAs('note') },
-                  { label: timerRunning ? `暂停计时 (${formatTimer(timerSeconds)})` : `开始专注 (${formatTimer(timerSeconds)})`, icon: <ClockIcon size={14} />, onSelect: toggleTimer },
-                  {
-                    label: resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色',
-                    icon: resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />,
-                    onSelect: toggleTheme,
-                  },
-                  { label: '设置与备份恢复', icon: <SettingsIcon size={14} />, onSelect: () => setPrefsOpen(true) },
-                  'separator',
-                  { label: '查看介绍页', onSelect: () => navigate('/') },
-                ]}
-              />
-            </div>
-          </div>
-        </Glass>
+      <header className="mobile-chrome">
+        <Link to="/" className="mobile-brand" aria-label="fancode 介绍页">
+          <span className="rail-mark" aria-hidden="true">
+            <Mark size={15} />
+          </span>
+          <span className="rail-wordmark">fancode</span>
+        </Link>
+        <div className="mobile-chrome-actions">
+          <button
+            type="button"
+            className="mobile-icon-btn"
+            aria-label="全局搜索与命令"
+            onClick={() => setPalette(true)}
+          >
+            <SearchIcon size={16} />
+          </button>
+          <Menu
+            aria-label="快速新建"
+            icon={<PlusIcon size={16} />}
+            align="end"
+            items={captureMenu}
+          />
+          <Menu
+            aria-label="更多操作"
+            icon={<MoreIcon size={16} />}
+            align="end"
+            items={[
+              {
+                label: resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色',
+                icon: resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />,
+                onSelect: toggleTheme,
+              },
+              {
+                label: '设置与备份恢复',
+                icon: <SettingsIcon size={14} />,
+                onSelect: () => setPrefsOpen(true),
+              },
+              'separator',
+              { label: '查看介绍页', onSelect: () => navigate('/') },
+            ]}
+          />
+        </div>
       </header>
 
       <main
@@ -223,12 +236,14 @@ export default function AppShell({
           aria-label="移动导航"
           value={activeTab}
           link={TabLink}
-          items={navItems.map((item) => ({
-            value: item.value,
-            label: item.label,
-            icon: item.icon,
-            href: item.to,
-          }))}
+          items={navItems
+            .filter((item) => item.value !== 'playground')
+            .map((item) => ({
+              value: item.value,
+              label: item.label,
+              icon: item.icon,
+              href: item.to,
+            }))}
         />
       </div>
 

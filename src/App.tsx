@@ -7,6 +7,8 @@ const OverviewApp = lazy(() => import('./pages/OverviewApp'))
 const WorkspaceApp = lazy(() => import('./pages/WorkspaceApp'))
 const ProblemsApp = lazy(() => import('./pages/ProblemsApp'))
 const NotesApp = lazy(() => import('./pages/NotesApp'))
+const PlaygroundApp = lazy(() => import('./pages/PlaygroundApp'))
+const StatsPage = lazy(() => import('./pages/StatsPage'))
 
 function RouteMeta() {
   const { pathname } = useLocation()
@@ -16,7 +18,9 @@ function RouteMeta() {
       '/overview': '概览 · fancode',
       '/workspace': '编码台 · fancode',
       '/problems': '题库 · fancode',
-      '/notes': '沉淀 · fancode',
+      '/notes': '知识库 · fancode',
+      '/playground': '演草室 · fancode',
+      '/stats': '统计 · fancode',
     }
     const matched = Object.keys(titles).find((k) => (k === '/' ? pathname === '/' : pathname.startsWith(k)))
     document.title = titles[matched ?? '/']
@@ -37,6 +41,8 @@ export default function App() {
           <Route path="/workspace" element={<WorkspaceApp />} />
           <Route path="/problems" element={<ProblemsApp />} />
           <Route path="/notes" element={<NotesApp />} />
+          <Route path="/playground" element={<PlaygroundApp />} />
+          <Route path="/stats" element={<StatsPage />} />
           {/* Legacy route redirects so old bookmarks keep working */}
           <Route path="/ide" element={<Navigate to="/workspace" replace />} />
           <Route path="/debug" element={<Navigate to="/workspace" replace />} />

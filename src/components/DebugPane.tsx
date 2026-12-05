@@ -42,6 +42,7 @@ export default function DebugPane({
   const [watches, setWatches] = useState<string[]>(['target - nums[i]', 'seen', '&nums[0]'])
   const [openVars, setOpenVars] = useState<string[]>(['seen', 'nums'])
   const [selectedFrameStack, setSelectedFrameStack] = useState(0)
+  const [speed, setSpeed] = useState(1)
 
   const safeIdx = Math.min(Math.max(0, frameIndex), Math.max(0, frames.length - 1))
   const frame = frames[safeIdx]
@@ -54,9 +55,9 @@ export default function DebugPane({
     if (!playing) return
     const timer = window.setInterval(() => {
       onFrameChange(safeIdx + 1 >= frames.length ? 0 : safeIdx + 1)
-    }, 950)
+    }, 950 / speed)
     return () => window.clearInterval(timer)
-  }, [playing, safeIdx, frames.length, onFrameChange])
+  }, [playing, safeIdx, frames.length, onFrameChange, speed])
 
   if (!frame) {
     return (
@@ -171,6 +172,15 @@ export default function DebugPane({
           </button>
         </div>
 
+        <button
+          type="button"
+          className="dbg-speed num"
+          aria-label={`播放速度 ${speed} 倍，点击切换`}
+          title={`播放速度 ${speed}×`}
+          onClick={() => setSpeed((v) => (v === 0.5 ? 1 : v === 1 ? 2 : v === 2 ? 4 : 0.5))}
+        >
+          {speed}×
+        </button>
         <span className="chip chip-accent num">
           L{frame.line} · {safeIdx + 1}/{frames.length}
         </span>

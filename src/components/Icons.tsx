@@ -208,6 +208,13 @@ export const CopyIcon = (p: P) => (
   </I>
 )
 
+export const PencilIcon = (p: P) => (
+  <I {...p}>
+    <path d="M4 20h4L18.2 9.8a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+    <path d="m13.6 6.6 3.8 3.8" />
+  </I>
+)
+
 export const TrashIcon = (p: P) => (
   <I {...p}>
     <path d="M4.5 6.5h15M9.5 6.5V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v1.7" />

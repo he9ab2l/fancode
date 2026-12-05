@@ -85,6 +85,32 @@ export default function ThinkingCanvas({
     setRedoStack([])
   }, [activeBoard.id])
 
+  useEffect(() => {
+    const el = surfaceRef.current
+    const visible = nodes.filter((n) => !n.hidden)
+    if (!el || !visible.length) return
+    const minX = Math.min(...visible.map((n) => n.x))
+    const minY = Math.min(...visible.map((n) => n.y))
+    const maxX = Math.max(...visible.map((n) => n.x + n.w))
+    const maxY = Math.max(...visible.map((n) => n.y + n.h))
+    const pad = 20
+    const fit = Math.max(
+      0.8,
+      Math.min(1, (el.clientWidth - pad * 2) / Math.max(maxX - minX, 1), (el.clientHeight - pad * 2) / Math.max(maxY - minY, 1)),
+    )
+    // Below 0.8 the node text stops being readable. Anchor oversized boards top-left
+    // so the first node is fully visible instead of cropping both edges.
+    const x = (maxX - minX) * fit > el.clientWidth - pad * 2 ? pad - minX * fit : (el.clientWidth - (maxX - minX) * fit) / 2 - minX * fit
+    const y = (maxY - minY) * fit > el.clientHeight - pad * 2 ? pad - minY * fit : (el.clientHeight - (maxY - minY) * fit) / 2 - minY * fit
+    const frame = requestAnimationFrame(() => {
+      setZoom(fit)
+      setPan({ x: Math.round(x), y: Math.round(y) })
+    })
+    return () => cancelAnimationFrame(frame)
+    // Fit once per board; later edits must not move the user's view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBoard.id])
+
   const commit = useCallback(
     (next: Partial<Snapshot>, recordHistory = true) => {
       if (recordHistory) {
@@ -394,6 +420,42 @@ export default function ThinkingCanvas({
     })
   }
 
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, [contenteditable="true"]')) return
+      const item = Array.from(event.clipboardData?.items ?? []).find((i) => i.type.startsWith('image/'))
+      const file = item?.getAsFile()
+      if (!file) return
+      event.preventDefault()
+      const reader = new FileReader()
+      reader.onload = () => {
+        const el = surfaceRef.current
+        const id = `img-${Date.now()}`
+        const w = 220
+        const h = 140
+        const x = el ? Math.max(0, (el.clientWidth / 2 - pan.x) / zoom - w / 2) : 40
+        const y = el ? Math.max(0, (el.clientHeight / 2 - pan.y) / zoom - h / 2) : 40
+        const node: CanvasNode = {
+          id,
+          x,
+          y,
+          w,
+          h,
+          kind: 'image',
+          title: '粘贴截图',
+          body: '',
+          imageUrl: String(reader.result),
+        }
+        commit({ nodes: [...nodes, node] })
+        setSelectedIds([id])
+      }
+      reader.readAsDataURL(file)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [commit, nodes, pan.x, pan.y, zoom])
+
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -546,7 +608,7 @@ export default function ThinkingCanvas({
           </button>
           <Menu
             aria-label="插入算法数据结构"
-            icon={<span className="cv-menu-lbl">结构 ▾</span>}
+            icon={<span className="cv-menu-lbl">结构</span>}
             items={[
               { label: '数组结构', onSelect: () => insertPreset('array') },
               { label: '链表结构', onSelect: () => insertPreset('list') },

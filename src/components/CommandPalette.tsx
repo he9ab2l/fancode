@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Modal, SearchField } from 'glisse'
-import { stlLibrary } from '../lib/data'
 import { useStore } from '../lib/store'
 import {
   BugIcon,
@@ -19,7 +18,7 @@ import {
   StarIcon,
 } from './Icons'
 
-type PaletteGroup = '最近与收藏' | '页面' | '编码台操作' | '题目与文件' | '知识库与STL' | '操作历史'
+type PaletteGroup = '最近与收藏' | '页面' | '编码台操作' | '题目与文件' | '知识库' | '操作历史'
 
 type PaletteItem = {
   id: string
@@ -54,8 +53,6 @@ export default function CommandPalette({
     setShowDebug,
     setShowAi,
     runActiveProblem,
-    toggleTimer,
-    timerRunning,
     showCanvas,
     showDebug,
     showAi,
@@ -163,17 +160,6 @@ export default function CommandPalette({
         },
       },
       {
-        id: 'act-timer',
-        label: timerRunning ? '暂停专注计时' : '开始 25 分钟专注计时',
-        hint: '计时',
-        group: '编码台操作',
-        icon: <ClockIcon />,
-        run: () => {
-          toggleTimer()
-          onOpenChange(false)
-        },
-      },
-      {
         id: 'act-capture',
         label: '快速创建（笔记 / 任务 / 文件 / 画板）',
         hint: '⌘J',
@@ -244,16 +230,8 @@ export default function CommandPalette({
         id: `note-${n.id}`,
         label: n.title,
         hint: n.category,
-        group: '知识库与STL' as const,
+        group: '知识库' as const,
         icon: <NoteIcon />,
-        run: go('/notes'),
-      })),
-      ...stlLibrary.map((s) => ({
-        id: `stl-${s.id}`,
-        label: `${s.name} ${s.header}`,
-        hint: 'STL 文档',
-        group: '知识库与STL' as const,
-        icon: <LibraryIcon />,
         run: go('/notes'),
       })),
     ]
@@ -284,8 +262,6 @@ export default function CommandPalette({
     setShowDebug,
     setShowAi,
     runActiveProblem,
-    toggleTimer,
-    timerRunning,
     showCanvas,
     showDebug,
     showAi,
@@ -303,7 +279,7 @@ export default function CommandPalette({
     setCursor(0)
   }, [query])
 
-  const groups: PaletteGroup[] = ['最近与收藏', '页面', '编码台操作', '题目与文件', '知识库与STL', '操作历史']
+  const groups: PaletteGroup[] = ['最近与收藏', '页面', '编码台操作', '题目与文件', '知识库', '操作历史']
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -336,7 +312,7 @@ export default function CommandPalette({
       <div className="palette" onKeyDown={handleKeyDown}>
         <SearchField
           aria-label="搜索题目、代码、画板、笔记或命令"
-          placeholder="搜索题目、文件、画板、STL 或命令"
+          placeholder="搜索题目、文件、画板、笔记或命令"
           autoFocus
           value={query}
           onValueChange={setQuery}
@@ -375,7 +351,7 @@ export default function CommandPalette({
           {filtered.length === 0 && (
             <div className="palette-empty">
               <b>没有匹配项</b>
-              <p>试试输入题号、代码文件名、画板、STL 或操作名称。</p>
+              <p>试试输入题号、代码文件名、画板、笔记或操作名称。</p>
             </div>
           )}
         </div>

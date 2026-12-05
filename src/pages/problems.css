@@ -2,6 +2,53 @@
    Problems — Streamlined two-column master-detail list & reading pane
    ========================================================================= */
 
+.pb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  height: 36px;
+  padding: 0 2px;
+}
+
+.pb-head-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pb-head h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.pb-head-count {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.pb-head-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .pb-head-add:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+}
+
 .pb-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(320px, 430px);
@@ -28,51 +75,24 @@
   flex: none;
 }
 
-.pb-collections {
+.pb-col-form {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex: none;
-}
-
-.pb-col-chip {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  white-space: nowrap;
-}
-
-.pb-col-chip.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 550;
-}
-
-.pb-col-add {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  border: 1px dashed var(--line-2);
-  color: var(--muted);
+  background: var(--surface-2);
   flex: none;
 }
 
 .pb-col-form input {
-  width: 90px;
-  height: 24px;
-  padding: 0 7px;
-  font-size: 11.5px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
+  flex: 1;
+  max-width: 260px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
   background: var(--surface);
   color: var(--ink);
   outline: none;
@@ -181,8 +201,17 @@
   }
 }
 
+.pb-row .chip {
+  min-width: 54px;
+  justify-content: center;
+}
+
 .pb-row.is-active {
-  background: var(--accent-soft);
+  background: var(--surface-3);
+}
+
+.pb-row.is-active .pb-id {
+  color: var(--ink-2);
 }
 
 .pb-id {
@@ -246,11 +275,18 @@
   border-radius: 7px;
   font-size: 11.5px;
   color: var(--muted);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
 }
 
-.pb-icon-btn.is-del {
-  color: var(--bad);
+@media (hover: hover) {
+  .pb-icon-btn:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+
+  .pb-icon-btn.is-del:hover {
+    color: var(--bad);
+  }
 }
 
 .pb-edit-stack {
@@ -342,7 +378,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 14px 16px;
+  padding: 14px 16px 22px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -357,11 +393,16 @@
 .pb-detail-body h2 {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ink);
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+.pb-detail-body p + p {
+  margin-top: 8px;
 }
 
 .pb-detail-body p {
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.65;
   color: var(--ink-2);
 }
@@ -430,8 +471,27 @@
   overflow: auto;
 }
 
+.pb-sol-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pb-sol-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.pb-sol-row > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .pb-detail-foot {
-  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   flex: none;

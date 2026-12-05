@@ -90,54 +90,108 @@ export function TagBars({ rows }: { rows: { name: string; done: number; total: n
   )
 }
 
-const HEATMAP_COLS = 15
-const HEATMAP_ROWS = 7
+const HEATMAP_WEEKS = 52
+const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
-function cellLevel(col: number, row: number): 0 | 1 | 2 | 3 | 4 {
-  const idx = col * HEATMAP_ROWS + row
-  const v = (idx * 37 + col * 13 + row * 7) % 19
-  if (col === HEATMAP_COLS - 1 && row >= 4) return row === 6 ? 4 : 3
-  if (v < 5) return 0
-  if (v < 10) return 1
-  if (v < 14) return 2
-  if (v < 17) return 3
-  return 4
+type HeatCell = {
+  date: Date
+  minutes: number
+  solved: number
+  level: 0 | 1 | 2 | 3 | 4
+  future: boolean
+}
+
+function hash(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453
+  return x - Math.floor(x)
+}
+
+function buildHeatmap(): HeatCell[][] {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const mondayOffset = (today.getDay() + 6) % 7
+  const thisMonday = new Date(today)
+  thisMonday.setDate(today.getDate() - mondayOffset)
+  const start = new Date(thisMonday)
+  start.setDate(thisMonday.getDate() - (HEATMAP_WEEKS - 1) * 7)
+
+  return Array.from({ length: HEATMAP_WEEKS }, (_, col) =>
+    Array.from({ length: 7 }, (_, row) => {
+      const date = new Date(start)
+      date.setDate(start.getDate() + col * 7 + row)
+      const seed = date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate()
+      const r = hash(seed)
+      const minutes = r < 0.55 ? 0 : Math.round(10 + hash(seed + 1) * 98)
+      const solved = minutes === 0 ? 0 : Math.round(hash(seed + 2) * 4)
+      const level: HeatCell['level'] =
+        minutes === 0 ? 0 : minutes < 30 ? 1 : minutes < 60 ? 2 : minutes < 95 ? 3 : 4
+      return { date, minutes, solved, level, future: date > today }
+    }),
+  )
+}
+
+function monthLabels(weeks: HeatCell[][]) {
+  const labels: { label: string; col: number }[] = []
+  weeks.forEach((week, col) => {
+    const firstOfMonth = week.find((c) => c.date.getDate() === 1)
+    if (firstOfMonth) labels.push({ label: `${firstOfMonth.date.getMonth() + 1}月`, col })
+  })
+  if (labels.length === 0 || labels[0].col > 1) {
+    const first = weeks[0][0].date
+    labels.unshift({ label: `${first.getMonth() + 1}月`, col: 0 })
+  }
+  return labels
 }
 
 export function ActivityHeatmap() {
-  const weeks = Array.from({ length: HEATMAP_COLS }, (_, col) =>
-    Array.from({ length: HEATMAP_ROWS }, (_, row) => cellLevel(col, row)),
-  )
+  const weeks = buildHeatmap()
+  const labels = monthLabels(weeks)
+  const totalMinutes = weeks.flat().reduce((sum, c) => sum + (c.future ? 0 : c.minutes), 0)
+  const activeDays = weeks.flat().filter((c) => !c.future && c.minutes > 0).length
 
   return (
     <div className="heatmap-wrap">
-      <div className="heatmap-months" aria-hidden="true">
-        <span>9月</span>
-        <span>10月</span>
-        <span>11月</span>
-        <span>12月</span>
-      </div>
-      <div className="heatmap" role="img" aria-label="近 15 周学习活跃日历">
-        {weeks.map((week, c) => (
-          <div className="heatmap-col" key={c}>
-            {week.map((lv, r) => (
-              <span
-                key={r}
-                className={`heatmap-cell lv-${lv}`}
-                title={`第 ${c + 1} 周 · 周${['一', '二', '三', '四', '五', '六', '日'][r]} · 活跃度 ${lv}`}
-              />
+      <div className="heatmap-scroll">
+        <div className="heatmap-inner">
+          <div className="heatmap-months" aria-hidden="true">
+            {labels.map((l) => (
+              <span key={`${l.label}-${l.col}`} style={{ left: `${(l.col / HEATMAP_WEEKS) * 100}%` }}>
+                {l.label}
+              </span>
             ))}
           </div>
-        ))}
+          <div className="heatmap" role="img" aria-label={`近一年 ${activeDays} 天有学习记录，累计 ${totalMinutes} 分钟`}>
+            {weeks.map((week, c) => (
+              <div className="heatmap-col" key={c}>
+                {week.map((cell, r) => (
+                  <span
+                    key={r}
+                    className={`heatmap-cell lv-${cell.level}${cell.future ? ' is-future' : ''}`}
+                    title={
+                      cell.future
+                        ? ''
+                        : `${cell.date.getMonth() + 1}月${cell.date.getDate()}日 周${WEEK_LABELS[r]} · ${cell.minutes} 分钟 · ${cell.solved} 题`
+                    }
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="heatmap-legend" aria-hidden="true">
-        <span>少</span>
-        <i className="heatmap-cell lv-0" />
-        <i className="heatmap-cell lv-1" />
-        <i className="heatmap-cell lv-2" />
-        <i className="heatmap-cell lv-3" />
-        <i className="heatmap-cell lv-4" />
-        <span>多</span>
+      <div className="heatmap-foot">
+        <span className="faint num">
+          近一年 {activeDays} 天有记录 · {Math.round(totalMinutes / 60)} 小时
+        </span>
+        <div className="heatmap-legend" aria-hidden="true">
+          <span>少</span>
+          <i className="heatmap-cell lv-0" />
+          <i className="heatmap-cell lv-1" />
+          <i className="heatmap-cell lv-2" />
+          <i className="heatmap-cell lv-3" />
+          <i className="heatmap-cell lv-4" />
+          <span>多</span>
+        </div>
       </div>
     </div>
   )

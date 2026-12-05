@@ -93,9 +93,10 @@ export default function WorkspaceApp() {
   const [dockTab, setDockTab] = useState<'cases' | 'output' | 'problems' | 'stdin' | 'config'>('cases')
   const [outputStream, setOutputStream] = useState<'stdout' | 'stderr'>('stdout')
   const [dockOpen, setDockOpen] = useState(true)
+  const [dockHeight, setDockHeight] = useState(184)
+  const dockDrag = useRef<{ y: number; height: number } | null>(null)
   const [frameIndex, setFrameIndex] = useState(0)
   const [running, setRunning] = useState(false)
-  const [expandedCompanion, setExpandedCompanion] = useState<'none' | 'canvas' | 'debug' | 'ai'>('none')
   const [mobilePane, setMobilePane] = useState<'code' | 'canvas' | 'debug' | 'ai' | 'problem'>('code')
 
   const [addingCase, setAddingCase] = useState(false)
@@ -113,7 +114,6 @@ export default function WorkspaceApp() {
     setOpenFileIds(activeProblem.files.map((f) => f.id))
     setFrameIndex(Math.min(activeProblem.debugFrames.length - 1, 2))
     setEditingCode(false)
-    setExpandedCompanion('none')
   }, [activeProblem.id])
 
   useEffect(() => {
@@ -135,10 +135,20 @@ export default function WorkspaceApp() {
         e.preventDefault()
         saveVersionSnapshot(activeProblem.id, activeFile.id, '快捷键保存')
       }
+      if (meta && e.key === 'Enter') {
+        e.preventDefault()
+        setRunning(true)
+        setDockOpen(true)
+        setDockTab('output')
+        window.setTimeout(() => {
+          runActiveProblem()
+          setRunning(false)
+        }, 280)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeProblem.id, activeFile.id, saveVersionSnapshot])
+  }, [activeProblem.id, activeFile.id, saveVersionSnapshot, runActiveProblem])
 
   const runCode = (caseId?: string) => {
     setRunning(true)
@@ -234,23 +244,26 @@ export default function WorkspaceApp() {
   }
 
   const toggleCompanionPane = (pane: 'canvas' | 'debug' | 'ai') => {
-    if (pane === 'canvas') {
-      setShowCanvas(!showCanvas)
-      if (expandedCompanion === 'canvas') setExpandedCompanion('none')
-    } else if (pane === 'debug') {
-      setShowDebug(!showDebug)
-      if (expandedCompanion === 'debug') setExpandedCompanion('none')
-    } else {
-      setShowAi(!showAi)
-      if (expandedCompanion === 'ai') setExpandedCompanion('none')
-    }
+    const active = pane === 'canvas' ? showCanvas : pane === 'debug' ? showDebug : showAi
+    const next = !active
+    setShowCanvas(pane === 'canvas' && next)
+    setShowDebug(pane === 'debug' && next)
+    setShowAi(pane === 'ai' && next)
   }
 
   return (
-    <AppShell
-      flush
-      tools={
-        <>
+    <AppShell flush>
+      <div className="ws-topbar">
+        <div className="ws-top-left">
+          <Button
+            size="sm"
+            className="ws-icon-toggle"
+            icon={<PanelLeftIcon size={14} />}
+            tint={railOpen ? 'var(--accent)' : undefined}
+            aria-pressed={railOpen}
+            aria-label={railOpen ? '收起文件栏' : '展开文件栏'}
+            onClick={() => setRailOpen((v) => !v)}
+          />
           <Select
             aria-label="切换题目"
             className="ws-prob-select"
@@ -259,52 +272,45 @@ export default function WorkspaceApp() {
             onValueChange={(id) => selectProblem(id)}
             items={problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` }))}
           />
-          <Button
-            size="sm"
-            className="ws-desktop-toggle"
-            icon={<PanelLeftIcon size={14} />}
-            tint={railOpen ? 'var(--accent)' : undefined}
-            aria-pressed={railOpen}
-            onClick={() => setRailOpen((v) => !v)}
-          >
-            工作区
-          </Button>
-          <Button
-            size="sm"
-            className="ws-desktop-toggle"
-            icon={<CanvasIcon size={14} />}
-            tint={showCanvas ? 'var(--accent)' : undefined}
-            aria-pressed={showCanvas}
-            onClick={() => toggleCompanionPane('canvas')}
-          >
-            画板
-          </Button>
-          <Button
-            size="sm"
-            className="ws-desktop-toggle"
-            icon={<BugIcon size={14} />}
-            tint={showDebug ? 'var(--accent)' : undefined}
-            aria-pressed={showDebug}
-            onClick={() => toggleCompanionPane('debug')}
-          >
-            调试
-          </Button>
-          <Button
-            size="sm"
-            className="ws-desktop-toggle"
-            icon={<SparkleIcon size={14} />}
-            tint={showAi ? 'var(--accent)' : undefined}
-            aria-pressed={showAi}
-            onClick={() => toggleCompanionPane('ai')}
-          >
-            AI
-          </Button>
+          <span className="ws-top-meta num">
+            {passedCount}/{activeProblem.cases.length} 用例 · {activeProblem.standard}
+          </span>
+        </div>
+        <div className="ws-top-actions">
+          <div className="ws-pane-switch" role="group" aria-label="右侧面板">
+            <button
+              type="button"
+              className={`ws-pane-btn${showCanvas ? ' is-active' : ''}`}
+              aria-pressed={showCanvas}
+              onClick={() => toggleCompanionPane('canvas')}
+            >
+              <CanvasIcon size={13} />
+              <span>画板</span>
+            </button>
+            <button
+              type="button"
+              className={`ws-pane-btn${showDebug ? ' is-active' : ''}`}
+              aria-pressed={showDebug}
+              onClick={() => toggleCompanionPane('debug')}
+            >
+              <BugIcon size={13} />
+              <span>追踪</span>
+            </button>
+            <button
+              type="button"
+              className={`ws-pane-btn${showAi ? ' is-active' : ''}`}
+              aria-pressed={showAi}
+              onClick={() => toggleCompanionPane('ai')}
+            >
+              <SparkleIcon size={13} />
+              <span>AI</span>
+            </button>
+          </div>
           <Button size="sm" variant="filled" icon={<PlayIcon size={13} />} loading={running} onClick={() => runCode()}>
             运行
           </Button>
-        </>
-      }
-    >
+        </div>
+      </div>
       <input ref={importCodeRef} type="file" accept=".cpp,.c,.h,.hpp,.txt,.md" aria-label="导入本地代码文件" className="sr-only" onChange={handleImportCode} />
 
       <div className="ws-mobile-switch">
@@ -329,18 +335,23 @@ export default function WorkspaceApp() {
       >
         {/* ----------------------------------------- Left Explorer & Problem Rail */}
         <aside className={`ws-rail panel${railOpen ? ' is-open' : ''}${mobilePane === 'problem' ? ' is-mobile-show' : ''}`} aria-label="工作区与题面">
-          <div className="ws-rail-tabs">
-            <SegmentedControl
-              aria-label="工作区侧栏切换"
-              size="sm"
-              value={railTab}
-              onValueChange={setRailTab}
-              items={[
-                { value: 'files', label: '文件树' },
-                { value: 'problem', label: '题面' },
-                { value: 'history', label: '版本' },
-              ]}
-            />
+          <div className="ws-rail-tabs" role="tablist" aria-label="工作区侧栏切换">
+            {([
+              ['files', '文件'],
+              ['problem', '题面'],
+              ['history', '版本'],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={railTab === value}
+                className={`ws-rail-tab${railTab === value ? ' is-active' : ''}`}
+                onClick={() => setRailTab(value)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {railTab === 'files' && (
@@ -774,7 +785,27 @@ export default function WorkspaceApp() {
             </span>
           </div>
 
-          <div className={`ws-dock${dockOpen ? ' is-open' : ''}`}>
+          <div className={`ws-dock${dockOpen ? ' is-open' : ''}`} style={dockOpen ? { height: dockHeight } : undefined}>
+            {dockOpen && (
+              <div
+                className="ws-dock-resize"
+                role="separator"
+                aria-label="调整底部面板高度"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  dockDrag.current = { y: e.clientY, height: dockHeight }
+                }}
+                onPointerMove={(e) => {
+                  if (!dockDrag.current) return
+                  const next = dockDrag.current.height + (dockDrag.current.y - e.clientY)
+                  setDockHeight(Math.max(120, Math.min(460, next)))
+                }}
+                onPointerUp={() => {
+                  dockDrag.current = null
+                }}
+                onDoubleClick={() => setDockHeight(184)}
+              />
+            )}
             <div className="ws-dock-head">
               <div className="ws-dock-tabs" role="tablist" aria-label="运行与终端">
                 {[
@@ -822,8 +853,8 @@ export default function WorkspaceApp() {
                         <span className="ws-case-io truncate">
                           输入 {c.input} · 期望 {c.expect} · 实际 {c.actual}
                         </span>
-                        <span className="num faint">{c.ms ? `${c.ms}ms` : '—'}</span>
-                        <span className="num faint">{c.mem}</span>
+                        <span className="num faint ws-case-ms">{c.ms ? `${c.ms}ms` : '—'}</span>
+                        <span className="num faint ws-case-mem">{c.mem}</span>
                         <button type="button" className="ws-case-run" onClick={() => runCode(c.id)}>
                           单测
                         </button>
@@ -1030,17 +1061,13 @@ export default function WorkspaceApp() {
         {/* --------------------------------- Right Companion: Canvas + Debug + AI */}
         {(hasCompanion || mobilePane === 'canvas' || mobilePane === 'debug' || mobilePane === 'ai') && (
           <div
-            className={`ws-companion${
-              [showCanvas, showDebug, showAi].filter(Boolean).length >= 2 && expandedCompanion === 'none' ? ' is-multi' : ''
-            }${mobilePane === 'canvas' || mobilePane === 'debug' || mobilePane === 'ai' ? ' is-mobile-show' : ''}`}
+            className={`ws-companion${mobilePane === 'canvas' || mobilePane === 'debug' || mobilePane === 'ai' ? ' is-mobile-show' : ''}`}
           >
-            {((showCanvas && (expandedCompanion === 'none' || expandedCompanion === 'canvas')) || mobilePane === 'canvas') && (
+            {(showCanvas || mobilePane === 'canvas') && (
               <div className={`ws-comp-slot${mobilePane === 'canvas' ? ' is-mobile-active' : ''}`}>
                 <ThinkingCanvas
                   boards={activeProblem.boards}
                   activeBoard={activeBoard}
-                  expanded={expandedCompanion === 'canvas'}
-                  onToggleExpand={() => setExpandedCompanion((v) => (v === 'canvas' ? 'none' : 'canvas'))}
                   onSelectBoard={(id) => setActiveBoard(activeProblem.id, id)}
                   onCreateBoard={(name) => createBoard(activeProblem.id, name)}
                   onDuplicateBoard={(id) => duplicateBoard(activeProblem.id, id)}
@@ -1052,14 +1079,12 @@ export default function WorkspaceApp() {
               </div>
             )}
 
-            {((showDebug && (expandedCompanion === 'none' || expandedCompanion === 'debug')) || mobilePane === 'debug') && (
+            {(showDebug || mobilePane === 'debug') && (
               <div className={`ws-comp-slot${mobilePane === 'debug' ? ' is-mobile-active' : ''}`}>
                 <DebugPane
                   frames={activeProblem.debugFrames}
                   breakpoints={activeProblem.breakpoints}
                   frameIndex={frameIndex}
-                  expanded={expandedCompanion === 'debug'}
-                  onToggleExpand={() => setExpandedCompanion((v) => (v === 'debug' ? 'none' : 'debug'))}
                   onFrameChange={setFrameIndex}
                   onToggleBreakpointEnabled={(line) => toggleBreakpointEnabled(activeProblem.id, line)}
                   onUpdateBreakpointCondition={(line, cond) => updateBreakpointCondition(activeProblem.id, line, cond)}
@@ -1067,15 +1092,13 @@ export default function WorkspaceApp() {
               </div>
             )}
 
-            {((showAi && (expandedCompanion === 'none' || expandedCompanion === 'ai')) || mobilePane === 'ai') && (
+            {(showAi || mobilePane === 'ai') && (
               <div className={`ws-comp-slot${mobilePane === 'ai' ? ' is-mobile-active' : ''}`}>
                 <AiAssistPane
                   problem={activeProblem}
                   activeCode={activeFile.content}
                   selectedLine={selectedLine}
                   frame={activeProblem.debugFrames[frameIndex]}
-                  expanded={expandedCompanion === 'ai'}
-                  onToggleExpand={() => setExpandedCompanion((v) => (v === 'ai' ? 'none' : 'ai'))}
                 />
               </div>
             )}

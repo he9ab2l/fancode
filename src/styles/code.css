@@ -94,7 +94,7 @@
 }
 
 .cl.is-active {
-  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  background: color-mix(in oklab, var(--accent) 5%, transparent);
 }
 
 .cl.is-active .cn {

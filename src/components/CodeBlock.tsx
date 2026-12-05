@@ -1,15 +1,59 @@
 import { useMemo, useState } from 'react'
+import { ChevronDownIcon, ChevronRightIcon } from './Icons'
 
 const KEYWORDS = new Set([
-  'include', 'using', 'namespace', 'return', 'for', 'while', 'if', 'else', 'const',
-  'auto', 'struct', 'class', 'public', 'private', 'new', 'delete', 'void', 'true',
-  'false', 'nullptr', 'break', 'continue', 'template', 'typename', 'inline', 'unsigned',
+  'include',
+  'using',
+  'namespace',
+  'return',
+  'for',
+  'while',
+  'if',
+  'else',
+  'const',
+  'auto',
+  'struct',
+  'class',
+  'public',
+  'private',
+  'new',
+  'delete',
+  'void',
+  'true',
+  'false',
+  'nullptr',
+  'break',
+  'continue',
+  'template',
+  'typename',
+  'inline',
+  'unsigned',
 ])
 
 const TYPES = new Set([
-  'int', 'long', 'double', 'float', 'char', 'bool', 'size_t', 'string', 'vector',
-  'unordered_map', 'map', 'set', 'queue', 'stack', 'pair', 'cout', 'cin', 'endl',
-  'bits', 'std', 'unordered_set', 'priority_queue', 'deque',
+  'int',
+  'long',
+  'double',
+  'float',
+  'char',
+  'bool',
+  'size_t',
+  'string',
+  'vector',
+  'unordered_map',
+  'map',
+  'set',
+  'queue',
+  'stack',
+  'pair',
+  'cout',
+  'cin',
+  'endl',
+  'bits',
+  'std',
+  'unordered_set',
+  'priority_queue',
+  'deque',
 ])
 
 type Tok = { text: string; cls?: string }
@@ -146,7 +190,7 @@ export default function CodeBlock({
                     toggleFold(n)
                   }}
                 >
-                  {isFolded ? '▸' : '▾'}
+                  {isFolded ? <ChevronRightIcon size={11} /> : <ChevronDownIcon size={11} />}
                 </button>
               ) : (
                 <span className="cfold-empty" aria-hidden="true" />
@@ -154,11 +198,13 @@ export default function CodeBlock({
             ) : null}
 
             <code>
-              {line.length === 0 ? '\u00a0' : tokenize(line).map((t, k) => (
-                <span key={k} className={t.cls ? `tk-${t.cls}` : undefined}>
-                  {t.text}
-                </span>
-              ))}
+              {line.length === 0
+                ? '\u00a0'
+                : tokenize(line).map((t, k) => (
+                    <span key={k} className={t.cls ? `tk-${t.cls}` : undefined}>
+                      {t.text}
+                    </span>
+                  ))}
               {isFolded && foldEnd && (
                 <button
                   type="button"

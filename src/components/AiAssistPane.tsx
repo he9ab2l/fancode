@@ -19,9 +19,15 @@ export default function AiAssistPane({
   onToggleExpand?: () => void
 }) {
   const [mode, setMode] = useState('explain')
+  const [hintLevel, setHintLevel] = useState(0)
   const lines = activeCode.split('\n')
   const lineText = lines[Math.max(0, selectedLine - 1)] ?? ''
   const refSolution = problem.solutions[0]
+  const hints = [
+    `先从约束估算可行复杂度：${problem.aiSummary.complexity}`,
+    `优先检查这些坑点：${problem.aiSummary.pitfall}`,
+    `整体方向：${problem.aiSummary.approach}${refSolution ? ` 可对照「${refSolution.title}」。` : ''}`,
+  ]
 
   const explainLine = () => {
     const t = lineText.trim()
@@ -47,10 +53,10 @@ export default function AiAssistPane({
           value={mode}
           onValueChange={setMode}
           items={[
-            { value: 'explain', label: '行与变量' },
+            { value: 'explain', label: '行解释' },
             { value: 'diag', label: '错误分析' },
-            { value: 'idea', label: '思路复杂度' },
-            { value: 'diff', label: '重构对比' },
+            { value: 'idea', label: '思路' },
+            { value: 'diff', label: '对比' },
           ]}
         />
 
@@ -122,8 +128,22 @@ export default function AiAssistPane({
         {mode === 'idea' && (
           <div className="ai-sections">
             <div className="ai-block">
-              <div className="ai-label">算法思路提示</div>
-              <p>{problem.aiSummary.approach}</p>
+              <div className="ai-label">三级渐进提示</div>
+              {hints.slice(0, hintLevel).map((hint, i) => (
+                <p className="ai-hint" key={i}>
+                  <b>提示 {i + 1}</b>
+                  {hint}
+                </p>
+              ))}
+              {hintLevel < hints.length ? (
+                <button type="button" className="lnkbtn is-sm" onClick={() => setHintLevel((v) => v + 1)}>
+                  看下一层提示
+                </button>
+              ) : (
+                <button type="button" className="lnkbtn is-sm" onClick={() => setHintLevel(0)}>
+                  收起提示
+                </button>
+              )}
             </div>
             <div className="ai-block">
               <div className="ai-label">复杂度分析</div>

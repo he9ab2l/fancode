@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Glass, Modal, ModalBody, Sheet } from 'glisse'
+import { Button, Modal, ModalBody, Sheet } from 'glisse'
 import { useStore } from '../lib/store'
 import { ArrowRightIcon, ChevronRightIcon, Mark, MoonIcon, SunIcon } from '../components/Icons'
 import './landing.css'
@@ -23,8 +23,8 @@ const workflowPoints = [
     body: '内置文件树、快照版本恢复、语法补全与格式化，用例批测、标准输入、实时诊断与编译参数就地完成。',
   },
   {
-    title: '题库、STL 知识库与学习管理闭环',
-    body: '支持文本/Markdown/本地与批量导题，沉淀笔记、模板与 STL 手册，并用活跃日历、计划清单和四维统计追踪成长。',
+    title: '题库、知识库与学习记录闭环',
+    body: '手动、智能拆解或 Markdown 录题，笔记与模板随题沉淀，活跃日历、待办清单与统计页记录每一次推进。',
   },
 ]
 
@@ -53,16 +53,16 @@ const surfaces = [
   {
     to: '/notes',
     title: '知识库与统计',
-    caption: '分类笔记、模板复用、STL 函数参考与四维学习数据分析',
+    caption: '分类笔记、Markdown 编辑、模板复用与学习数据记录',
     shotLight: '/shots/notes.webp',
     shotDark: '/shots/notes-dark.webp',
   },
 ]
 
 const boundaries = [
-  '云端真实 g++/clang 编译执行队列与沙盒资源隔离',
-  '基于真实 LLDB/MI 的二进制指令级单步追踪服务',
-  '跨设备账号实时同步（当前工作区完整保存于本地并支持 JSON 导出备份）',
+  '云端 g++/clang 编译队列与沙盒资源隔离（当前运行为本地模拟）',
+  '跨设备账号与实时同步（当前工作区保存在浏览器本地，可导出 JSON）',
+  '基于真实调试器的指令级追踪（当前 Trace 为内置演示帧）',
 ]
 
 export default function LandingApp() {
@@ -92,7 +92,7 @@ export default function LandingApp() {
 
       <header className={`ld-nav${scrolled ? ' is-scrolled' : ''}`}>
         <div className="ld-wrap">
-          <Glass className="ld-nav-glass" variant="regular">
+          <div className="ld-nav-inner">
             <a className="ld-brand" href="#top">
               <span className="ld-mark" aria-hidden="true">
                 <Mark size={16} />
@@ -126,7 +126,7 @@ export default function LandingApp() {
                 onClick={() => setMenuOpen(true)}
               />
             </div>
-          </Glass>
+          </div>
         </div>
       </header>
 
@@ -149,16 +149,16 @@ export default function LandingApp() {
             </div>
             <dl className="ld-facts">
               <div>
-                <dt>架构</dt>
-                <dd>同屏三栏联动</dd>
+                <dt>工作区</dt>
+                <dd>代码与推演同屏</dd>
+              </div>
+              <div>
+                <dt>数据</dt>
+                <dd>本地保存，可导出</dd>
               </div>
               <div>
                 <dt>外观</dt>
-                <dd>浅色 / 深色双外观</dd>
-              </div>
-              <div>
-                <dt>交互</dt>
-                <dd>纯前端即时响应</dd>
+                <dd>浅色 / 深色</dd>
               </div>
             </dl>
           </div>
@@ -170,14 +170,13 @@ export default function LandingApp() {
                 width={1440}
                 height={900}
                 alt="fancode 编码台：代码编辑、思维画板与单步调试同屏展示"
-                fetchPriority="high"
               />
             </figure>
-            <Glass className="ld-float-pill" variant="regular">
+            <div className="ld-float-pill">
               <span className="mono">⌘K 搜索命令</span>
               <span className="mono">⌘J 快速记录</span>
               <span className="mono">⌘B 切换题面</span>
-            </Glass>
+            </div>
           </div>
         </section>
 
@@ -291,7 +290,8 @@ export default function LandingApp() {
           <Link to="/workspace">编码台</Link>
           <Link to="/overview">概览</Link>
           <Link to="/problems">题库</Link>
-          <Link to="/notes">沉淀</Link>
+          <Link to="/notes">知识库</Link>
+          <Link to="/stats">统计</Link>
           <a href={repoUrl} target="_blank" rel="noreferrer">
             GitHub
           </a>

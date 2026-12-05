@@ -1,14 +1,45 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Input, Modal, SegmentedControl, Select } from 'glisse'
 import AppShell from '../components/AppShell'
 import { useStore } from '../lib/store'
 import type { Difficulty, ProblemStatus } from '../lib/data'
-import { CanvasIcon, CheckIcon, CloseIcon, NoteIcon, PlayIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon } from '../components/Icons'
+import {
+  CanvasIcon,
+  CheckIcon,
+  CloseIcon,
+  CodeIcon,
+  NoteIcon,
+  PlusIcon,
+  SearchIcon,
+  StarIcon,
+  TrashIcon,
+} from '../components/Icons'
 import './problems.css'
 
-const statusFilters = ['全部', '待做', '进行中', '已完成', '需复习'] as const
-type ImportMode = 'manual' | 'markdown' | 'file' | 'batch'
+const statusFilters = ['全部', '待做', '进行中', '已完成', '错题', '需复习'] as const
+type ImportMode = 'manual' | 'smart' | 'markdown'
+
+const topicWords = [
+  '数组',
+  '字符串',
+  '链表',
+  '树',
+  '图',
+  '哈希表',
+  '双指针',
+  '滑动窗口',
+  '二分',
+  '动态规划',
+  '贪心',
+  '排序',
+  '堆',
+  '栈',
+  '队列',
+  '回溯',
+  '前缀和',
+  '位运算',
+]
 
 const diffTone: Record<Difficulty, string> = {
   简单: 'ok',
@@ -22,7 +53,12 @@ function parseMarkdownProblem(md: string) {
   const inLine = lines.find((l) => /输入[:：]/.test(l))?.replace(/^.*?输入[:：]\s*/, '') ?? ''
   const outLine = lines.find((l) => /输出[:：]/.test(l))?.replace(/^.*?输出[:：]\s*/, '') ?? ''
   const body = lines.filter((l) => l && !l.startsWith('#')).join('\n')
-  return { title: h1 || lines[0] || 'Markdown 导入题', statement: body || md, sampleIn: inLine, sampleOut: outLine }
+  return {
+    title: h1 || lines[0] || 'Markdown 导入题',
+    statement: body || md,
+    sampleIn: inLine,
+    sampleOut: outLine,
+  }
 }
 
 export default function ProblemsApp() {
@@ -83,12 +119,11 @@ export default function ProblemsApp() {
   const [impStmt, setImpStmt] = useState('')
   const [impIn, setImpIn] = useState('')
   const [impOut, setImpOut] = useState('')
-  const [impMd, setImpMd] = useState('# 合并区间\n给定若干区间，请合并所有重叠区间。\n输入：[[1,3],[2,6]]\n输出：[[1,6]]')
-  const [impUrl, setImpUrl] = useState('')
-  const [impBatch, setImpBatch] = useState('')
-  const [impFileName, setImpFileName] = useState('')
+  const [impMd, setImpMd] = useState(
+    '# 合并区间\n给定若干区间，请合并所有重叠区间。\n输入：[[1,3],[2,6]]\n输出：[[1,6]]',
+  )
+  const [impRaw, setImpRaw] = useState('')
   const [impError, setImpError] = useState('')
-  const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (searchParams.get('import') === '1') {
@@ -109,16 +144,30 @@ export default function ProblemsApp() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return problems.filter((p) => {
-      if (collectionFilter === '收藏夹' && !p.starred && !p.collections.includes('收藏夹')) return false
-      if (collectionFilter !== '全部' && collectionFilter !== '收藏夹' && !p.collections.includes(collectionFilter)) return false
+      if (collectionFilter === '收藏夹' && !p.starred && !p.collections.includes('收藏夹'))
+        return false
+      if (
+        collectionFilter !== '全部' &&
+        collectionFilter !== '收藏夹' &&
+        !p.collections.includes(collectionFilter)
+      )
+        return false
       if (statusFilter !== '全部' && p.status !== statusFilter) return false
       if (diffFilter !== 'all' && p.difficulty !== diffFilter) return false
-      if (tagFilter !== 'all' && !p.tags.includes(tagFilter) && !p.dataStructures.includes(tagFilter)) return false
+      if (
+        tagFilter !== 'all' &&
+        !p.tags.includes(tagFilter) &&
+        !p.dataStructures.includes(tagFilter)
+      )
+        return false
       if (
         q &&
         !p.title.toLowerCase().includes(q) &&
         !p.id.includes(q) &&
         !p.source.toLowerCase().includes(q) &&
+        !p.statement.toLowerCase().includes(q) &&
+        !p.ioSpec.toLowerCase().includes(q) &&
+        !p.ideaNote.toLowerCase().includes(q) &&
         !p.tags.some((t) => t.toLowerCase().includes(q))
       ) {
         return false
@@ -128,7 +177,10 @@ export default function ProblemsApp() {
   }, [problems, collectionFilter, statusFilter, diffFilter, tagFilter, query])
 
   const selected = problems.find((p) => p.id === selectedId) ?? filtered[0] ?? problems[0]
-  const linkedNotes = useMemo(() => notes.filter((n) => n.problemId === selected.id), [notes, selected.id])
+  const linkedNotes = useMemo(
+    () => notes.filter((n) => n.problemId === selected.id),
+    [notes, selected.id],
+  )
 
   const beginEdit = () => {
     setEditTitle(selected.title)
@@ -168,45 +220,42 @@ export default function ProblemsApp() {
     navigate('/workspace')
   }
 
-  const handleLocalFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setImpFileName(file.name)
-    try {
-      const lower = file.name.toLowerCase()
-      if (lower.endsWith('.json')) {
-        const parsed = JSON.parse(await file.text()) as { title?: string; statement?: string; tags?: string[] }
-        setImpTitle(parsed.title ?? file.name.replace(/\.json$/i, ''))
-        setImpStmt(parsed.statement ?? '')
-        if (parsed.tags?.length) setImpTags(parsed.tags.join(', '))
-      } else if (lower.endsWith('.pdf')) {
-        const buf = await file.arrayBuffer()
-        const raw = new TextDecoder('utf-8', { fatal: false }).decode(buf.slice(0, 64000))
-        const printable = raw.replace(/[^\x20-\x7E\u4e00-\u9fff\n]/g, ' ').replace(/\s+/g, ' ').slice(0, 260)
-        setImpTitle(file.name.replace(/\.pdf$/i, ''))
-        setImpSource('PDF 导入')
-        setImpStmt(printable.trim() || `来自 PDF 文档：${file.name}`)
-      } else {
-        const text = await file.text()
-        const parsed = parseMarkdownProblem(text)
-        setImpTitle(parsed.title || file.name.replace(/\.(md|txt)$/i, ''))
-        setImpStmt(parsed.statement)
-        setImpIn(parsed.sampleIn)
-        setImpOut(parsed.sampleOut)
-        setImpSource('本地文件')
-      }
-      setImpError('')
-    } catch {
-      setImpError('文件读取失败，请确认格式正确')
-    }
-    e.target.value = ''
-  }
-
   const handleImport = () => {
     const tags = impTags
       .split(/[,，\s]+/)
       .map((t) => t.trim())
       .filter(Boolean)
+
+    if (importMode === 'smart') {
+      const raw = impRaw.trim()
+      if (!raw) {
+        setImpError('粘贴题目文本后再拆解')
+        return
+      }
+      const lines = raw
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      const title = lines[0]?.replace(/^#+\s*/, '').slice(0, 60) || '未命名题目'
+      const sampleIn = raw.match(/(?:输入|输入样例|Sample Input)\s*[:：]?\s*([^\n]+)/i)?.[1] ?? ''
+      const sampleOut = raw.match(/(?:输出|输出样例|Sample Output)\s*[:：]?\s*([^\n]+)/i)?.[1] ?? ''
+      const detected = topicWords.filter((word) => raw.includes(word))
+      const created = addProblem({
+        title,
+        difficulty: impDiff,
+        tags: detected.length ? detected : tags,
+        source: '智能拆解',
+        statement: lines.slice(1).join('\n') || raw,
+        sampleInput: sampleIn.trim(),
+        sampleOutput: sampleOut.trim(),
+      })
+      setSelectedId(created.id)
+      setImportOpen(false)
+      setImpRaw('')
+      setImpError('')
+      navigate('/workspace')
+      return
+    }
 
     if (importMode === 'markdown') {
       const parsed = parseMarkdownProblem(impMd)
@@ -222,49 +271,6 @@ export default function ProblemsApp() {
       setSelectedId(created.id)
       setImportOpen(false)
       navigate('/workspace')
-      return
-    }
-
-    if (importMode === 'batch') {
-      const batchLines = impBatch
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean)
-      if (!batchLines.length && !impUrl.trim()) {
-        setImpError('请输入网页 URL 或至少一行题目标题')
-        return
-      }
-      if (impUrl.trim()) {
-        const slugTitle = impUrl.split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || 'URL 导入题目'
-        const created = addProblem({
-          title: impTitle.trim() || slugTitle,
-          difficulty: impDiff,
-          tags,
-          source: impUrl.trim(),
-          statement: `从网页地址导入：${impUrl.trim()}`,
-          sampleInput: impIn,
-          sampleOutput: impOut,
-        })
-        setSelectedId(created.id)
-      }
-      let lastId = selectedId
-      batchLines.forEach((line) => {
-        const created = addProblem({
-          title: line,
-          difficulty: impDiff,
-          tags,
-          source: '批量导入',
-          statement: `批量创建的算法练习题：${line}`,
-          sampleInput: '',
-          sampleOutput: '',
-        })
-        lastId = created.id
-      })
-      setSelectedId(lastId)
-      setImportOpen(false)
-      setImpBatch('')
-      setImpUrl('')
-      setImpError('')
       return
     }
 
@@ -287,20 +293,22 @@ export default function ProblemsApp() {
     setImpStmt('')
     setImpIn('')
     setImpOut('')
-    setImpFileName('')
     setImpError('')
     navigate('/workspace')
   }
 
   return (
-    <AppShell
-      flush
-      tools={
-        <Button size="sm" icon={<PlusIcon size={13} />} onClick={() => setImportOpen(true)}>
+    <AppShell flush>
+      <div className="pb-head">
+        <div className="pb-head-title">
+          <h1>题库</h1>
+          <span className="pb-head-count num">{problems.length} 题</span>
+        </div>
+        <button type="button" className="pb-head-add" onClick={() => setImportOpen(true)}>
+          <PlusIcon size={13} />
           导入题目
-        </Button>
-      }
-    >
+        </button>
+      </div>
       <div className={`pb-grid${mobileDetail ? ' is-detail' : ''}`}>
         <section className="pb-list panel" aria-label="题目列表">
           <div className="pb-toolbar">
@@ -309,7 +317,7 @@ export default function ProblemsApp() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索题号、名称、来源或标签"
+                placeholder="搜索题号、题面、标签或来源"
                 aria-label="搜索题目"
               />
               {query && (
@@ -318,6 +326,24 @@ export default function ProblemsApp() {
                 </button>
               )}
             </label>
+
+            <Select
+              aria-label="按题单筛选"
+              size="sm"
+              value={collectionFilter}
+              onValueChange={(v) => {
+                if (v === '__new') {
+                  setNewColOpen(true)
+                  return
+                }
+                setCollectionFilter(v)
+              }}
+              items={[
+                { value: '全部', label: '全部题单' },
+                ...collections.map((c) => ({ value: c, label: c })),
+                { value: '__new', label: '新建题单…' },
+              ]}
+            />
 
             <Select
               aria-label="按难度筛选"
@@ -337,60 +363,39 @@ export default function ProblemsApp() {
               size="sm"
               value={tagFilter}
               onValueChange={setTagFilter}
-              items={[{ value: 'all', label: '知识点' }, ...allTags.map((t) => ({ value: t, label: t }))]}
+              items={[
+                { value: 'all', label: '知识点' },
+                ...allTags.map((t) => ({ value: t, label: t })),
+              ]}
             />
           </div>
 
-          <div className="pb-collections" role="group" aria-label="题单筛选">
-            <button
-              type="button"
-              className={`pb-col-chip${collectionFilter === '全部' ? ' is-active' : ''}`}
-              onClick={() => setCollectionFilter('全部')}
+          {newColOpen && (
+            <form
+              className="pb-col-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (newColName.trim()) {
+                  addCollection(newColName.trim())
+                  setCollectionFilter(newColName.trim())
+                  setNewColName('')
+                }
+                setNewColOpen(false)
+              }}
             >
-              全部题单
-            </button>
-            {collections.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`pb-col-chip${collectionFilter === c ? ' is-active' : ''}`}
-                onClick={() => setCollectionFilter(c)}
-              >
-                {c}
-              </button>
-            ))}
-            {newColOpen ? (
-              <form
-                className="pb-col-form"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (newColName.trim()) {
-                    addCollection(newColName.trim())
-                    setCollectionFilter(newColName.trim())
-                    setNewColName('')
-                  }
-                  setNewColOpen(false)
-                }}
-              >
-                <input
-                  value={newColName}
-                  onChange={(e) => setNewColName(e.target.value)}
-                  placeholder="题单名"
-                  aria-label="新建题单名称"
-                  autoFocus
-                />
-              </form>
-            ) : (
-              <button
-                type="button"
-                className="pb-col-add"
-                aria-label="新建自定义题单"
-                onClick={() => setNewColOpen(true)}
-              >
-                <PlusIcon size={12} />
-              </button>
-            )}
-          </div>
+              <input
+                value={newColName}
+                onChange={(e) => setNewColName(e.target.value)}
+                placeholder="新题单名称"
+                aria-label="新建题单名称"
+                autoFocus
+                onBlur={() => !newColName.trim() && setNewColOpen(false)}
+              />
+              <Button size="sm" variant="filled" type="submit">
+                创建
+              </Button>
+            </form>
+          )}
 
           <div className="pb-filters" role="group" aria-label="状态筛选">
             {statusFilters.map((st) => (
@@ -407,10 +412,7 @@ export default function ProblemsApp() {
 
           <div className="pb-rows">
             {filtered.map((p) => (
-              <div
-                key={p.id}
-                className={`pb-row${selected.id === p.id ? ' is-active' : ''}`}
-              >
+              <div key={p.id} className={`pb-row${selected.id === p.id ? ' is-active' : ''}`}>
                 <button
                   type="button"
                   className="pb-star"
@@ -433,7 +435,7 @@ export default function ProblemsApp() {
                   <span className="pb-main">
                     <b>{p.title}</b>
                     <span className="muted truncate">
-                      {p.source} · {p.tags.join(' · ')} · 练 {p.attempts} 次
+                      {p.source} · {p.tags.join(' · ')}
                     </span>
                   </span>
                   <span className={`dot-status ${diffTone[p.difficulty]}`}>{p.difficulty}</span>
@@ -476,7 +478,9 @@ export default function ProblemsApp() {
               </button>
               <span className="mono muted">#{selected.id}</span>
               <span className="chip chip-outline">{selected.source}</span>
-              <span className={`dot-status ${diffTone[selected.difficulty]}`}>{selected.difficulty}</span>
+              <span className={`dot-status ${diffTone[selected.difficulty]}`}>
+                {selected.difficulty}
+              </span>
               <div className="pb-detail-ops">
                 <button
                   type="button"
@@ -515,6 +519,7 @@ export default function ProblemsApp() {
                     { value: '待做', label: '待做' },
                     { value: '进行中', label: '进行中' },
                     { value: '已完成', label: '已完成' },
+                    { value: '错题', label: '错题' },
                     { value: '需复习', label: '需复习' },
                   ]}
                 />
@@ -523,8 +528,18 @@ export default function ProblemsApp() {
 
             {editing ? (
               <div className="pb-edit-stack">
-                <Input aria-label="题目标题" size="sm" value={editTitle} onValueChange={setEditTitle} />
-                <Input aria-label="题目来源" size="sm" value={editSource} onValueChange={setEditSource} />
+                <Input
+                  aria-label="题目标题"
+                  size="sm"
+                  value={editTitle}
+                  onValueChange={setEditTitle}
+                />
+                <Input
+                  aria-label="题目来源"
+                  size="sm"
+                  value={editSource}
+                  onValueChange={setEditSource}
+                />
               </div>
             ) : (
               <h1>{selected.title}</h1>
@@ -537,7 +552,8 @@ export default function ProblemsApp() {
                 </span>
               ))}
               <span className="chip chip-outline num">
-                练习 {selected.attempts} 次{selected.completedAt ? ` · 完成 ${selected.completedAt}` : ''}
+                练习 {selected.attempts} 次
+                {selected.completedAt ? ` · ${selected.completedAt} 通过` : ''}
               </span>
             </div>
           </div>
@@ -554,8 +570,19 @@ export default function ProblemsApp() {
                     value={editStmt}
                     onChange={(e) => setEditStmt(e.target.value)}
                   />
-                  <Input aria-label="编辑输入输出说明" size="sm" value={editIo} onValueChange={setEditIo} />
-                  <Input aria-label="编辑思路与复杂度笔记" size="sm" value={editIdea} onValueChange={setEditIdea} placeholder="解题思路笔记" />
+                  <Input
+                    aria-label="编辑输入输出说明"
+                    size="sm"
+                    value={editIo}
+                    onValueChange={setEditIo}
+                  />
+                  <Input
+                    aria-label="编辑思路与复杂度笔记"
+                    size="sm"
+                    value={editIdea}
+                    onValueChange={setEditIdea}
+                    placeholder="解题思路笔记"
+                  />
                 </div>
               ) : (
                 <>
@@ -611,7 +638,11 @@ export default function ProblemsApp() {
             <section>
               <div className="pb-sol-head">
                 <h2>多解法管理</h2>
-                <button type="button" className="pb-text-action" onClick={() => setAddingSol((v) => !v)}>
+                <button
+                  type="button"
+                  className="pb-text-action"
+                  onClick={() => setAddingSol((v) => !v)}
+                >
                   {addingSol ? '取消' : '+ 添加解法'}
                 </button>
               </div>
@@ -619,10 +650,28 @@ export default function ProblemsApp() {
               {addingSol && (
                 <div className="pb-sol-form">
                   <div className="pb-import-row">
-                    <Input aria-label="解法名称" size="sm" placeholder="如：单调栈 O(n)" value={solTitle} onValueChange={setSolTitle} />
-                    <Input aria-label="时间复杂度" size="sm" placeholder="O(n)" value={solTime} onValueChange={setSolTime} />
+                    <Input
+                      aria-label="解法名称"
+                      size="sm"
+                      placeholder="如：单调栈 O(n)"
+                      value={solTitle}
+                      onValueChange={setSolTitle}
+                    />
+                    <Input
+                      aria-label="时间复杂度"
+                      size="sm"
+                      placeholder="O(n)"
+                      value={solTime}
+                      onValueChange={setSolTime}
+                    />
                   </div>
-                  <Input aria-label="空间复杂度" size="sm" placeholder="空间 O(n)" value={solSpace} onValueChange={setSolSpace} />
+                  <Input
+                    aria-label="空间复杂度"
+                    size="sm"
+                    placeholder="空间 O(n)"
+                    value={solSpace}
+                    onValueChange={setSolSpace}
+                  />
                   <textarea
                     className="pb-import-area mono"
                     aria-label="解法代码"
@@ -639,15 +688,6 @@ export default function ProblemsApp() {
 
               {selected.solutions.length > 0 && (
                 <>
-                  {selected.solutions.length > 1 && (
-                    <SegmentedControl
-                      aria-label="切换解法"
-                      size="sm"
-                      value={String(solutionIdx)}
-                      onValueChange={(v) => setSolutionIdx(Number(v))}
-                      items={selected.solutions.map((s, idx) => ({ value: String(idx), label: s.title }))}
-                    />
-                  )}
                   {(() => {
                     const sol = selected.solutions[solutionIdx] ?? selected.solutions[0]
                     return (
@@ -707,10 +747,25 @@ export default function ProblemsApp() {
           </div>
 
           <div className="pb-detail-foot">
+            {selected.solutions.length > 1 && (
+              <div className="pb-sol-row">
+                <span className="pb-sol-label">解法</span>
+                <SegmentedControl
+                  aria-label="切换解法"
+                  size="sm"
+                  value={String(solutionIdx)}
+                  onValueChange={(v) => setSolutionIdx(Number(v))}
+                  items={selected.solutions.map((s, idx) => ({
+                    value: String(idx),
+                    label: s.title,
+                  }))}
+                />
+              </div>
+            )}
             <Button
               variant="filled"
               size="md"
-              icon={<PlayIcon size={13} />}
+              icon={<CodeIcon size={13} />}
               onClick={() => openInWorkspace(selected.id)}
               style={{ width: '100%' }}
             >
@@ -723,13 +778,13 @@ export default function ProblemsApp() {
       <Modal
         open={importOpen}
         onOpenChange={setImportOpen}
-        title="多渠道导入题目"
+        title="导入题目"
         size="sm"
         footer={
           <>
             <Button onClick={() => setImportOpen(false)}>取消</Button>
             <Button variant="filled" onClick={handleImport}>
-              {importMode === 'batch' ? '执行导入' : '导入并打开'}
+              导入并打开
             </Button>
           </>
         }
@@ -738,10 +793,9 @@ export default function ProblemsApp() {
           <SegmentedControl
             aria-label="导入方式"
             items={[
-              { value: 'manual', label: '手动/文本' },
+              { value: 'manual', label: '手动' },
+              { value: 'smart', label: '智能拆解' },
               { value: 'markdown', label: 'Markdown' },
-              { value: 'file', label: '本地/PDF' },
-              { value: 'batch', label: 'URL/批量' },
             ]}
             value={importMode}
             onValueChange={(v) => {
@@ -763,7 +817,12 @@ export default function ProblemsApp() {
                   }}
                   autoFocus
                 />
-                <Input aria-label="来源" placeholder="LeetCode / 自建" value={impSource} onValueChange={setImpSource} />
+                <Input
+                  aria-label="来源"
+                  placeholder="LeetCode / 自建"
+                  value={impSource}
+                  onValueChange={setImpSource}
+                />
               </div>
               <div className="pb-import-row">
                 <Select
@@ -776,7 +835,12 @@ export default function ProblemsApp() {
                     { value: '困难', label: '困难' },
                   ]}
                 />
-                <Input aria-label="标签" placeholder="数组, 排序" value={impTags} onValueChange={setImpTags} />
+                <Input
+                  aria-label="标签"
+                  placeholder="数组, 排序"
+                  value={impTags}
+                  onValueChange={setImpTags}
+                />
               </div>
               <textarea
                 className="pb-import-area"
@@ -787,8 +851,18 @@ export default function ProblemsApp() {
                 rows={4}
               />
               <div className="pb-import-row">
-                <Input aria-label="样例输入" placeholder="样例输入" value={impIn} onValueChange={setImpIn} />
-                <Input aria-label="样例输出" placeholder="样例输出" value={impOut} onValueChange={setImpOut} />
+                <Input
+                  aria-label="样例输入"
+                  placeholder="样例输入"
+                  value={impIn}
+                  onValueChange={setImpIn}
+                />
+                <Input
+                  aria-label="样例输出"
+                  placeholder="样例输出"
+                  value={impOut}
+                  onValueChange={setImpOut}
+                />
               </div>
             </>
           )}
@@ -803,50 +877,34 @@ export default function ProblemsApp() {
             />
           )}
 
-          {importMode === 'file' && (
-            <div className="pb-file-box">
-              <Button size="sm" onClick={() => fileRef.current?.click()}>
-                选择本地文件 (.md / .txt / .json / .pdf)
-              </Button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".md,.txt,.json,.pdf"
-                aria-label="选择本地题目文件"
-                hidden
-                onChange={handleLocalFile}
-              />
-              {impFileName && <p className="muted">已解析：{impFileName}</p>}
-              {impTitle && (
-                <Input aria-label="识别题目标题" size="sm" value={impTitle} onValueChange={setImpTitle} />
-              )}
-              <textarea
-                className="pb-import-area"
-                aria-label="文件提取描述"
-                rows={4}
-                placeholder="选择文件后将自动填充题目正文"
-                value={impStmt}
-                onChange={(e) => setImpStmt(e.target.value)}
-              />
-            </div>
-          )}
-
-          {importMode === 'batch' && (
+          {importMode === 'smart' && (
             <>
-              <Input
-                aria-label="网页 URL"
-                placeholder="https://leetcode.cn/problems/merge-intervals/"
-                value={impUrl}
-                onValueChange={setImpUrl}
-              />
               <textarea
                 className="pb-import-area"
-                aria-label="批量题目名称（每行一题）"
-                placeholder="每行输入一个题目标题进行批量导入"
-                value={impBatch}
-                onChange={(e) => setImpBatch(e.target.value)}
-                rows={5}
+                aria-label="粘贴题目文本"
+                placeholder="粘贴完整题面，自动提取标题、样例、数据范围与标签"
+                value={impRaw}
+                onChange={(e) => setImpRaw(e.target.value)}
+                rows={9}
               />
+              <div className="pb-import-row">
+                <Select
+                  aria-label="难度"
+                  value={impDiff}
+                  onValueChange={(v) => setImpDiff(v as Difficulty)}
+                  items={[
+                    { value: '简单', label: '简单' },
+                    { value: '中等', label: '中等' },
+                    { value: '困难', label: '困难' },
+                  ]}
+                />
+                <Input
+                  aria-label="兜底标签"
+                  placeholder="未识别到时使用，如 数组, 哈希表"
+                  value={impTags}
+                  onValueChange={setImpTags}
+                />
+              </div>
             </>
           )}
 

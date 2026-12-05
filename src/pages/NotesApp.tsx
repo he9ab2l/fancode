@@ -1,22 +1,21 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Select, Sheet } from 'glisse'
+import { Button, Input, Modal, Select } from 'glisse'
 import AppShell from '../components/AppShell'
 import QuickCapture from '../components/QuickCapture'
-import { StatsView } from '../components/StatsView'
-import { stlLibrary, type NoteEntry } from '../lib/data'
+import { type NoteEntry } from '../lib/data'
 import { useStore } from '../lib/store'
 import {
   CanvasIcon,
-  ChartIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
+  PencilIcon,
   FileIcon,
-  PlayIcon,
   PlusIcon,
   SearchIcon,
   StarIcon,
+  TrashIcon,
 } from '../components/Icons'
 import './notes.css'
 
@@ -28,7 +27,6 @@ const filterCats = [
   '代码笔记',
   '代码片段',
   '算法模板',
-  'STL 函数库',
   '错题',
   '已收藏',
 ] as const
@@ -39,9 +37,12 @@ export default function NotesApp() {
     notes,
     activeProblem,
     activeFileId,
+    problems,
     selectProblem,
     setShowCanvas,
     toggleNoteStar,
+    updateNote,
+    deleteNote,
     updateFileContent,
   } = useStore()
 
@@ -49,8 +50,13 @@ export default function NotesApp() {
   const [tagFilter, setTagFilter] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [statsOpen, setStatsOpen] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [eTitle, setETitle] = useState('')
+  const [eBody, setEBody] = useState('')
+  const [eCategory, setECategory] = useState<NoteEntry['category']>('算法笔记')
+  const [eTags, setETags] = useState('')
+  const [eProblem, setEProblem] = useState('')
 
   const allTags = useMemo(() => {
     const set = new Set<string>()
@@ -59,7 +65,6 @@ export default function NotesApp() {
   }, [notes])
 
   const filteredNotes = useMemo(() => {
-    if (category === 'STL 函数库') return []
     const q = query.trim().toLowerCase()
     return notes.filter((n) => {
       if (category === '已收藏' && !n.starred) return false
@@ -76,18 +81,6 @@ export default function NotesApp() {
       return true
     })
   }, [notes, category, tagFilter, query])
-
-  const filteredStl = useMemo(() => {
-    if (category !== 'STL 函数库') return []
-    const q = query.trim().toLowerCase()
-    if (!q) return stlLibrary
-    return stlLibrary.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.header.toLowerCase().includes(q) ||
-        s.summary.toLowerCase().includes(q),
-    )
-  }, [category, query])
 
   const copyText = async (id: string, text: string) => {
     try {
@@ -113,36 +106,52 @@ export default function NotesApp() {
     navigate('/workspace')
   }
 
+  const openEdit = (n: NoteEntry) => {
+    setEditId(n.id)
+    setETitle(n.title)
+    setEBody(n.body)
+    setECategory(n.category)
+    setETags(n.tags.join(', '))
+    setEProblem(n.problemId ?? '')
+  }
+
+  const saveEdit = () => {
+    if (!editId) return
+    updateNote(editId, {
+      title: eTitle.trim() || '无标题笔记',
+      body: eBody,
+      category: eCategory,
+      tags: eTags
+        .split(/[,，\s]+/)
+        .map((t) => t.trim())
+        .filter(Boolean),
+      problemId: eProblem || undefined,
+    })
+    setEditId(null)
+  }
+
   return (
-    <AppShell
-      tools={
-        <>
-          <Button size="sm" icon={<ChartIcon size={13} />} onClick={() => setStatsOpen(true)}>
-            学习统计
-          </Button>
-          <Button size="sm" variant="filled" icon={<PlusIcon size={13} />} onClick={() => setCaptureOpen(true)}>
-            新建笔记
-          </Button>
-        </>
-      }
-    >
+    <AppShell>
       <div className="nt-wrap">
         <header className="nt-head">
-          <h1>个人知识库</h1>
+          <h1>知识库</h1>
           <div className="nt-controls">
             <Select
               aria-label="按自定义标签筛选"
               size="sm"
               value={tagFilter}
               onValueChange={setTagFilter}
-              items={[{ value: 'all', label: '全部标签' }, ...allTags.map((t) => ({ value: t, label: t }))]}
+              items={[
+                { value: 'all', label: '全部标签' },
+                ...allTags.map((t) => ({ value: t, label: t })),
+              ]}
             />
             <label className="nt-search">
               <SearchIcon size={13} />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索笔记、模板、错题或 STL"
+                placeholder="搜索笔记、模板或错题"
                 aria-label="搜索知识库"
               />
               {query && (
@@ -151,6 +160,14 @@ export default function NotesApp() {
                 </button>
               )}
             </label>
+            <Button
+              size="sm"
+              variant="filled"
+              icon={<PlusIcon size={13} />}
+              onClick={() => setCaptureOpen(true)}
+            >
+              新建笔记
+            </Button>
           </div>
         </header>
 
@@ -167,74 +184,22 @@ export default function NotesApp() {
           ))}
         </div>
 
-        {category === 'STL 函数库' ? (
-          <div className="nt-grid">
-            {filteredStl.map((s) => {
-              const isCopied = copiedId === s.id
-              return (
-                <article className="nt-card panel" key={s.id}>
-                  <div className="nt-card-top">
-                    <span className="chip chip-accent mono">{s.header}</span>
-                    <button
-                      type="button"
-                      className="nt-copy"
-                      aria-label={`复制 ${s.name}`}
-                      onClick={() => copyText(s.id, s.snippet)}
-                    >
-                      {isCopied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
-                    </button>
-                  </div>
-
-                  <h2>{s.name}</h2>
-                  <p className="nt-body">{s.summary}</p>
-                  <div className="nt-stl-meta">
-                    <div>
-                      <span>参数</span>
-                      <code className="mono">{s.params}</code>
-                    </div>
-                    <div>
-                      <span>返回</span>
-                      <span>{s.returns}</span>
-                    </div>
-                  </div>
-                  <pre className="nt-code">{s.example}</pre>
-
-                  <div className="nt-foot">
-                    <button
-                      type="button"
-                      className="nt-insert"
-                      onClick={() => insertSnippetToEditor(s.snippet)}
-                    >
-                      <PlayIcon size={11} />
-                      <span>插入当前代码</span>
-                    </button>
-                  </div>
-                </article>
-              )
-            })}
-            {filteredStl.length === 0 && (
-              <div className="empty-box panel nt-empty">
-                <b>未找到匹配的 STL 函数</b>
-                <p>清空搜索关键词查看全部常用函数说明。</p>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="nt-grid">
-            {filteredNotes.map((n: NoteEntry) => {
-              const isCode = n.category === '代码片段' || n.category === '算法模板' || n.category === '代码笔记'
-              const isCopied = copiedId === n.id
-              return (
-                <article className={`nt-card panel${n.category === '错题' ? ' is-warn' : ''}`} key={n.id}>
-                  <div className="nt-card-top">
-                    <span
-                      className={`chip ${
-                        n.category === '错题' ? 'chip-warn' : isCode ? 'chip-ok' : 'chip-accent'
-                      }`}
-                    >
-                      {n.category}
-                    </span>
-                    <span className="faint num nt-time">{n.updatedAt}</span>
+        <div className="nt-grid">
+          {filteredNotes.map((n: NoteEntry) => {
+            const isCode =
+              n.category === '代码片段' || n.category === '算法模板' || n.category === '代码笔记'
+            const isCopied = copiedId === n.id
+            return (
+              <article
+                className={`nt-card panel${n.category === '错题' ? ' is-warn' : ''}`}
+                key={n.id}
+              >
+                <div className="nt-card-top">
+                  <span className={`chip ${n.category === '错题' ? 'chip-warn' : 'chip-outline'}`}>
+                    {n.category}
+                  </span>
+                  <span className="faint num nt-time">{n.updatedAt}</span>
+                  <div className="nt-card-actions">
                     <button
                       type="button"
                       className="nt-star"
@@ -251,88 +216,155 @@ export default function NotesApp() {
                     >
                       {isCopied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
                     </button>
+                    <button
+                      type="button"
+                      className="nt-copy"
+                      aria-label={`编辑 ${n.title}`}
+                      onClick={() => openEdit(n)}
+                    >
+                      <PencilIcon size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="nt-copy"
+                      aria-label={`删除 ${n.title}`}
+                      onClick={() => deleteNote(n.id)}
+                    >
+                      <TrashIcon size={12} />
+                    </button>
+                  </div>
+                </div>
+
+                <h2>{n.title}</h2>
+                {isCode ? (
+                  <pre className="nt-code">{n.body}</pre>
+                ) : (
+                  <p className="nt-body">{n.body}</p>
+                )}
+
+                <div className="nt-foot">
+                  <div className="nt-tags">
+                    {n.tags.map((t) => (
+                      <span className="chip chip-outline" key={t}>
+                        {t}
+                      </span>
+                    ))}
                   </div>
 
-                  <h2>{n.title}</h2>
-                  {isCode ? <pre className="nt-code">{n.body}</pre> : <p className="nt-body">{n.body}</p>}
-
-                  <div className="nt-foot">
-                    <div className="nt-tags">
-                      {n.tags.map((t) => (
-                        <span className="chip chip-outline" key={t}>
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="nt-links">
-                      {isCode && (
-                        <button
-                          type="button"
-                          className="nt-insert"
-                          onClick={() => insertSnippetToEditor(n.body)}
-                        >
-                          复用
-                        </button>
-                      )}
-                      {n.codeFile && n.problemId && (
-                        <button
-                          type="button"
-                          className="nt-link-sub"
-                          onClick={() => jumpProblem(n.problemId!)}
-                        >
-                          <FileIcon size={11} />
-                          <span>{n.codeFile}</span>
-                        </button>
-                      )}
-                      {n.boardName && n.problemId && (
-                        <button
-                          type="button"
-                          className="nt-link-sub"
-                          onClick={() => jumpProblem(n.problemId!, true)}
-                        >
-                          <CanvasIcon size={11} />
-                          <span>{n.boardName}</span>
-                        </button>
-                      )}
-                      {n.problemId && (
-                        <button
-                          type="button"
-                          className="nt-link mono"
-                          onClick={() => jumpProblem(n.problemId!)}
-                        >
-                          #{n.problemId}
-                        </button>
-                      )}
-                    </div>
+                  <div className="nt-links">
+                    {isCode && (
+                      <button
+                        type="button"
+                        className="nt-insert"
+                        onClick={() => insertSnippetToEditor(n.body)}
+                      >
+                        复用
+                      </button>
+                    )}
+                    {n.codeFile && n.problemId && (
+                      <button
+                        type="button"
+                        className="nt-link-sub"
+                        onClick={() => jumpProblem(n.problemId!)}
+                      >
+                        <FileIcon size={11} />
+                        <span>{n.codeFile}</span>
+                      </button>
+                    )}
+                    {n.boardName && n.problemId && (
+                      <button
+                        type="button"
+                        className="nt-link-sub"
+                        onClick={() => jumpProblem(n.problemId!, true)}
+                      >
+                        <CanvasIcon size={11} />
+                        <span>{n.boardName}</span>
+                      </button>
+                    )}
+                    {n.problemId && (
+                      <button
+                        type="button"
+                        className="nt-link mono"
+                        onClick={() => jumpProblem(n.problemId!)}
+                      >
+                        #{n.problemId}
+                      </button>
+                    )}
                   </div>
-                </article>
-              )
-            })}
+                </div>
+              </article>
+            )
+          })}
 
-            {filteredNotes.length === 0 && (
-              <div className="empty-box panel nt-empty">
-                <b>没有匹配内容</b>
-                <p>切换分类、标签或输入新关键词，也可以右上角点击「新建笔记」。</p>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setCategory('全部')
-                    setTagFilter('all')
-                    setQuery('')
-                  }}
-                >
-                  重置筛选
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
+          {filteredNotes.length === 0 && (
+            <div className="empty-box panel nt-empty">
+              <b>没有匹配内容</b>
+              <p>切换分类、标签或输入新关键词，也可以右上角点击「新建笔记」。</p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setCategory('全部')
+                  setTagFilter('all')
+                  setQuery('')
+                }}
+              >
+                重置筛选
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
 
-      <Sheet open={statsOpen} onOpenChange={setStatsOpen} title="个人学习统计" closeButton className="stats-sheet">
-        <StatsView />
-      </Sheet>
+      <Modal
+        open={Boolean(editId)}
+        onOpenChange={(open) => !open && setEditId(null)}
+        title="编辑笔记"
+        size="sm"
+        footer={
+          <>
+            <Button onClick={() => setEditId(null)}>取消</Button>
+            <Button variant="filled" onClick={saveEdit}>
+              保存
+            </Button>
+          </>
+        }
+      >
+        <div className="nt-form">
+          <Input aria-label="笔记标题" value={eTitle} onValueChange={setETitle} autoFocus />
+          <div className="nt-form-row">
+            <Select
+              aria-label="笔记分类"
+              value={eCategory}
+              onValueChange={(v) => setECategory(v as NoteEntry['category'])}
+              items={filterCats
+                .filter((c) => c !== '全部' && c !== '已收藏')
+                .map((c) => ({ value: c, label: c }))}
+            />
+            <Select
+              aria-label="关联题目"
+              value={eProblem}
+              onValueChange={setEProblem}
+              items={[
+                { value: '', label: '不关联题目' },
+                ...problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` })),
+              ]}
+            />
+          </div>
+          <Input
+            aria-label="标签"
+            placeholder="标签，用逗号分隔"
+            value={eTags}
+            onValueChange={setETags}
+          />
+          <textarea
+            className="nt-form-body"
+            aria-label="笔记正文，支持简单 Markdown"
+            value={eBody}
+            onChange={(e) => setEBody(e.target.value)}
+            rows={10}
+          />
+        </div>
+      </Modal>
 
       <QuickCapture open={captureOpen} onOpenChange={setCaptureOpen} initialMode="note" />
     </AppShell>
