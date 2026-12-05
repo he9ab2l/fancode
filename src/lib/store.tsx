@@ -18,6 +18,7 @@ import {
   type WorkspaceFile,
 } from './data'
 import { applyTheme, getThemeMode, resolveTheme, type ResolvedTheme, type ThemeMode } from './theme'
+import { asArray, asBool, asRecord, asString, nextProblemId, nextTestCaseId, pushAction } from './state-ops'
 
 export interface WorkspacePreferences {
   themeMode: ThemeMode
@@ -48,6 +49,7 @@ export interface PersistedState {
 }
 
 const STORAGE_KEY = 'fancode-state-v2'
+const SAVE_DEBOUNCE_MS = 250
 
 const defaultPrefs: WorkspacePreferences = {
   themeMode: getThemeMode(),
@@ -58,7 +60,7 @@ const defaultPrefs: WorkspacePreferences = {
   dailyProblemGoal: summaryMetrics.dailyProblemGoal,
 }
 
-function getDefaultState(): PersistedState {
+export function getDefaultState(): PersistedState {
   return {
     problems: initialProblems,
     notes: initialNotes,
@@ -98,20 +100,70 @@ function getDefaultState(): PersistedState {
   }
 }
 
-function loadInitialState(): PersistedState {
+const PROBLEM_ARRAY_FIELDS = [
+  'files',
+  'cases',
+  'boards',
+  'breakpoints',
+  'solutions',
+  'tags',
+  'collections',
+  'dataStructures',
+] as const
+
+/**
+ * 把旧版本或残缺的持久化数据修成可渲染的形状：字段缺失时回落到默认值，而不是让渲染期抛异常。
+ */
+export function repairPersistedState(parsed: Partial<PersistedState>, def: PersistedState): PersistedState {
+  const raw = asArray<ProblemEntry>(parsed.problems, def.problems)
+  const problems: ProblemEntry[] = []
+
+  for (const item of raw.length ? raw : def.problems) {
+    const repaired = { ...item } as ProblemEntry & Record<string, unknown>
+    for (const field of PROBLEM_ARRAY_FIELDS) {
+      if (!Array.isArray(repaired[field])) repaired[field] = [] as never
+    }
+    // 旧版 nextProblemId 会产出重复 id；把重复与缺失的 id 重新分配，避免 find() 命中错题。
+    const id = typeof repaired.id === 'string' && repaired.id && !problems.some((p) => p.id === repaired.id)
+      ? repaired.id
+      : nextProblemId(problems)
+    problems.push({ ...repaired, id } as ProblemEntry)
+  }
+
+  const ids = new Set(problems.map((p) => p.id))
+  const wantedActive = asString(parsed.activeProblemId, def.activeProblemId)
+  const activeProblemId = ids.has(wantedActive) ? wantedActive : problems[0].id
+
+  return {
+    problems,
+    notes: asArray(parsed.notes, def.notes),
+    tasks: asArray(parsed.tasks, def.tasks),
+    collections: asArray(parsed.collections, def.collections),
+    activeProblemId,
+    activeFileId: asString(parsed.activeFileId, def.activeFileId),
+    showCanvas: asBool(parsed.showCanvas, def.showCanvas),
+    showDebug: asBool(parsed.showDebug, def.showDebug),
+    showAi: asBool(parsed.showAi, def.showAi),
+    playgroundFiles: asArray(parsed.playgroundFiles, def.playgroundFiles),
+    playgroundFolders: asArray(parsed.playgroundFolders, def.playgroundFolders),
+    playgroundVersions: asArray(parsed.playgroundVersions, def.playgroundVersions),
+    recentIds: asArray(parsed.recentIds, def.recentIds),
+    actionHistory: asArray(parsed.actionHistory, def.actionHistory),
+    dailySummary: asString(parsed.dailySummary, def.dailySummary),
+    prefs: { ...def.prefs, ...asRecord(parsed.prefs, {}) },
+  }
+}
+
+export function loadInitialState(): PersistedState {
+  const def = getDefaultState()
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return getDefaultState()
+    if (!raw) return def
     const parsed = JSON.parse(raw) as Partial<PersistedState>
-    if (!Array.isArray(parsed.problems) || !parsed.problems.length) return getDefaultState()
-    const def = getDefaultState()
-    return {
-      ...def,
-      ...parsed,
-      prefs: { ...defaultPrefs, ...(parsed.prefs ?? {}) },
-    }
+    if (!Array.isArray(parsed.problems) || !parsed.problems.length) return def
+    return repairPersistedState(parsed, def)
   } catch {
-    return getDefaultState()
+    return def
   }
 }
 
@@ -206,10 +258,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state.prefs.themeMode])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-    } catch {
-      // Ignore quota errors
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      } catch {
+        // Ignore quota errors
+      }
+    }, SAVE_DEBOUNCE_MS)
+    return () => window.clearTimeout(t)
+  }, [state])
+
+  // 防抖窗口内关页/切后台时必须落盘，否则这段时间的编辑会丢。
+  useEffect(() => {
+    const flush = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      } catch {
+        // Ignore quota errors
+      }
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [state])
 
@@ -218,12 +293,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const t = window.setTimeout(() => setSaving(false), 600)
     return () => window.clearTimeout(t)
   }, [saving])
-
-  const pushAction = (list: ActionHistoryItem[], label: string, route: string): ActionHistoryItem[] => {
-    const now = new Date()
-    const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    return [{ id: `ah-${Date.now()}`, at, label, route }, ...list.slice(0, 14)]
-  }
 
   const activeProblem = useMemo(
     () => state.problems.find((p) => p.id === state.activeProblemId) ?? state.problems[0],
@@ -524,7 +593,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...s,
       problems: s.problems.map((p) => {
         if (p.id !== problemId) return p
-        const nextId = `case_${String(p.cases.length + 1).padStart(2, '0')}`
+        const nextId = nextTestCaseId(p.cases)
         return {
           ...p,
           cases: [
@@ -699,8 +768,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sampleInput: string
       sampleOutput: string
     }) => {
-      const idNum = 1000 + state.problems.length + 1
-      const id = String(idNum)
+      const id = nextProblemId(state.problems)
       const boardId = `b-${id}`
       const created: ProblemEntry = {
         id,
@@ -807,7 +875,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }))
       return created
     },
-    [state.problems.length],
+    [state.problems],
   )
 
   const updateProblem = useCallback((problemId: string, patch: Partial<ProblemEntry>) => {
@@ -1007,7 +1075,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const parsed = JSON.parse(raw) as Partial<PersistedState>
       if (!Array.isArray(parsed.problems) || !parsed.problems.length) return false
       const def = getDefaultState()
-      setState({ ...def, ...parsed, prefs: { ...defaultPrefs, ...(parsed.prefs ?? {}) } })
+      setState(repairPersistedState(parsed, def))
       return true
     } catch {
       return false
