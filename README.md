@@ -19,6 +19,13 @@
 
 全局：`⌘K` 命令面板、`⌘J` 快速记录、`⌘B` 切换编码台左栏、`⌘Enter` 运行、浅/深色主题、JSON 全量备份与恢复（存储键 `fancode-state-v2`）、移动端底部导航。
 
+## 文档
+
+- `docs/design-system.md`：视觉规范（Quiet Precision：配色、布局、组件、字体、图标、动效、禁止项、验收）
+- `docs/features.md`：功能清单与代码位置
+- `docs/page-design.md`：信息架构、路由与各页要点
+- `docs/known-issues.md`：已知问题与待决策
+
 ## 本地运行
 
 ```bash
