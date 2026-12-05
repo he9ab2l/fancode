@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Menu, Select, SegmentedControl, Switch } from 'glisse'
+import { Button, Menu, Select, SegmentedControl, Switch } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
 import CodeBlock from '../components/CodeBlock'

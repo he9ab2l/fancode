@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Modal, SearchField } from 'glisse'
+import { Modal, SearchField } from './ui'
 import { useStore } from '../lib/store'
 import {
   BugIcon,

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, SegmentedControl } from 'glisse'
+import { Button, SegmentedControl } from './ui'
 import type { DebugFrame, ProblemEntry } from '../lib/data'
 import { ExpandIcon, SparkleIcon } from './Icons'
 import Panel from './Panel'

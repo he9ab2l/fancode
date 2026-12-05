@@ -119,8 +119,6 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  /* A Menu's trigger has no size of its own; the 28px utilities set it. */
-  --lg-control-size: 28px;
 }
 
 @media (hover: hover) {
@@ -191,7 +189,6 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    --lg-control-size: 28px;
   }
 
   .mobile-icon-btn {
@@ -227,20 +224,19 @@
     padding: 4px 8px calc(8px + env(safe-area-inset-bottom));
   }
 
-    .mobile-tabbar .lg-tab-bar {
-    --lg-tab-width: min(84px, calc((100vw - 48px) / 5));
-    --lg-tab-height: 40px;
-    max-width: 100%;
+    .mobile-tabbar .ui-tabbar {
+    width: min(420px, 100%);
   }
 
-  .mobile-tabbar .lg-tab-copy {
-    font-size: 11px;
+  .mobile-tabbar .ui-tabbar-item {
+    flex: 1;
+    min-width: 0;
   }
 }
 
 /* --------------------------------------------------------------- Modals */
 .palette-modal {
-  --lg-modal-width: 540px;
+  width: min(540px, 100%);
 }
 
 .palette {

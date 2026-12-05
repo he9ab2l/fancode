@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Input, Modal, SearchField, Select } from 'glisse'
+import { Button, Input, Modal, SearchField, Select } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
 import QuickCapture from '../components/QuickCapture'

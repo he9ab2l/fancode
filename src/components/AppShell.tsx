@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Menu, TabBar } from 'glisse'
+import { Button, Menu, TabBar } from './ui'
 import { useStore } from '../lib/store'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'

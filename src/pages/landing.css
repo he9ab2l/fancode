@@ -442,7 +442,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .ld-hero-actions .lg-button {
+  .ld-hero-actions .ui-btn {
     width: 100%;
   }
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Button, Modal, SegmentedControl, Select, Switch } from 'glisse'
+import { Button, Modal, SegmentedControl, Select, Switch } from './ui'
 import { useStore } from '../lib/store'
 import type { ThemeMode } from '../lib/theme'
 

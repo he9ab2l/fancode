@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Menu, Select } from 'glisse'
+import { Menu, Select } from './ui'
 import Panel from './Panel'
 import type { CanvasBoard, CanvasEdge, CanvasNode, CanvasStroke } from '../lib/data'
 import { stampId } from '../lib/state-ops'

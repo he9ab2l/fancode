@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Select } from 'glisse'
+import { Select } from './ui'
 import type { VizSnapshot } from '../lib/data'
 
 const modeOptions = [

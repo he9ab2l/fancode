@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Modal, ModalBody, Sheet } from 'glisse'
+import { Button, Modal, ModalBody, Sheet } from '../components/ui'
 import { useStore } from '../lib/store'
 import { ArrowRightIcon, ChevronRightIcon, Mark, MoonIcon, SunIcon } from '../components/Icons'
 import './landing.css'

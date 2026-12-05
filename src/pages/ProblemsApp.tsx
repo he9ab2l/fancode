@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Input, Modal, SearchField, SegmentedControl, Select } from 'glisse'
+import { Button, Input, Modal, SearchField, SegmentedControl, Select } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
 import { useStore } from '../lib/store'

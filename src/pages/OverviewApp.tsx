@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Input, Select } from 'glisse'
+import { Button, Input, Select } from '../components/ui'
 import AppShell from '../components/AppShell'
 import CodeBlock from '../components/CodeBlock'
 import Panel from '../components/Panel'

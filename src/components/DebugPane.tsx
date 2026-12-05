@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, SegmentedControl, Switch } from 'glisse'
+import { Button, Input, SegmentedControl, Switch } from './ui'
 import type { DebugBreakpoint, DebugFrame } from '../lib/data'
 import DataStructViz from './DataStructViz'
 import Panel from './Panel'

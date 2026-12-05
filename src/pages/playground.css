@@ -325,7 +325,7 @@
     min-height: 52vh;
   }
   .pg-title .faint,
-  .pg-actions .lg-button:nth-child(2) {
+  .pg-actions .ui-btn:nth-child(2) {
     display: none;
   }
 }

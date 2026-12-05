@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Select } from 'glisse'
+import { Button, Select } from '../components/ui'
 import AppShell from '../components/AppShell'
 import Panel from '../components/Panel'
 import { FileIcon, PlusIcon, SaveIcon, TrashIcon, CloseIcon } from '../components/Icons'

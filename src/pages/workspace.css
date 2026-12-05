@@ -8,12 +8,6 @@
 
 /* A Menu's trigger is a Button with no size of its own, so the bar it sits in
    sets one: every toolbar here is 28px. */
-.ws-tree-actions,
-.ws-file-row,
-.ws-tab-actions,
-.cv-bar {
-  --lg-control-size: 28px;
-}
 
 .ws-topbar {
   display: flex;
@@ -238,20 +232,20 @@
 }
 
 /* The row's actions appear on hover; the button itself is untouched glass. */
-.ws-file-row .lg-button {
+.ws-file-row .ui-btn {
   color: var(--faint);
   opacity: 0;
   transition: opacity 120ms var(--ease-out);
 }
 
-.ws-file-row:hover .lg-button,
-.ws-file-row:focus-within .lg-button,
-.ws-file-row.is-open .lg-button {
+.ws-file-row:hover .ui-btn,
+.ws-file-row:focus-within .ui-btn,
+.ws-file-row.is-open .ui-btn {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .ws-file-row .lg-button {
+  .ws-file-row .ui-btn {
     opacity: 1;
   }
 }
@@ -2160,7 +2154,7 @@
     overflow-x: auto;
   }
 
-  .cv-bar > .lg-select {
+  .cv-bar > .ui-select {
     order: 1;
     flex: 1 1 auto;
     min-width: 0;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Input, Modal, Select, SegmentedControl, Switch } from 'glisse'
+import { Button, Input, Modal, Select, SegmentedControl, Switch } from './ui'
 import { useStore } from '../lib/store'
 import type { NoteEntry, StudyTask } from '../lib/data'
 
