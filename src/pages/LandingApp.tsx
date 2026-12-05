@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Glass, Modal, ModalBody, Sheet } from 'glisse'
+import { Button, Modal, ModalBody, Sheet } from 'glisse'
 import { useStore } from '../lib/store'
 import { ArrowRightIcon, ChevronRightIcon, Mark, MoonIcon, SunIcon } from '../components/Icons'
 import './landing.css'
@@ -79,12 +79,11 @@ export default function LandingApp() {
 
   return (
     <div className="ld-page">
-      <div className="app-wash" data-glisse-backdrop="" aria-hidden="true" />
       <a className="skip-link" href="#ld-main">
         跳到内容
       </a>
 
-      <Glass className="ld-nav" variant="regular" role="banner">
+      <header className="ld-nav" role="banner">
         <div className="ld-wrap">
           <div className="ld-nav-inner">
             <a className="ld-brand" href="#top">
@@ -122,7 +121,7 @@ export default function LandingApp() {
             </div>
           </div>
         </div>
-      </Glass>
+      </header>
 
       <main id="ld-main">
         {/* ------------------------------------------------------------ Hero */}

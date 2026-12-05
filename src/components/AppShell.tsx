@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Glass, Menu, TabBar } from 'glisse'
+import { Button, Menu, TabBar } from 'glisse'
 import { useStore } from '../lib/store'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
@@ -38,11 +38,10 @@ const TabLink = forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorEle
 
 const navItems = [
   { value: 'overview', to: '/overview', label: '概览', icon: <OverviewIcon /> },
-  { value: 'workspace', to: '/workspace', label: '编码台', icon: <CodeIcon /> },
-  { value: 'problems', to: '/problems', label: '题库', icon: <LibraryIcon /> },
-  { value: 'playground', to: '/playground', label: '演草室', icon: <FileIcon /> },
+  { value: 'workspace', to: '/workspace', label: '工作空间', icon: <CodeIcon /> },
+  { value: 'problems', to: '/problems', label: '算法题库', icon: <LibraryIcon /> },
   { value: 'notes', to: '/notes', label: '知识库', icon: <NoteIcon /> },
-  { value: 'stats', to: '/stats', label: '统计', icon: <ChartIcon /> },
+  { value: 'stats', to: '/stats', label: '学习统计', icon: <ChartIcon /> },
 ]
 
 export default function AppShell({ children, flush }: { children: ReactNode; flush?: boolean }) {
@@ -111,12 +110,11 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
 
   return (
     <div className="app-frame">
-      <div className="app-wash" data-glisse-backdrop="" aria-hidden="true" />
       <a className="skip-link" href="#fancode-main">
         跳到内容
       </a>
 
-      <Glass className="rail" variant="regular" role="complementary" aria-label="主导航">
+      <aside className="rail" aria-label="主导航">
         <Link to="/" className="rail-brand" aria-label="fancode 介绍页">
           <span className="rail-mark" aria-hidden="true">
             <Mark size={15} />
@@ -153,6 +151,10 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
         </nav>
 
         <div className="rail-foot">
+          <Link to="/playground" className="rail-link">
+            <FileIcon />
+            <span>演草室</span>
+          </Link>
           <div className="rail-utils">
             <Menu
               aria-label="快速新建"
@@ -177,9 +179,9 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
             />
           </div>
         </div>
-      </Glass>
+      </aside>
 
-      <Glass className="mobile-chrome" variant="regular" role="banner">
+      <header className="mobile-chrome">
         <Link to="/" className="mobile-brand" aria-label="fancode 介绍页">
           <span className="rail-mark" aria-hidden="true">
             <Mark size={15} />
@@ -221,7 +223,7 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
             ]}
           />
         </div>
-      </Glass>
+      </header>
 
       <main
         id="fancode-main"

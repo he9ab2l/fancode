@@ -1,7 +1,9 @@
 /* Shared primitives. */
 
 .panel {
-  border-radius: var(--r-glass);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
 
 .panel-head {

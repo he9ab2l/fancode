@@ -1,102 +1,103 @@
-/* fancode — tokens and base layer. */
+/* Traceframe — Quiet Precision: neutral surfaces, one green accent. */
 
 :root {
   color-scheme: light;
 
-  --bg: #f7f7f5;
+  --bg: #f7f8f8;
   --surface: #ffffff;
-  --surface-2: #f2f2f0;
-  --surface-3: #ececea;
-  --code-bg: #fcfcfb;
+  --surface-2: #f1f3f3;
+  --surface-3: #e9eceb;
+  --code-bg: #fbfcfc;
 
-  --ink: #171717;
-  --ink-2: #3d3d3d;
-  --muted: #737373;
-  --faint: #a3a3a3;
+  --ink: #202322;
+  --ink-2: #454b48;
+  --muted: #6b716e;
+  --faint: #969d99;
 
-  --line: #e8e8e6;
-  --line-2: #d9d9d5;
+  --line: #e5e8e6;
+  --line-2: #d6dbd8;
 
   --accent: #10a37f;
-  --accent-ink: #0b7358;
-  --accent-soft: rgba(16, 163, 127, 0.09);
-  --accent-fill: #0b7a5f;
+  --accent-hover: #0d8f70;
+  --accent-active: #087a60;
+  --accent-ink: #0b6e55;
+  --accent-soft: #e6f5f0;
+  --accent-fill: #10a37f;
   --on-accent: #ffffff;
-  --ok: #16865d;
-  --ok-soft: rgba(22, 134, 93, 0.09);
-  --warn: #97631a;
-  --warn-soft: rgba(197, 138, 50, 0.12);
-  --bad: #c0392f;
-  --bad-soft: rgba(217, 74, 74, 0.1);
-  --info: #527a9e;
 
-  --r-xl: 18px;
-  --r-lg: 14px;
-  --r-md: 12px;
-  --r-sm: 8px;
-  --r-xs: 6px;
-  --r-glass: 20px;
+  --ok: #16a36a;
+  --ok-soft: #e7f5ee;
+  --warn: #96631c;
+  --warn-soft: #f8f0e2;
+  --bad: #c0453f;
+  --bad-soft: #fbeceb;
+  --info: #3f6fa3;
+  --info-soft: #eaf1f8;
 
-  /* What sits behind the glass. Liquid Glass frosts and bends what it covers,
-     so the page is a wash rather than a flat fill. */
-  --wash-1: color-mix(in oklab, #0b7a5f 34%, transparent);
-  --wash-2: color-mix(in oklab, #5b7cfa 28%, transparent);
-  --wash-3: color-mix(in oklab, #c98a2a 24%, transparent);
-  --wash: radial-gradient(46rem 30rem at 6% -6%, var(--wash-1), transparent 66%),
-    radial-gradient(42rem 28rem at 98% 4%, var(--wash-2), transparent 64%),
-    radial-gradient(44rem 32rem at 52% 108%, var(--wash-3), transparent 68%);
+  --r-xl: 10px;
+  --r-lg: 8px;
+  --r-md: 7px;
+  --r-sm: 7px;
+  --r-xs: 5px;
+  /* Large containers, kept under its old name so page styles stay put. */
+  --r-glass: 10px;
+
+  --shadow-float: 0 6px 20px rgb(20 28 24 / 0.1);
+  --shadow-card: 0 1px 2px rgb(20 28 24 / 0.04);
 
   --header-h: 52px;
-  --rail-w: 212px;
+  --rail-w: 220px;
   --page-w: 1180px;
 
-  --font: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+  --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  /* Glisse: only the colours we own. The material, its frost, its rim and its
-     bend are the library's, so nothing here overrides them. */
+  /* Glisse (still used by a few controls) takes only our colours, not its frost. */
   --lg-fill: var(--accent-fill);
   --lg-on: var(--accent);
   --lg-destructive: var(--bad);
-  --lg-corner-shape: squircle;
+  --lg-corner-shape: round;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #0b0b0c;
-  --surface: #18181a;
-  --surface-2: #1f1f22;
-  --surface-3: #29292d;
-  --code-bg: #121214;
+  --bg: #171918;
+  --surface: #1e211f;
+  --surface-2: #191c1a;
+  --surface-3: #292e2b;
+  --code-bg: #141715;
 
-  --ink: #ededed;
-  --ink-2: #c2c2c4;
-  --muted: #9b9b9e;
-  --faint: #737377;
+  --ink: #ecefec;
+  --ink-2: #c7cdc8;
+  --muted: #a0a8a2;
+  --faint: #737c75;
 
-  --line: #2d2d31;
-  --line-2: #43434a;
+  --line: #303632;
+  --line-2: #414943;
 
-  --accent: #34c59c;
-  --accent-ink: #62d9b6;
-  --accent-soft: rgba(52, 197, 156, 0.12);
-  --accent-fill: #2fbf95;
-  --on-accent: #08120f;
-  --ok: #45c98c;
-  --ok-soft: rgba(69, 201, 140, 0.12);
-  --warn: #d6a44f;
-  --warn-soft: rgba(214, 164, 79, 0.13);
-  --bad: #f07a72;
-  --bad-soft: rgba(240, 122, 114, 0.13);
-  --info: #86a9c9;
+  --accent: #35b892;
+  --accent-hover: #4ac6a3;
+  --accent-active: #2aa584;
+  --accent-ink: #6fd3b2;
+  --accent-soft: #16261f;
+  --accent-fill: #35b892;
+  --on-accent: #0c1512;
 
-  --wash-1: color-mix(in oklab, #2fbf95 30%, transparent);
-  --wash-2: color-mix(in oklab, #4a63f0 28%, transparent);
-  --wash-3: color-mix(in oklab, #b1743a 22%, transparent);
+  --ok: #4fcf9b;
+  --ok-soft: #152520;
+  --warn: #e0b268;
+  --warn-soft: #241e14;
+  --bad: #f0857d;
+  --bad-soft: #2a1a19;
+  --info: #8fb6d8;
+  --info-soft: #161e24;
+
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
 
   --lg-fill: var(--accent-fill);
   --lg-on: var(--accent);
@@ -107,18 +108,6 @@
 .is-theme-switching *::before,
 .is-theme-switching *::after {
   transition: none !important;
-}
-
-/* What the glass sits over. A marked element, so every browser bends it and
-   not only Chromium; it is fixed, so reading it costs nothing. */
-.app-wash {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-color: var(--bg);
-  background-image: var(--wash);
-  background-repeat: no-repeat;
 }
 
 *,
@@ -142,7 +131,7 @@ body {
   background-color: var(--bg);
   color: var(--ink);
   font-family: var(--font);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.55;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
@@ -210,7 +199,7 @@ img {
 }
 
 :focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--accent) 70%, transparent);
+  outline: 2px solid color-mix(in oklab, var(--accent) 60%, transparent);
   outline-offset: 1px;
 }
 
@@ -225,7 +214,7 @@ img {
   inset-block-start: 8px;
   z-index: 100;
   padding: 7px 12px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: var(--ink);
   color: var(--surface);
   font-size: 12px;
