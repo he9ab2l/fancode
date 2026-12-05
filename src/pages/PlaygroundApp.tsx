@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Button, Select } from 'glisse'
 import AppShell from '../components/AppShell'
+import Panel from '../components/Panel'
 import { FileIcon, PlusIcon, SaveIcon, TrashIcon, CloseIcon } from '../components/Icons'
 import { useStore } from '../lib/store'
 import './playground.css'
@@ -144,7 +145,7 @@ export default function PlaygroundApp() {
           </div>
         </div>
 
-        <div className="pg-body panel">
+        <Panel className="pg-body">
           <aside className="pg-tree">
             <div className="pg-tree-head">
               文件
@@ -317,7 +318,7 @@ export default function PlaygroundApp() {
               />
             )}
           </div>
-        </div>
+        </Panel>
       </div>
     </AppShell>
   )

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Modal, ModalBody, Sheet } from 'glisse'
+import { Button, Glass, Modal, ModalBody, Sheet } from 'glisse'
 import { useStore } from '../lib/store'
 import { ArrowRightIcon, ChevronRightIcon, Mark, MoonIcon, SunIcon } from '../components/Icons'
 import './landing.css'
@@ -68,17 +68,10 @@ const boundaries = [
 export default function LandingApp() {
   const navigate = useNavigate()
   const { resolvedTheme, updatePrefs } = useStore()
-  const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [previewMode, setPreviewMode] = useState<'light' | 'dark'>('light')
   const [zoomShot, setZoomShot] = useState<(typeof surfaces)[number] | null>(null)
 
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
 
   const toggleTheme = () => {
     updatePrefs({ themeMode: resolvedTheme === 'dark' ? 'light' : 'dark' })
@@ -86,11 +79,12 @@ export default function LandingApp() {
 
   return (
     <div className="ld-page">
+      <div className="app-wash" data-glisse-backdrop="" aria-hidden="true" />
       <a className="skip-link" href="#ld-main">
         跳到内容
       </a>
 
-      <header className={`ld-nav${scrolled ? ' is-scrolled' : ''}`}>
+      <Glass className="ld-nav" variant="regular" role="banner">
         <div className="ld-wrap">
           <div className="ld-nav-inner">
             <a className="ld-brand" href="#top">
@@ -128,9 +122,9 @@ export default function LandingApp() {
             </div>
           </div>
         </div>
-      </header>
+      </Glass>
 
-      <main id="ld-main" data-glisse-backdrop="">
+      <main id="ld-main">
         {/* ------------------------------------------------------------ Hero */}
         <section id="top" className="ld-hero ld-wrap">
           <div className="ld-hero-copy">
@@ -139,13 +133,12 @@ export default function LandingApp() {
               为个人算法练习设计的极简工作台。从读题、画图推演到断点调试与知识沉淀，一条清晰动线收口在同一处。
             </p>
             <div className="ld-hero-actions">
-              <Link to="/workspace" className="lnkbtn is-filled is-lg">
-                <span>进入编码台</span>
-                <ArrowRightIcon size={15} />
-              </Link>
-              <Link to="/overview" className="lnkbtn is-lg">
-                <span>查看概览</span>
-              </Link>
+              <Button size="lg" variant="filled" onClick={() => navigate('/workspace')}>
+                进入编码台
+              </Button>
+              <Button size="lg" onClick={() => navigate('/overview')}>
+                查看概览
+              </Button>
             </div>
             <dl className="ld-facts">
               <div>
@@ -163,7 +156,7 @@ export default function LandingApp() {
             </dl>
           </div>
 
-          <div className="ld-hero-stage" data-glisse-backdrop="">
+          <div className="ld-hero-stage">
             <figure className="ld-frame">
               <img
                 src={resolvedTheme === 'dark' ? '/shots/workspace-dark.webp' : '/shots/workspace.webp'}
@@ -211,7 +204,7 @@ export default function LandingApp() {
               </ul>
             </div>
 
-            <figure className="ld-frame" data-glisse-backdrop="">
+            <figure className="ld-frame">
               <img
                 src={previewMode === 'dark' ? '/shots/workspace-dark.webp' : '/shots/workspace.webp'}
                 width={1440}
@@ -254,8 +247,9 @@ export default function LandingApp() {
                     <h3>{item.title}</h3>
                     <p>{item.caption}</p>
                   </div>
-                  <Link to={item.to} className="lnkbtn is-sm">
+                  <Link to={item.to} className="ld-text-link">
                     打开
+                    <ArrowRightIcon size={13} />
                   </Link>
                 </div>
               </article>

@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Input, Modal, SegmentedControl, Select } from 'glisse'
+import { Button, Input, Modal, SearchField, SegmentedControl, Select } from 'glisse'
 import AppShell from '../components/AppShell'
+import Panel from '../components/Panel'
 import { useStore } from '../lib/store'
 import type { Difficulty, ProblemStatus } from '../lib/data'
 import {
   CanvasIcon,
   CheckIcon,
-  CloseIcon,
   CodeIcon,
   NoteIcon,
   PlusIcon,
-  SearchIcon,
   StarIcon,
   TrashIcon,
 } from '../components/Icons'
@@ -310,22 +309,16 @@ export default function ProblemsApp() {
         </button>
       </div>
       <div className={`pb-grid${mobileDetail ? ' is-detail' : ''}`}>
-        <section className="pb-list panel" aria-label="题目列表">
+        <Panel className="pb-list" role="region" aria-label="题目列表">
           <div className="pb-toolbar">
-            <label className="pb-search">
-              <SearchIcon size={13} />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索题号、题面、标签或来源"
-                aria-label="搜索题目"
-              />
-              {query && (
-                <button type="button" aria-label="清除搜索" onClick={() => setQuery('')}>
-                  <CloseIcon size={12} />
-                </button>
-              )}
-            </label>
+            <SearchField
+              className="pb-search"
+              size="sm"
+              placeholder="搜索题号、题面、标签或来源"
+              aria-label="搜索题目"
+              value={query}
+              onValueChange={setQuery}
+            />
 
             <Select
               aria-label="按题单筛选"
@@ -468,9 +461,9 @@ export default function ProblemsApp() {
               </div>
             )}
           </div>
-        </section>
+        </Panel>
 
-        <aside className="pb-detail panel" aria-label="题目详情">
+        <Panel className="pb-detail" role="region" aria-label="题目详情">
           <div className="pb-detail-head">
             <div className="pb-detail-top">
               <button type="button" className="pb-back" onClick={() => setMobileDetail(false)}>
@@ -772,7 +765,7 @@ export default function ProblemsApp() {
               在编码台打开
             </Button>
           </div>
-        </aside>
+        </Panel>
       </div>
 
       <Modal

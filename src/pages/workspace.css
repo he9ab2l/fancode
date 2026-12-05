@@ -6,6 +6,15 @@
   display: none;
 }
 
+/* A Menu's trigger is a Button with no size of its own, so the bar it sits in
+   sets one: every toolbar here is 28px. */
+.ws-tree-actions,
+.ws-file-row,
+.ws-tab-actions,
+.cv-bar {
+  --lg-control-size: 28px;
+}
+
 .ws-topbar {
   display: flex;
   align-items: center;
@@ -228,26 +237,11 @@
   background: var(--surface-2);
 }
 
+/* The row's actions appear on hover; the button itself is untouched glass. */
 .ws-file-row .lg-button {
-  --lg-control-size: 24px;
-  --lg-control-pad: 0px;
-  --lg-glass: transparent;
-  --lg-glass-active: var(--surface-3);
   color: var(--faint);
-  background-color: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
   opacity: 0;
   transition: opacity 120ms var(--ease-out);
-}
-
-@media (hover: hover) {
-  .ws-file-row .lg-button:hover {
-    background-color: var(--surface-3) !important;
-    color: var(--ink) !important;
-  }
 }
 
 .ws-file-row:hover .lg-button,
@@ -275,41 +269,7 @@
   text-align: start;
 }
 
-.ws-file-row.is-open .ws-file-row .lg-button {
-  --lg-control-size: 24px;
-  --lg-control-pad: 0px;
-  --lg-glass: transparent;
-  --lg-glass-active: var(--surface-3);
-  color: var(--faint);
-  background-color: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  opacity: 0;
-  transition: opacity 120ms var(--ease-out);
-}
-
-@media (hover: hover) {
-  .ws-file-row .lg-button:hover {
-    background-color: var(--surface-3) !important;
-    color: var(--ink) !important;
-  }
-}
-
-.ws-file-row:hover .lg-button,
-.ws-file-row:focus-within .lg-button,
-.ws-file-row.is-open .lg-button {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .ws-file-row .lg-button {
-    opacity: 1;
-  }
-}
-
-.ws-file-btn {
+.ws-file-row.is-open .ws-file-btn {
   color: var(--ink);
   font-weight: 550;
 }
@@ -720,8 +680,6 @@
   display: flex;
   flex-direction: column;
   flex: none;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
 }
 
 .ws-dock.is-open {
@@ -1396,8 +1354,8 @@
   color: var(--ink-2);
 }
 
-.cv-zoom-val {
-  min-width: 40px !important;
+.cv-zoom .cv-zoom-val {
+  min-width: 40px;
   font-size: 11px;
 }
 

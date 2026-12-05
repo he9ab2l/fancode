@@ -1,4 +1,5 @@
 import AppShell from '../components/AppShell'
+import Panel from '../components/Panel'
 import { ActivityHeatmap, TagBars, WeekBars } from '../components/Charts'
 import { categoryStats, dsStats, monthStats, summaryMetrics, weekStats } from '../lib/data'
 import { useStore } from '../lib/store'
@@ -30,7 +31,7 @@ export default function StatsPage() {
           <h1>统计</h1>
         </header>
 
-        <div className="st-kpis">
+        <Panel className="st-kpis">
           <div>
             <span>累计学习</span>
             <strong className="num">
@@ -70,18 +71,18 @@ export default function StatsPage() {
             <span>待复习</span>
             <strong className="num">{review}</strong>
           </div>
-        </div>
+        </Panel>
 
-        <section className="st-panel">
+        <Panel className="st-panel">
           <div className="st-panel-head">
             <b>学习活跃</b>
             <span className="faint">最近 52 周</span>
           </div>
           <ActivityHeatmap />
-        </section>
+        </Panel>
 
         <div className="st-row is-two">
-          <section className="st-panel">
+          <Panel className="st-panel">
             <div className="st-panel-head">
               <b>最近七天</b>
               <span className="faint">目标 {summaryMetrics.weekGoal} 分钟 / 周</span>
@@ -92,8 +93,8 @@ export default function StatsPage() {
               height={132}
               width={470}
             />
-          </section>
-          <section className="st-panel">
+          </Panel>
+          <Panel className="st-panel">
             <div className="st-panel-head">
               <b>24 小时分布</b>
             </div>
@@ -110,26 +111,26 @@ export default function StatsPage() {
                 </div>
               ))}
             </div>
-          </section>
+          </Panel>
         </div>
 
         <div className="st-row is-two">
-          <section className="st-panel">
+          <Panel className="st-panel">
             <div className="st-panel-head">
               <b>算法覆盖</b>
             </div>
             <TagBars rows={categoryStats} />
-          </section>
-          <section className="st-panel">
+          </Panel>
+          <Panel className="st-panel">
             <div className="st-panel-head">
               <b>数据结构覆盖</b>
             </div>
             <TagBars rows={dsStats} />
-          </section>
+          </Panel>
         </div>
 
         <div className="st-row is-two">
-          <section className="st-panel">
+          <Panel className="st-panel">
             <div className="st-panel-head">
               <b>完成趋势</b>
             </div>
@@ -140,8 +141,8 @@ export default function StatsPage() {
               height={120}
               width={470}
             />
-          </section>
-          <section className="st-panel">
+          </Panel>
+          <Panel className="st-panel">
             <div className="st-panel-head">
               <b>优先复习</b>
             </div>
@@ -173,7 +174,7 @@ export default function StatsPage() {
                 </b>
               </span>
             </div>
-          </section>
+          </Panel>
         </div>
       </div>
     </AppShell>

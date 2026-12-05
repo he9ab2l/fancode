@@ -35,6 +35,16 @@
   --r-md: 12px;
   --r-sm: 8px;
   --r-xs: 6px;
+  --r-glass: 20px;
+
+  /* What sits behind the glass. Liquid Glass frosts and bends what it covers,
+     so the page is a wash rather than a flat fill. */
+  --wash-1: color-mix(in oklab, #0b7a5f 34%, transparent);
+  --wash-2: color-mix(in oklab, #5b7cfa 28%, transparent);
+  --wash-3: color-mix(in oklab, #c98a2a 24%, transparent);
+  --wash: radial-gradient(46rem 30rem at 6% -6%, var(--wash-1), transparent 66%),
+    radial-gradient(42rem 28rem at 98% 4%, var(--wash-2), transparent 64%),
+    radial-gradient(44rem 32rem at 52% 108%, var(--wash-3), transparent 68%);
 
   --header-h: 52px;
   --rail-w: 212px;
@@ -46,25 +56,12 @@
 
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  /* Glisse tokens; floating layers only. */
-  --lg-fill: #10a37f;
+  /* Glisse: only the colours we own. The material, its frost, its rim and its
+     bend are the library's, so nothing here overrides them. */
+  --lg-fill: var(--accent-fill);
   --lg-on: var(--accent);
-  --lg-scrim: rgb(0 0 0 / 0.3);
-  --lg-off: rgba(20, 22, 26, 0.16);
-  --lg-destructive: #c0392f;
-  --lg-foreground: #171717;
-  --lg-glass: rgba(255, 255, 255, 0.94);
-  --lg-blur: 18px;
-  --lg-rim-shine: 0;
-  --lg-corner-shape: round;
-  --lg-press-stretch: none;
-  --lg-field-glass: rgba(255, 255, 255, 0.96);
-  --lg-field-glass-active: #f0f2f5;
-  --lg-field-inner: rgba(255, 255, 255, 0);
-  --lg-field-outline: rgba(20, 22, 26, 0.14);
-  --lg-field-shade: rgba(20, 22, 26, 0.04);
-  --lg-drop: rgba(20, 22, 26, 0.07);
-  --lg-field-shine: 0;
+  --lg-destructive: var(--bad);
+  --lg-corner-shape: squircle;
 }
 
 [data-theme='dark'] {
@@ -97,26 +94,31 @@
   --bad-soft: rgba(240, 122, 114, 0.13);
   --info: #86a9c9;
 
-  --lg-fill: #18a67f;
+  --wash-1: color-mix(in oklab, #2fbf95 30%, transparent);
+  --wash-2: color-mix(in oklab, #4a63f0 28%, transparent);
+  --wash-3: color-mix(in oklab, #b1743a 22%, transparent);
+
+  --lg-fill: var(--accent-fill);
   --lg-on: var(--accent);
-  --lg-scrim: rgb(0 0 0 / 0.48);
-  --lg-off: rgba(255, 255, 255, 0.2);
-  --lg-destructive: #f07a72;
-  --lg-foreground: #ededed;
-  --lg-glass: rgba(19, 19, 20, 0.94);
-  --lg-rim-shine: 0;
-  --lg-field-glass: rgba(24, 26, 30, 0.96);
-  --lg-field-glass-active: #23262b;
-  --lg-field-inner: rgba(255, 255, 255, 0);
-  --lg-field-outline: rgba(255, 255, 255, 0.12);
-  --lg-field-shade: rgba(255, 255, 255, 0.03);
-  --lg-drop: rgba(0, 0, 0, 0.3);
+  --lg-destructive: var(--bad);
 }
 
 .is-theme-switching *,
 .is-theme-switching *::before,
 .is-theme-switching *::after {
   transition: none !important;
+}
+
+/* What the glass sits over. A marked element, so every browser bends it and
+   not only Chromium; it is fixed, so reading it costs nothing. */
+.app-wash {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--bg);
+  background-image: var(--wash);
+  background-repeat: no-repeat;
 }
 
 *,
@@ -137,7 +139,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--ink);
   font-family: var(--font);
   font-size: 13.5px;
@@ -210,11 +212,6 @@ img {
 :focus-visible {
   outline: 2px solid color-mix(in oklab, var(--accent) 70%, transparent);
   outline-offset: 1px;
-}
-
-:is(.lg-glass, .lg-button, .lg-input, .lg-select, .lg-menu-item):focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--accent) 70%, transparent) !important;
-  outline-offset: 1px !important;
 }
 
 ::selection {

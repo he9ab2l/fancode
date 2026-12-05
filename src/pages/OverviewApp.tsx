@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button, Input, Select } from 'glisse'
 import AppShell from '../components/AppShell'
 import CodeBlock from '../components/CodeBlock'
-import LinkButton from '../components/LinkButton'
+import Panel from '../components/Panel'
 import { ActivityHeatmap } from '../components/Charts'
 import { summaryMetrics, type StudyTask } from '../lib/data'
 import { useStore } from '../lib/store'
@@ -77,7 +77,7 @@ export default function OverviewApp() {
           <h1>概览</h1>
         </header>
 
-        <section className="ov-resume panel" aria-labelledby="ov-resume-title">
+        <Panel className="ov-resume" role="region" aria-labelledby="ov-resume-title">
           <div className="ov-resume-meta">
             <div className="ov-resume-top">
               <span className="mono ov-id">#{activeProblem.id}</span>
@@ -114,9 +114,9 @@ export default function OverviewApp() {
               >
                 继续编码
               </Button>
-              <LinkButton to="/problems" size="sm">
+              <Button size="sm" onClick={() => navigate('/problems')}>
                 浏览题库
-              </LinkButton>
+              </Button>
             </div>
           </div>
 
@@ -139,9 +139,9 @@ export default function OverviewApp() {
               active={activeProblem.debugFrames[0]?.line}
             />
           </div>
-        </section>
+        </Panel>
 
-        <section className="ov-strip panel" aria-label="核心学习指标">
+        <Panel className="ov-strip" role="region" aria-label="核心学习指标">
           <div className="ov-cell">
             <span className="muted">今日时长</span>
             <b className="num">
@@ -173,11 +173,11 @@ export default function OverviewApp() {
               <em> 题</em>
             </b>
           </div>
-        </section>
+        </Panel>
 
         <div className="ov-mid">
           <div className="ov-main-col">
-            <section className="panel ov-tasks" aria-labelledby="ov-task-title">
+            <Panel className="ov-tasks" role="region" aria-labelledby="ov-task-title">
               <div className="panel-head">
                 <h3 id="ov-task-title">
                   学习计划
@@ -265,9 +265,9 @@ export default function OverviewApp() {
                   </li>
                 )}
               </ul>
-            </section>
+            </Panel>
 
-            <section className="panel" aria-labelledby="ov-cal-title">
+            <Panel role="region" aria-labelledby="ov-cal-title">
               <div className="panel-head">
                 <h3 id="ov-cal-title">学习活跃</h3>
                 <Link to="/stats" className="ov-text-btn">
@@ -277,11 +277,11 @@ export default function OverviewApp() {
               <div className="ov-cal-body">
                 <ActivityHeatmap />
               </div>
-            </section>
+            </Panel>
           </div>
 
           <div className="ov-side-col">
-            <section className="panel ov-review" aria-labelledby="ov-review-title">
+            <Panel className="ov-review" role="region" aria-labelledby="ov-review-title">
               <div className="panel-head">
                 <h3 id="ov-review-title">待复习</h3>
               </div>
@@ -309,9 +309,9 @@ export default function OverviewApp() {
                   </li>
                 )}
               </ul>
-            </section>
+            </Panel>
 
-            <section className="panel" aria-labelledby="ov-summary-title">
+            <Panel role="region" aria-labelledby="ov-summary-title">
               <div className="panel-head">
                 <h3 id="ov-summary-title">今日回顾</h3>
               </div>
@@ -325,12 +325,12 @@ export default function OverviewApp() {
                   placeholder="今天卡住的点、想通的关键、明天先做哪道题。"
                 />
               </div>
-            </section>
+            </Panel>
           </div>
         </div>
 
         <div className="ov-lists">
-          <section className="panel" aria-labelledby="ov-recent-title">
+          <Panel role="region" aria-labelledby="ov-recent-title">
             <div className="panel-head">
               <h3 id="ov-recent-title">最近</h3>
             </div>
@@ -365,7 +365,7 @@ export default function OverviewApp() {
                 ))}
               </ul>
             </div>
-          </section>
+          </Panel>
         </div>
       </div>
     </AppShell>

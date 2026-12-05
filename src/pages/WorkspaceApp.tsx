@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Menu, Select, SegmentedControl, Switch } from 'glisse'
 import AppShell from '../components/AppShell'
+import Panel from '../components/Panel'
 import CodeBlock from '../components/CodeBlock'
 import ThinkingCanvas from '../components/ThinkingCanvas'
 import DebugPane from '../components/DebugPane'
@@ -334,7 +335,11 @@ export default function WorkspaceApp() {
         style={{ '--editor-size': `${prefs.editorFontSize}px` } as React.CSSProperties}
       >
         {/* ----------------------------------------- Left Explorer & Problem Rail */}
-        <aside className={`ws-rail panel${railOpen ? ' is-open' : ''}${mobilePane === 'problem' ? ' is-mobile-show' : ''}`} aria-label="工作区与题面">
+        <Panel
+          className={`ws-rail${railOpen ? ' is-open' : ''}${mobilePane === 'problem' ? ' is-mobile-show' : ''}`}
+          role="region"
+          aria-label="工作区与题面"
+        >
           <div className="ws-rail-tabs" role="tablist" aria-label="工作区侧栏切换">
             {([
               ['files', '文件'],
@@ -644,10 +649,14 @@ export default function WorkspaceApp() {
               </div>
             </div>
           )}
-        </aside>
+        </Panel>
 
         {/* -------------------------------------------- Main Code Editor Pane */}
-        <section className={`ws-editor panel${mobilePane === 'code' ? ' is-mobile-show' : ''}`} aria-label="代码编辑器">
+        <Panel
+          className={`ws-editor${mobilePane === 'code' ? ' is-mobile-show' : ''}`}
+          role="region"
+          aria-label="代码编辑器"
+        >
           <div className="ws-editor-head">
             <div className="ws-tabs" role="tablist" aria-label="打开的文件">
               {openTabs.map((file) => (
@@ -739,7 +748,7 @@ export default function WorkspaceApp() {
                   autoFocus
                 />
                 {acVisible && (
-                  <div className="ws-ac panel" role="listbox" aria-label="代码自动补全">
+                  <Panel className="ws-ac" role="listbox" aria-label="代码自动补全">
                     <div className="ws-ac-head">
                       <span>自动补全</span>
                       <button type="button" onClick={() => setAcVisible(false)}>关闭</button>
@@ -755,7 +764,7 @@ export default function WorkspaceApp() {
                         <span className="muted">{item.desc}</span>
                       </button>
                     ))}
-                  </div>
+                  </Panel>
                 )}
               </div>
             ) : (
@@ -1056,7 +1065,7 @@ export default function WorkspaceApp() {
               </div>
             )}
           </div>
-        </section>
+        </Panel>
 
         {/* --------------------------------- Right Companion: Canvas + Debug + AI */}
         {(hasCompanion || mobilePane === 'canvas' || mobilePane === 'debug' || mobilePane === 'ai') && (

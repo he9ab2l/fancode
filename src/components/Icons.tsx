@@ -323,12 +323,6 @@ export const SaveIcon = (p: P) => (
   </I>
 )
 
-export const DownloadIcon = (p: P) => (
-  <I {...p}>
-    <path d="M12 4v10.5M7.8 10.6 12 14.8l4.2-4.2M4.5 19.5h15" />
-  </I>
-)
-
 export const ClockIcon = (p: P) => (
   <I {...p}>
     <circle cx="12" cy="12" r="8.4" />

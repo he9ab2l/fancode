@@ -4,19 +4,18 @@
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
   min-height: 100dvh;
-  background: var(--bg);
 }
 
 .rail {
   position: sticky;
-  top: 0;
+  top: 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  height: 100dvh;
+  height: calc(100dvh - 20px);
+  margin: 10px 0 10px 10px;
   padding: 18px 12px 14px;
-  background: var(--surface);
-  border-inline-end: 1px solid var(--line);
+  border-radius: var(--r-glass);
 }
 
 .rail-brand {
@@ -120,27 +119,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-}
-
-.rail-utils .lg-button.lg-glass[data-rim],
-.rail-utils .lg-button {
-  --lg-control-size: 30px;
-  --lg-control-pad: 0px;
-  --lg-glass: transparent;
-  --lg-glass-active: var(--surface-3);
-  color: var(--muted);
-  background-color: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-@media (hover: hover) {
-  .rail-utils .lg-button:hover {
-    background-color: var(--surface-3) !important;
-    color: var(--ink) !important;
-  }
+  /* A Menu's trigger has no size of its own; the 28px utilities set it. */
+  --lg-control-size: 28px;
 }
 
 @media (hover: hover) {
@@ -193,14 +173,11 @@
     align-items: center;
     justify-content: space-between;
     position: fixed;
-    inset: 0 0 auto;
+    inset: 8px 8px auto;
     z-index: 40;
     height: var(--header-h);
     padding: 0 8px 0 12px;
-    background: color-mix(in oklab, var(--surface) 92%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    backdrop-filter: blur(16px) saturate(140%);
-    border-bottom: 1px solid var(--line);
+    border-radius: var(--r-glass);
   }
 
   .mobile-brand {
@@ -213,6 +190,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    --lg-control-size: 28px;
   }
 
   .mobile-icon-btn {
@@ -224,20 +202,13 @@
     color: var(--ink-2);
   }
 
-  .mobile-chrome-actions .lg-button {
-    background-color: transparent !important;
-    background-image: none !important;
-    box-shadow: none !important;
-    color: var(--ink-2);
-  }
-
   .app-main {
     max-width: none;
-    padding: calc(var(--header-h) + 18px) 16px 32px;
+    padding: calc(var(--header-h) + 26px) 16px 32px;
   }
 
   .app-main.is-flush {
-    padding: calc(var(--header-h) + 4px) 0 72px;
+    padding: calc(var(--header-h) + 12px) 0 72px;
   }
 }
 
@@ -247,36 +218,23 @@
   }
 
   .mobile-tabbar {
-    display: block;
+    display: flex;
+    justify-content: center;
     position: fixed;
     inset: auto 0 0;
     z-index: 40;
-    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
-    background: var(--surface);
-    border-top: 1px solid var(--line);
+    padding: 4px 8px calc(8px + env(safe-area-inset-bottom));
   }
 
-  .mobile-tabbar .lg-tab-bar,
-  .mobile-tabbar .lg-tab-bar-glass {
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    background: transparent !important;
+  /* Five labels in a phone's width: the bar's own tab size, not the glass. */
+  .mobile-tabbar .lg-tab-bar {
+    --lg-tab-width: min(84px, calc((100vw - 48px) / 5));
+    --lg-tab-height: 40px;
+    max-width: 100%;
   }
 
-  .mobile-tabbar .lg-tab,
   .mobile-tabbar .lg-tab-copy {
-    font-size: 10px;
-  }
-}
-
-@media (max-width: 380px) {
-  .mobile-tabbar {
-    padding-inline: 2px;
-  }
-
-  .mobile-tabbar .lg-tab,
-  .mobile-tabbar .lg-tab-copy {
-    font-size: 9px;
+    font-size: 11px;
   }
 }
 

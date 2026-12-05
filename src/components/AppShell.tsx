@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Menu, TabBar } from 'glisse'
+import { Button, Glass, Menu, TabBar } from 'glisse'
 import { useStore } from '../lib/store'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
@@ -111,11 +111,12 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
 
   return (
     <div className="app-frame">
+      <div className="app-wash" data-glisse-backdrop="" aria-hidden="true" />
       <a className="skip-link" href="#fancode-main">
         跳到内容
       </a>
 
-      <aside className="rail" aria-label="主导航">
+      <Glass className="rail" variant="regular" role="complementary" aria-label="主导航">
         <Link to="/" className="rail-brand" aria-label="fancode 介绍页">
           <span className="rail-mark" aria-hidden="true">
             <Mark size={15} />
@@ -176,9 +177,9 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
             />
           </div>
         </div>
-      </aside>
+      </Glass>
 
-      <header className="mobile-chrome">
+      <Glass className="mobile-chrome" variant="regular" role="banner">
         <Link to="/" className="mobile-brand" aria-label="fancode 介绍页">
           <span className="rail-mark" aria-hidden="true">
             <Mark size={15} />
@@ -220,12 +221,11 @@ export default function AppShell({ children, flush }: { children: ReactNode; flu
             ]}
           />
         </div>
-      </header>
+      </Glass>
 
       <main
         id="fancode-main"
         className={`app-main${flush ? ' is-flush' : ''}`}
-        data-glisse-backdrop=""
         tabIndex={-1}
       >
         {children}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { SegmentedControl } from 'glisse'
+import { Button, SegmentedControl } from 'glisse'
 import type { DebugFrame, ProblemEntry } from '../lib/data'
 import { ExpandIcon, SparkleIcon } from './Icons'
+import Panel from './Panel'
 
 export default function AiAssistPane({
   problem,
@@ -40,7 +41,7 @@ export default function AiAssistPane({
   }
 
   return (
-    <section className="ai-pane panel" aria-label="AI 代码辅助">
+    <Panel className="ai-pane" role="region" aria-label="AI 代码辅助">
       <div className="ai-bar">
         <span className="ai-title">
           <SparkleIcon size={13} />
@@ -136,13 +137,13 @@ export default function AiAssistPane({
                 </p>
               ))}
               {hintLevel < hints.length ? (
-                <button type="button" className="lnkbtn is-sm" onClick={() => setHintLevel((v) => v + 1)}>
+                <Button size="sm" onClick={() => setHintLevel((v) => v + 1)}>
                   看下一层提示
-                </button>
+                </Button>
               ) : (
-                <button type="button" className="lnkbtn is-sm" onClick={() => setHintLevel(0)}>
+                <Button size="sm" onClick={() => setHintLevel(0)}>
                   收起提示
-                </button>
+                </Button>
               )}
             </div>
             <div className="ai-block">
@@ -177,6 +178,6 @@ export default function AiAssistPane({
           </div>
         )}
       </div>
-    </section>
+    </Panel>
   )
 }

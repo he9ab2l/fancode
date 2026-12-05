@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Input, SegmentedControl, Switch } from 'glisse'
 import type { DebugBreakpoint, DebugFrame } from '../lib/data'
 import DataStructViz from './DataStructViz'
+import Panel from './Panel'
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -61,12 +62,12 @@ export default function DebugPane({
 
   if (!frame) {
     return (
-      <section className="dbg-pane panel" aria-label="代码调试">
+      <Panel className="dbg-pane" role="region" aria-label="代码调试">
         <div className="empty-box">
           <b>暂无调试帧</b>
           <p>点击顶部「运行」或设置断点后进入步进。</p>
         </div>
-      </section>
+      </Panel>
     )
   }
 
@@ -94,7 +95,7 @@ export default function DebugPane({
   }
 
   return (
-    <section className="dbg-pane panel" aria-label="代码调试">
+    <Panel className="dbg-pane" role="region" aria-label="代码调试">
       <div className="dbg-bar">
         <div className="dbg-ctrls" role="group" aria-label="调试控制">
           <button
@@ -453,6 +454,6 @@ export default function DebugPane({
           }}
         />
       </div>
-    </section>
+    </Panel>
   )
 }

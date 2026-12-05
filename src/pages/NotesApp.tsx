@@ -1,19 +1,18 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Input, Modal, Select } from 'glisse'
+import { Button, Input, Modal, SearchField, Select } from 'glisse'
 import AppShell from '../components/AppShell'
+import Panel from '../components/Panel'
 import QuickCapture from '../components/QuickCapture'
 import { type NoteEntry } from '../lib/data'
 import { useStore } from '../lib/store'
 import {
   CanvasIcon,
   CheckIcon,
-  CloseIcon,
   CopyIcon,
   PencilIcon,
   FileIcon,
   PlusIcon,
-  SearchIcon,
   StarIcon,
   TrashIcon,
 } from '../components/Icons'
@@ -146,20 +145,14 @@ export default function NotesApp() {
                 ...allTags.map((t) => ({ value: t, label: t })),
               ]}
             />
-            <label className="nt-search">
-              <SearchIcon size={13} />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索笔记、模板或错题"
-                aria-label="搜索知识库"
-              />
-              {query && (
-                <button type="button" aria-label="清除搜索" onClick={() => setQuery('')}>
-                  <CloseIcon size={12} />
-                </button>
-              )}
-            </label>
+            <SearchField
+              className="nt-search"
+              size="sm"
+              placeholder="搜索笔记、模板或错题"
+              aria-label="搜索知识库"
+              value={query}
+              onValueChange={setQuery}
+            />
             <Button
               size="sm"
               variant="filled"
@@ -190,10 +183,7 @@ export default function NotesApp() {
               n.category === '代码片段' || n.category === '算法模板' || n.category === '代码笔记'
             const isCopied = copiedId === n.id
             return (
-              <article
-                className={`nt-card panel${n.category === '错题' ? ' is-warn' : ''}`}
-                key={n.id}
-              >
+              <Panel className="nt-card" key={n.id}>
                 <div className="nt-card-top">
                   <span className={`chip ${n.category === '错题' ? 'chip-warn' : 'chip-outline'}`}>
                     {n.category}
@@ -292,12 +282,12 @@ export default function NotesApp() {
                     )}
                   </div>
                 </div>
-              </article>
+              </Panel>
             )
           })}
 
           {filteredNotes.length === 0 && (
-            <div className="empty-box panel nt-empty">
+            <Panel className="empty-box nt-empty">
               <b>没有匹配内容</b>
               <p>切换分类、标签或输入新关键词，也可以右上角点击「新建笔记」。</p>
               <Button
@@ -310,7 +300,7 @@ export default function NotesApp() {
               >
                 重置筛选
               </Button>
-            </div>
+            </Panel>
           )}
         </div>
       </div>

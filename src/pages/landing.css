@@ -4,7 +4,6 @@
 
 .ld-page {
   min-height: 100dvh;
-  background: var(--surface);
   color: var(--ink);
 }
 
@@ -16,12 +15,10 @@
 /* ------------------------------------------------------------------ Nav */
 .ld-nav {
   position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
+  inset-block-start: max(8px, env(safe-area-inset-top));
+  inset-inline: 8px;
   z-index: 20;
-  padding-block: max(0px, env(safe-area-inset-top)) 0;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-glass);
 }
 
 .ld-nav-inner {
@@ -445,7 +442,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .ld-hero-actions .lnkbtn {
+  .ld-hero-actions .lg-button {
     width: 100%;
   }
 }

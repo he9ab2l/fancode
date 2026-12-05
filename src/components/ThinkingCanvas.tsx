@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Menu, Select } from 'glisse'
+import Panel from './Panel'
 import type { CanvasBoard, CanvasEdge, CanvasNode, CanvasStroke } from '../lib/data'
+import { stampId } from '../lib/state-ops'
 import {
   CopyIcon,
   EraserIcon,
@@ -431,7 +433,7 @@ export default function ThinkingCanvas({
       const reader = new FileReader()
       reader.onload = () => {
         const el = surfaceRef.current
-        const id = `img-${Date.now()}`
+        const id = stampId('img')
         const w = 220
         const h = 140
         const x = el ? Math.max(0, (el.clientWidth / 2 - pan.x) / zoom - w / 2) : 40
@@ -447,14 +449,14 @@ export default function ThinkingCanvas({
           body: '',
           imageUrl: String(reader.result),
         }
-        commit({ nodes: [...nodes, node] })
+        commit({ nodes: [...stateRef.current.nodes, node] })
         setSelectedIds([id])
       }
       reader.readAsDataURL(file)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [commit, nodes, pan.x, pan.y, zoom])
+  }, [commit, pan.x, pan.y, zoom])
 
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -550,7 +552,7 @@ export default function ThinkingCanvas({
     pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ')
 
   return (
-    <section className="cv-pane panel" aria-label="思维画板">
+    <Panel className="cv-pane" role="region" aria-label="思维画板">
       <input ref={imgInputRef} type="file" accept="image/*" aria-label="上传画板图片" className="sr-only" onChange={handleImageFile} />
 
       <div className="cv-bar">
@@ -824,7 +826,7 @@ export default function ThinkingCanvas({
         )}
 
         {layersOpen && (
-          <div className="cv-layers panel" onPointerDown={(e) => e.stopPropagation()}>
+          <Panel className="cv-layers" onPointerDown={(e) => e.stopPropagation()}>
             <div className="cv-layers-head">
               <b>图层 ({nodes.length})</b>
               <button type="button" onClick={() => setLayersOpen(false)}>关闭</button>
@@ -857,7 +859,7 @@ export default function ThinkingCanvas({
                 </div>
               ))}
             </div>
-          </div>
+          </Panel>
         )}
 
         {selectedIds.length > 0 && (
@@ -899,6 +901,6 @@ export default function ThinkingCanvas({
           </button>
         </div>
       </div>
-    </section>
+    </Panel>
   )
 }

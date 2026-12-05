@@ -1571,13 +1571,6 @@ export const dsStats = [
   { name: '二维矩阵', done: 2, total: 5 },
 ]
 
-export const recentActivities = [
-  { kind: 'code', title: 'main.cpp', detail: '#001 两数之和 · 保存历史版本 v2', time: '8 分钟前', problemId: '001' },
-  { kind: 'run', title: '批量运行 3 个用例', detail: '全部通过 · 0.7 ms · 1.4 MB', time: '12 分钟前', problemId: '001' },
-  { kind: 'canvas', title: '哈希查补推演', detail: '画板 · 更新 2 条连线', time: '35 分钟前', problemId: '001' },
-  { kind: 'note', title: '滑动窗口的左边界收缩', detail: '笔记 · 关联 #003', time: '昨天', problemId: '003' },
-]
-
 export const summaryMetrics = {
   todayMinutes: 67,
   todayGoal: 150,
