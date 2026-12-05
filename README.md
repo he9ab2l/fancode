@@ -37,6 +37,7 @@
 ```bash
 npm install --include=dev
 npm run dev       # http://127.0.0.1:5180/
+npm test          # vitest run
 npm run build     # tsc -b && vite build
 npm run preview   # http://127.0.0.1:5181/
 ```
