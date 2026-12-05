@@ -67,7 +67,8 @@ describe('画板粘贴', () => {
     render([makeNode('n1'), makeNode('n2')])
     act(() => reader.onload?.())
 
-    const patch = onUpdate.mock.calls.at(-1)?.[0]
+    const calls = onUpdate.mock.calls
+    const patch = calls[calls.length - 1]?.[0]
     expect(patch.nodes.map((n: CanvasNode) => n.id)).toEqual(['n1', 'n2', expect.stringMatching(/^img-/)])
     act(() => root.unmount())
     host.remove()
