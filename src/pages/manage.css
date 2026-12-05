@@ -124,3 +124,57 @@
 .mg-link span {
   flex: 1;
 }
+
+.mg-batch {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.mg-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mg-batch-bar > span {
+  margin-right: auto;
+}
+
+.mg-batch-list {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.mg-batch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mg-batch-row:first-child {
+  border-top: 0;
+}
+
+.mg-batch-row b {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-batch-meta {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}

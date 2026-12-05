@@ -2,14 +2,30 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import PageHeader from '../components/PageHeader'
-import { Button, Input } from '../components/ui'
+import { Button, Input, Select } from '../components/ui'
 import { ArrowRightIcon, SettingsIcon } from '../components/Icons'
 import { useStore } from '../lib/store'
+import type { ProblemStatus } from '../lib/data'
 import './manage.css'
 
 export default function ManagePage() {
-  const { problems, notes, collections, addCollection } = useStore()
+  const { problems, notes, collections, addCollection, updateProblem, deleteProblem } = useStore()
   const [name, setName] = useState('')
+  const [picked, setPicked] = useState<string[]>([])
+  const [batchStatus, setBatchStatus] = useState<ProblemStatus>('已完成')
+
+  const togglePick = (id: string) =>
+    setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))
+
+  const applyStatus = () => {
+    picked.forEach((id) => updateProblem(id, { status: batchStatus }))
+    setPicked([])
+  }
+
+  const removePicked = () => {
+    picked.forEach((id) => deleteProblem(id))
+    setPicked([])
+  }
 
   const closed = problems.filter((p) => p.status === '已完成').length
   const review = problems.filter((p) => p.status === '需复习' || p.status === '错题').length
@@ -38,6 +54,49 @@ export default function ManagePage() {
           </div>
         ))}
       </div>
+
+      <section className="mg-group">
+        <header className="mg-group-head">
+          <h2>批量操作</h2>
+          <p>勾选工作空间后统一改状态或删除。</p>
+        </header>
+        <div className="mg-batch">
+          <div className="mg-batch-bar">
+            <span className="num">已选 {picked.length}</span>
+            <Select
+              aria-label="目标状态"
+              value={batchStatus}
+              onValueChange={(next) => setBatchStatus(next as ProblemStatus)}
+              items={['已完成', '进行中', '需复习', '错题', '待做'].map((v) => ({
+                value: v,
+                label: v,
+              }))}
+            />
+            <Button size="sm" variant="filled" disabled={!picked.length} onClick={applyStatus}>
+              设为该状态
+            </Button>
+            <Button size="sm" disabled={!picked.length} onClick={removePicked}>
+              删除
+            </Button>
+          </div>
+          <div className="mg-batch-list">
+            {problems.map((problem) => (
+              <label key={problem.id} className="mg-batch-row">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(problem.id)}
+                  onChange={() => togglePick(problem.id)}
+                />
+                <span className="mono faint">#{problem.id}</span>
+                <b>{problem.title}</b>
+                <span className="mg-batch-meta">
+                  {problem.difficulty} · {problem.status}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <section className="mg-group">
         <header className="mg-group-head">
