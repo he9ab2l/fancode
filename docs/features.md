@@ -49,15 +49,19 @@
 
 Store 已具备：题目/笔记/任务/画板/文件/版本/用例 CRUD，`addCollection`、`toggleProblemStar`、`updateProblemStatus`、`exportAllJson` / `importAllJson` / `resetDemo` 等。
 
-## 尚未实现（目标信息架构缺口）
+## 信息架构现状
 
-目标见 `docs/page-design.md`。当前缺：
+目标见 `docs/page-design.md`，路由已全部落地：
 
-- `/workspace` 列表页与 `/workspace/:id` 分离；收藏/最近/搜索/新建入口。
-- 题目、笔记的独立详情路由（`/problems/:id`、`/notes/:id`）。
-- 题单页（`/lists`、`/lists/:id`），收藏已有 collections 数据但无页面。
-- 知识库总览 `/knowledge`、模板库 `/templates`（`codeTemplates` 已有数据，无页面）。
-- 统计子页 `/stats/skills`、`/stats/review`、`/stats/history`。
-- 题目管理 `/manage`、独立设置页 `/settings`（现为弹窗）。
-- 顶部全局工具栏：面包屑、通知、快捷键帮助、账户入口。
-- 视觉：仍为玻璃拟态 + 暖中性色 + 大圆角，未落 `docs/design-system.md` 的 Quiet Precision。
+- `/workspace` 工作空间列表与 `/workspace/:id` 编辑器分离，含搜索、收藏/需复习筛选、难度排序、新建与删除。
+- 题目详情 `/problems/:slug`、笔记详情 `/notes/:id` 复用现有列表与编辑器。
+- 题单 `/lists`、`/lists/:name`（复用 `collections` 与收藏）。
+- 知识库总览 `/knowledge`、模板库 `/templates`（`codeTemplates`）。
+- 统计拆为 `/stats` 与 `/stats/{skills,review,history}`。
+- 题目管理 `/manage`（批量改状态、删除、题单维护、标签统计）；设置页 `/settings` 取代原偏好弹窗。
+- 视觉按 `docs/design-system.md` 落地：中性灰 + 绿、实体面、10/8/7/5 圆角、自研控件 `src/components/ui.tsx`。
+
+## 仍未实现
+
+- 顶部全局工具栏的跨页部分：面包屑、通知、账户入口（各页已有自己的标题与操作区）。
+- 真实编译与调试：运行、编译结果、调试帧与 Trace 仍为本地模拟（原型边界，见 README）。

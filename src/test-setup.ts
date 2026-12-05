@@ -20,7 +20,7 @@ if (!globalThis.ResizeObserver) {
   }
   globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver
 }
-// jsdom 没有 2D 画布实现；glisse 的玻璃边缘绘制需要能在无画布环境里跑通。
+// jsdom 没有 2D 画布实现；画板与图表在测试里需要一个不抛错的最小桩。
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = (() =>
     new Proxy(
@@ -30,4 +30,12 @@ if (typeof HTMLCanvasElement !== 'undefined') {
         set: () => true,
       },
     )) as unknown as typeof HTMLCanvasElement.prototype.getContext
+}
+
+// jsdom 不实现滚动；路由切换时 App 会重置页面与主区域的滚动位置。
+if (typeof window !== 'undefined' && !window.scrollTo) {
+  window.scrollTo = () => {}
+}
+if (typeof Element !== 'undefined' && !Element.prototype.scrollTo) {
+  Element.prototype.scrollTo = () => {}
 }
