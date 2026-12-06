@@ -40,7 +40,7 @@ describe('execution service (local-preview)', () => {
     expect(unclosedRes.stderr).toContain('大括号')
   })
 
-  it('语法预检通过时只对指定 singleCaseId 或全量用例返回预览结果', async () => {
+  it('语法预检通过时不伪造通过结果，只把目标用例标为 skipped', async () => {
     const res = await executeCode(
       {
         problemId: sample.id,
@@ -56,8 +56,32 @@ describe('execution service (local-preview)', () => {
       { mode: 'local-browser', apiBaseUrl: '' },
     )
     expect(res.compileOk).toBe(true)
+    expect(res.verified).toBe(false)
     expect(res.total).toBe(1)
-    expect(res.passed).toBe(1)
-    expect(res.notice).toContain('本地预览模式')
+    expect(res.passed).toBe(0)
+    expect(res.ms).toBe(0)
+    expect(res.stdout).toBe('')
+    expect(res.caseResults).toEqual([{ caseId: sample.cases[0].id, status: 'skipped', actual: '—', ms: 0, mem: '—' }])
+    expect(res.notice).toContain('未执行任何用例')
+  })
+
+  it('不指定 singleCaseId 时只覆盖全部用例，且一条都不判通过', async () => {
+    const res = await executeCode(
+      {
+        problemId: sample.id,
+        code: sample.files[0].content,
+        language: sample.standard,
+        compiler: sample.compiler,
+        flags: sample.flags,
+        timeLimitMs: sample.timeLimitMs,
+        memLimitMb: sample.memLimitMb,
+        cases: sample.cases,
+      },
+      { mode: 'local-browser', apiBaseUrl: '' },
+    )
+    expect(res.total).toBe(sample.cases.length)
+    expect(res.passed).toBe(0)
+    expect(res.caseResults).toHaveLength(sample.cases.length)
+    expect(res.caseResults.every((c) => c.status === 'skipped')).toBe(true)
   })
 })

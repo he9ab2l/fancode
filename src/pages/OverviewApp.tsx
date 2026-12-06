@@ -42,7 +42,8 @@ export default function OverviewApp() {
   const totalBoards = problems.reduce((sum, p) => sum + p.boards.length, 0)
   const donePct = problems.length > 0 ? Math.round((doneCount / problems.length) * 100) : 0
   const allRuns = problems.flatMap((p) => p.runHistory)
-  const passRate = allRuns.length > 0 ? Math.round((allRuns.filter((r) => r.status === 'pass').length / allRuns.length) * 100) : null
+  const verifiedRuns = allRuns.filter((r) => r.status !== 'skipped')
+  const passRate = verifiedRuns.length > 0 ? Math.round((verifiedRuns.filter((r) => r.status === 'pass').length / verifiedRuns.length) * 100) : null
 
   const previewLines = activeProblem.files[0]?.content.split('\n').slice(0, 7).join('\n') ?? ''
   const recentProblems = recentIds

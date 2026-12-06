@@ -33,8 +33,10 @@ export default function StatsPage() {
     const allRuns = problems.flatMap((p) =>
       p.runHistory.map((r) => ({ ...r, problemId: p.id, problemTitle: p.title })),
     )
-    const passedRuns = allRuns.filter((r) => r.status === 'pass').length
-    const passRate = allRuns.length > 0 ? Math.round((passedRuns / allRuns.length) * 100) : null
+    // 本地静态预检不执行用例，不得进入通过率分母
+    const verifiedRuns = allRuns.filter((r) => r.status !== 'skipped')
+    const passedRuns = verifiedRuns.filter((r) => r.status === 'pass').length
+    const passRate = verifiedRuns.length > 0 ? Math.round((passedRuns / verifiedRuns.length) * 100) : null
 
     const byDifficulty = (['简单', '中等', '困难'] as const).map((diff) => {
       const group = problems.filter((p) => p.difficulty === diff)
@@ -253,8 +255,14 @@ export default function StatsPage() {
                           {r.isoDate ? `${r.isoDate} ` : ''}{r.at} · {r.ms} ms · {r.mem}
                         </div>
                       </div>
-                      <Badge tone={r.status === 'pass' ? 'ok' : 'bad'}>
-                        {r.status === 'compile_error' ? '编译错误' : `${r.passed}/${r.total}`}
+                      <Badge
+                        tone={r.status === 'pass' ? 'ok' : r.status === 'skipped' ? 'outline' : 'bad'}
+                      >
+                        {r.status === 'compile_error'
+                          ? '编译错误'
+                          : r.status === 'skipped'
+                            ? '未验证'
+                            : `${r.passed}/${r.total}`}
                       </Badge>
                     </div>
                   ))}

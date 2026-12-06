@@ -25,14 +25,16 @@ npm run preview             # http://127.0.0.1:5181/ 预览 dist/ 产物
 
 使用 **Vitest + jsdom + fast-check**，入口预置在 `src/test-setup.ts`（提供稳定的 `localStorage`、窗口几何与滚动桩；Monaco 与 Excalidraw 在 `import.meta.env.MODE === 'test'` 下自动降级为可测控件）。
 
-现有 6 个测试文件（共 32 条用例）：
+现有 8 个测试文件（共 37 条用例）：
 
 | 测试文件 | 验证重点 |
 | --- | --- |
-| `src/core/config.test.ts` | 默认配置完整性、锁定模块不可禁用、导航排序合并与 CSS DOM 变量同步 |
-| `src/services/execution.test.ts` | 无后端时本地预检逻辑、语法标记报错、`SYNTAX_ERROR` / `.size()` 告警检查 |
+| `src/core/config.test.ts` | 默认配置完整性、锁定模块不可禁用、导航排序合并与 CSS DOM 变量同步、导出不含 API Key |
+| `src/core/index-html.test.ts` | `index.html` 首屏强调色预设与 `ACCENT_PRESETS` 不脱节 |
+| `src/services/execution.test.ts` | 无后端时本地预检逻辑、语法标记报错、预检结果不伪造通过（`verified: false` + `skipped`） |
 | `src/lib/state-ops.test.ts` | 纯函数 ID 自增与冲突防护、基于 `fast-check` 的随机边界性质检验 |
 | `src/lib/store.test.ts` | 题目/笔记/任务/画板 CRUD、存档 JSON 损坏自愈修复 (`repairPersistedState`)、唯一题目防删 |
+| `src/lib/store.run.test.tsx` | 本地预检只记 `skipped`、不改题目完成状态；执行服务异常落到运行面板且不写历史 |
 | `src/lib/store.persistence.test.tsx` | 连续编辑 250ms 防抖合写与 `pagehide` 即时落盘保证 |
 | `src/App.test.tsx` | 关键路由真实挂载渲染、旧路径重定向、`ModuleGuard` 停用拦截、设置页模块调节校验 |
 

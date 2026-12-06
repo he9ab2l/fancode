@@ -15,7 +15,8 @@ export interface ExecuteRequest {
 
 export interface CaseExecutionResult {
   caseId: string
-  status: 'pass' | 'fail'
+  /** skipped 表示用例未被真实执行（本地静态预检），不得计入通过率 */
+  status: 'pass' | 'fail' | 'skipped' | 'skipped'
   actual: string
   ms: number
   mem: string
@@ -23,6 +24,8 @@ export interface CaseExecutionResult {
 
 export interface ExecuteResponse {
   mode: 'api-server' | 'local-preview'
+  /** 结果是否由真实执行产生。false 表示只做了静态预检，不得计入通过率、不得判定题目完成。 */
+  verified: boolean
   compileOk: boolean
   compileCommand: string
   diagnostics: { line: number; level: 'error' | 'warn'; text: string }[]

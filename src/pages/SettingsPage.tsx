@@ -74,7 +74,7 @@ export default function SettingsPage() {
     a.download = `fancode-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
-    setStatusMsg('已导出完整工作区数据与模块化配置备份')
+    setStatusMsg('已导出工作区数据与配置备份（不含 API Key）')
   }
 
   const handleImportAll = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -415,7 +415,7 @@ export default function SettingsPage() {
                 value={config.backend.mode}
                 onValueChange={(v) => updateBackend({ mode: v as 'local-browser' | 'api-server' })}
                 items={[
-                  { value: 'local-browser', label: '本地预览' },
+                  { value: 'local-browser', label: '本地静态预检' },
                   { value: 'api-server', label: '后端 API' },
                 ]}
               />
@@ -471,7 +471,7 @@ export default function SettingsPage() {
                   type="password"
                   value={config.ai.apiKey}
                   onChange={(e) => updateAi({ apiKey: e.target.value })}
-                  placeholder="API Key（仅存本机）"
+                  placeholder="API Key（仅存本机，不随导出外发）"
                   className="font-mono text-xs"
                 />
               </div>

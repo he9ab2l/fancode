@@ -126,6 +126,23 @@ export function repairPersistedState(parsed: Partial<PersistedState>, def: Persi
     for (const field of PROBLEM_ARRAY_FIELDS) {
       if (!Array.isArray(repaired[field])) repaired[field] = [] as never
     }
+    // 工作台必须至少有一个文件、一个用例、一块画板，否则编辑区与用例栏会退化成空壳。
+    if (repaired.files.length === 0) {
+      repaired.files = [{ id: 'main', name: 'main.cpp', folder: '', lang: 'cpp', content: '' }]
+    }
+    if (repaired.cases.length === 0) {
+      repaired.cases = [
+        { id: 'case_01', label: '样例 1', input: '—', expect: '0', actual: '—', ms: 0, mem: '—', status: 'idle' },
+      ]
+    }
+    if (repaired.boards.length === 0) {
+      repaired.boards = [
+        { id: 'board-1', name: '画板 1', updatedAt: '刚刚', nodes: [], edges: [], strokes: [], historySnapshots: [] },
+      ]
+    }
+    if (!repaired.boards.some((board) => board.id === repaired.activeBoardId)) {
+      repaired.activeBoardId = repaired.boards[0].id
+    }
     // 旧版 nextProblemId 会产出重复 id；把重复与缺失的 id 重新分配，避免 find() 命中错题。
     const id = typeof repaired.id === 'string' && repaired.id && !problems.some((p) => p.id === repaired.id)
       ? repaired.id
@@ -136,6 +153,9 @@ export function repairPersistedState(parsed: Partial<PersistedState>, def: Persi
   const ids = new Set(problems.map((p) => p.id))
   const wantedActive = asString(parsed.activeProblemId, def.activeProblemId)
   const activeProblemId = ids.has(wantedActive) ? wantedActive : problems[0].id
+  const activeFiles = problems.find((p) => p.id === activeProblemId)!.files
+  const wantedFile = asString(parsed.activeFileId, def.activeFileId)
+  const activeFileId = activeFiles.some((f) => f.id === wantedFile) ? wantedFile : activeFiles[0].id
 
   return {
     problems,
@@ -143,7 +163,7 @@ export function repairPersistedState(parsed: Partial<PersistedState>, def: Persi
     tasks: asArray(parsed.tasks, def.tasks),
     collections: asArray(parsed.collections, def.collections),
     activeProblemId,
-    activeFileId: asString(parsed.activeFileId, def.activeFileId),
+    activeFileId,
     showCanvas: asBool(parsed.showCanvas, def.showCanvas),
     showDebug: asBool(parsed.showDebug, def.showDebug),
     showAi: asBool(parsed.showAi, def.showAi),
@@ -203,7 +223,6 @@ interface StoreValue extends PersistedState {
   updateBreakpointCondition: (problemId: string, line: number, condition: string) => void
   updateCompilerConfig: (problemId: string, patch: Partial<Pick<ProblemEntry, 'standard' | 'compiler' | 'flags' | 'timeLimitMs' | 'memLimitMb' | 'readStdin' | 'killOnTimeout'>>) => void
   updateStdin: (problemId: string, stdin: string) => void
-  runActiveProblem: (singleCaseId?: string) => void
   runProblemWithBackend: (backend: BackendConfig, singleCaseId?: string) => Promise<void>
   addTestCase: (problemId: string, label: string, input: string, expect: string) => void
   deleteTestCase: (problemId: string, caseId: string) => void
@@ -574,10 +593,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return
       }
 
+      const verified = res.verified !== false
       const resultMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
       setState((s) => ({
         ...s,
-        actionHistory: pushAction(s.actionHistory, `运行 #${p.id} ${singleCaseId ?? '全部用例'} (${res.passed}/${res.total})`, `/workspace/${p.id}`),
+        actionHistory: pushAction(
+          s.actionHistory,
+          verified
+            ? `运行 #${p.id} ${singleCaseId ?? '全部用例'} (${res.passed}/${res.total})`
+            : `本地预检 #${p.id}（未执行用例）`,
+          `/workspace/${p.id}`,
+        ),
         problems: s.problems.map((item) => {
           if (item.id !== p.id) return item
           const nextCases = item.cases.map((c) => {
@@ -591,13 +617,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               status: matched.status,
             }
           })
-          const allPass = nextCases.length > 0 && nextCases.every((c) => c.status === 'pass')
-          const runStatus = res.passed === res.total ? ('pass' as const) : ('fail' as const)
+          const allPass = verified && nextCases.length > 0 && nextCases.every((c) => c.status === 'pass')
+          const runStatus = verified ? (res.passed === res.total ? ('pass' as const) : ('fail' as const)) : ('skipped' as const)
           return {
             ...item,
             attempts: item.attempts + 1,
             updatedAt: '刚刚',
-            status: allPass ? ('已完成' as const) : item.status === '待做' ? ('进行中' as const) : item.status,
+            status: allPass
+              ? ('已完成' as const)
+              : verified && item.status === '待做'
+                ? ('进行中' as const)
+                : item.status,
             completedAt: allPass ? (item.completedAt ?? new Date().toLocaleDateString('zh-CN')) : item.completedAt,
             cases: nextCases,
             runHistory: [
@@ -628,14 +658,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         stderr: res.stderr,
         logs: [
           { tag: '编译', text: commandText, tone: 'cmd' },
-          { tag: '状态', text: res.mode === 'api-server' ? '后端沙箱编译完成' : '本地静态预检通过', tone: 'ok' },
-          { tag: '运行', text: `./main < ${singleCaseId ?? 'all_cases'}.in`, tone: 'cmd' },
+          {
+            tag: '状态',
+            text: verified
+              ? res.mode === 'api-server'
+                ? '后端沙箱编译完成'
+                : '本地静态预检通过'
+              : '本地静态预检通过（未执行用例）',
+            tone: 'ok',
+          },
+          ...(verified ? [{ tag: '运行', text: `./main < ${singleCaseId ?? 'all_cases'}.in`, tone: 'cmd' as const }] : []),
           ...(res.stdout ? [{ tag: '输出', text: res.stdout, tone: 'out' as const }] : []),
           ...(res.stderr ? [{ tag: '标准错误', text: res.stderr, tone: 'err' as const }] : []),
           {
             tag: '结果',
-            text: `${res.passed} / ${res.total} 用例通过 · ${res.ms} ms · ${res.mem}`,
-            tone: res.passed === res.total ? 'meta' : 'err',
+            text: verified
+              ? `${res.passed} / ${res.total} 用例通过 · ${res.ms} ms · ${res.mem}`
+              : '未执行用例，不计入通过率与题目完成状态',
+            tone: verified ? (res.passed === res.total ? 'meta' : 'err') : 'meta',
           },
         ],
       })
@@ -647,31 +687,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (backend: BackendConfig, singleCaseId?: string) => {
       const p = state.problems.find((x) => x.id === state.activeProblemId) ?? state.problems[0]
       const activeFile = p.files.find((f) => f.id === state.activeFileId) ?? p.files[0]
-      const res = await executeCode(
-        {
+      try {
+        const res = await executeCode(
+          {
+            problemId: p.id,
+            code: activeFile?.content ?? '',
+            language: p.standard,
+            compiler: p.compiler,
+            flags: p.flags,
+            timeLimitMs: p.timeLimitMs,
+            memLimitMb: p.memLimitMb,
+            stdin: p.stdin,
+            cases: p.cases,
+            singleCaseId,
+          },
+          backend,
+        )
+        applyExecuteResult(p, res, singleCaseId)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : '执行请求失败'
+        const now = new Date()
+        const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+        setLastRun({
           problemId: p.id,
-          code: activeFile?.content ?? '',
-          language: p.standard,
-          compiler: p.compiler,
-          flags: p.flags,
-          timeLimitMs: p.timeLimitMs,
-          memLimitMb: p.memLimitMb,
-          stdin: p.stdin,
-          cases: p.cases,
-          singleCaseId,
-        },
-        backend,
-      )
-      applyExecuteResult(p, res, singleCaseId)
+          timestamp: stamp,
+          mode: backend.mode === 'api-server' ? 'api-server' : 'local-preview',
+          notice: '执行服务不可用，本次没有产生任何用例结果。',
+          stdout: '',
+          stderr: message,
+          logs: [
+            { tag: '请求', text: `${backend.apiBaseUrl.replace(/\/+$/, '')}/api/execute`, tone: 'cmd' },
+            { tag: '错误', text: message, tone: 'err' },
+            {
+              tag: '结果',
+              text: '未获得执行结果：请检查后端服务是否启动，或切换为本地静态预检。',
+              tone: 'meta',
+            },
+          ],
+        })
+      }
     },
     [state.problems, state.activeProblemId, state.activeFileId, applyExecuteResult],
-  )
-
-  const runActiveProblem = useCallback(
-    (singleCaseId?: string) => {
-      void runProblemWithBackend({ mode: 'local-browser', apiBaseUrl: '' }, singleCaseId)
-    },
-    [runProblemWithBackend],
   )
 
   const addTestCase = useCallback((problemId: string, label: string, input: string, expect: string) => {
@@ -1218,7 +1274,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     updateBreakpointCondition,
     updateCompilerConfig,
     updateStdin,
-    runActiveProblem,
     runProblemWithBackend,
     addTestCase,
     deleteTestCase,

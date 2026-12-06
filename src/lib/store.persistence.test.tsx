@@ -73,7 +73,7 @@ describe('持久化写入', () => {
     expect(ok).toBe(true)
     expect(api().tasks.length).toBeGreaterThan(0)
     expect(api().problems).toHaveLength(1)
-    expect(api().problems[0].cases).toEqual([])
+    expect(api().problems[0].cases).toHaveLength(1)
     expect(api().activeProblemId).toBe('9001')
 
     unmount()

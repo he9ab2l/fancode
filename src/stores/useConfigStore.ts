@@ -123,6 +123,8 @@ export const useConfigStore = create<ConfigStoreState>()(
         try {
           const parsed = JSON.parse(raw) as Partial<AppConfig>
           const merged = mergeWithDefaultConfig(parsed)
+          // 配置文件不含凭据时保留本机已填写的 Key，避免导回配置把连接断掉
+          if (!merged.ai.apiKey.trim()) merged.ai.apiKey = get().config.ai.apiKey
           const resolvedTheme = applyConfigToDom(merged, true)
           set({ config: merged, resolvedTheme })
           return true
@@ -131,7 +133,11 @@ export const useConfigStore = create<ConfigStoreState>()(
         }
       },
 
-      exportConfigJson: () => JSON.stringify(get().config, null, 2),
+      // 导出会离开本机（文件/剪贴板），不携带 API Key
+      exportConfigJson: () => {
+        const { ai, ...rest } = get().config
+        return JSON.stringify({ ...rest, ai: { ...ai, apiKey: '' } }, null, 2)
+      },
 
       syncThemeFromSystem: () => {
         const { config } = get()

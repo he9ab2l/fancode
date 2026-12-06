@@ -30,6 +30,11 @@ function assertRenderable(state: PersistedState) {
     for (const field of PROBLEM_LIST_FIELDS) {
       expect(Array.isArray(p[field]), `problem.${field} 应为数组`).toBe(true)
     }
+    // 工作台的最小可编辑单元：编辑区、用例栏、画板都不能为空
+    expect(p.files.length, 'problem.files 不应为空').toBeGreaterThan(0)
+    expect(p.cases.length, 'problem.cases 不应为空').toBeGreaterThan(0)
+    expect(p.boards.length, 'problem.boards 不应为空').toBeGreaterThan(0)
+    expect(p.boards.some((b) => b.id === p.activeBoardId), 'activeBoardId 必须指向存在的画板').toBe(true)
   }
 }
 
@@ -92,7 +97,9 @@ describe('repairPersistedState', () => {
 
     assertRenderable(state)
     expect(state.activeProblemId).toBe('001')
-    expect(state.problems[0].cases).toEqual([])
+    expect(state.problems[0].cases).toHaveLength(1)
+    expect(state.problems[0].files[0].name).toBe('main.cpp')
+    expect(state.activeFileId).toBe('main')
   })
 })
 

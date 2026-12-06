@@ -71,7 +71,7 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
 /**
  * 执行代码入口：
  * - 若配置为 api-server，则透传给后端 /api/execute 执行真实编译与沙箱对拍
- * - 否则运行纯前端本地预检模式，并明确标识「本地预览模式，未接入真编译器」
+ * - 否则只做纯前端静态预检：不执行用例、不返回任何「通过」，结果标为 verified: false
  */
 export async function executeCode(req: ExecuteRequest, backend: BackendConfig): Promise<ExecuteResponse> {
   const compilerBin = req.compiler.toLowerCase().split(' ')[0] || 'clang'
@@ -88,7 +88,8 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
     if (!res.ok) {
       throw new Error(`后端执行失败 (HTTP ${res.status})`)
     }
-    return (await res.json()) as ExecuteResponse
+    const data = (await res.json()) as Omit<ExecuteResponse, 'verified'>
+    return { ...data, verified: true }
   }
 
   // 本地浏览器预检模式
@@ -102,6 +103,8 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
   if (errors.length > 0) {
     return {
       mode: 'local-preview',
+      // 编译不通过是静态检查给出的确定结论，但用例从未真正执行
+      verified: false,
       compileOk: false,
       compileCommand,
       diagnostics,
@@ -118,30 +121,31 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
         ms: 0,
         mem: '—',
       })),
-      notice: '当前为纯前端本地预览模式，以上为静态词法与括号检查结果。可在「设置 → 后端与接口」接入编译服务。',
+      notice: '本地静态预检发现编译级错误，用例未执行。可在「设置 → 后端与接口」接入编译服务。',
     }
   }
 
-  const caseResults = targetCases.map((c, idx) => ({
+  const caseResults = targetCases.map((c) => ({
     caseId: c.id,
-    status: 'pass' as const,
-    actual: c.expect,
-    ms: Number((0.4 + idx * 0.2).toFixed(1)),
-    mem: c.mem === '—' ? '1.4 MB' : c.mem,
+    status: 'skipped' as const,
+    actual: '—',
+    ms: 0,
+    mem: '—',
   }))
 
   return {
     mode: 'local-preview',
+    verified: false,
     compileOk: true,
     compileCommand,
     diagnostics,
-    stdout: targetCases[0]?.expect ?? '',
+    stdout: '',
     stderr: '',
-    passed: caseResults.length,
-    total: caseResults.length,
-    ms: caseResults[0]?.ms ?? 0.5,
-    mem: caseResults[0]?.mem ?? '1.4 MB',
+    passed: 0,
+    total: targetCases.length,
+    ms: 0,
+    mem: '—',
     caseResults,
-    notice: '当前为纯前端本地预览模式（未连接真实 C++ 编译器），用例状态仅作交互预演。',
+    notice: '本地静态预检通过，未执行任何用例：结果不计入通过率与运行统计。在「设置 → 后端与接口」接入编译服务后才能真实判题。',
   }
 }

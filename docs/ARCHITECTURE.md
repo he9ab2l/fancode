@@ -59,7 +59,7 @@ src/
 
 - 存储容器：`src/lib/store.tsx`，使用 `localStorage` 键名 `fancode-state-v2`。
 - 写入策略：编辑代码、笔记、画板场景与任务时采用 `250ms` 防抖序列化，并在 `pagehide` / `visibilitychange` 时强制 flush，防止快速关闭标签页丢数据。
-- 状态修复（`repairPersistedState`）：加载本地存档或执行 JSON 导入时，校验数组结构、补全缺失字段、过滤脏记录并确保每题至少保留一个文件、一个用例与一个画板（若损坏则以种子默认值兜底）。
+- 状态修复（`repairPersistedState`）：加载本地存档或执行 JSON 导入时，校验数组结构、补全缺失字段、过滤脏记录并确保每题至少保留一个文件（空 `main.cpp`）、一个占位用例与一块空画板，并把 `activeFileId` / `activeBoardId` 校正到实际存在的条目。
 - 版本与运行：编码台与演草室均支持手动/快捷键（`⌘S`）写入不可变源码快照，运行记录写入 `ProblemEntry.runHistory` 并持久化 `isoDate`。
 
 ## 4. 前后端与 AI 服务契约
@@ -72,9 +72,9 @@ src/
   - 返回 `BackendHealth`：`{ ok: boolean, statusText: string, compilers?: string[], debugger?: string | null }`
 - **编译运行**：`POST {apiBaseUrl}/api/execute`
   - 请求体 `ExecuteRequest`：包含 `problemId`、`code`、`language`（如 `C++20`）、`compiler`、`flags`、`timeLimitMs`、`memLimitMb`、`stdin`、`cases`、`singleCaseId?`。
-  - 响应体 `ExecuteResponse`：包含 `mode`（`'api-server' | 'local-preview'`）、`compileOk`、`compileCommand`、`diagnostics`、`stdout`、`stderr`、`passed`、`total`、`ms`、`mem`、`caseResults` 与 `notice`。
+  - 响应体 `ExecuteResponse`：包含 `mode`（`'api-server' | 'local-preview'`）、`verified`、`compileOk`、`compileCommand`、`diagnostics`、`stdout`、`stderr`、`passed`、`total`、`ms`、`mem`、`caseResults` 与 `notice`。`verified: false` 表示用例未被真实执行。
 
-未配置服务端（`local-browser` 模式）时，`executeCode` 运行词法与括号配对等静态检查并返回明确标示 `mode: 'local-preview'` 的预览结果。
+未配置服务端（`local-browser` 模式）时，`executeCode` 只跑词法与括号配对等静态检查：语法通过则返回 `verified: false`、`passed: 0`，每条用例 `status: 'skipped'`、`actual: '—'`。store 据此把运行记录标为 `skipped`，不写通过率、不把题目置为「已完成」，运行面板明确提示未执行用例。
 
 ### 4.2 AI 诊断接口（`src/services/ai.ts`）
 

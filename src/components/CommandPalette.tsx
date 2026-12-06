@@ -49,7 +49,7 @@ export default function CommandPalette({
     setShowCanvas,
     setShowDebug,
     setShowAi,
-    runActiveProblem,
+    runProblemWithBackend,
   } = useStore()
   const [query, setQuery] = useState('')
 
@@ -93,7 +93,7 @@ export default function CommandPalette({
         keywords: ['run', 'execute', '编译'],
         kind: 'action',
         run: () => {
-          runActiveProblem()
+          void runProblemWithBackend(config.backend)
           navigate(`/workspace/${activeProblem.id}`)
           onOpenChange(false)
         },
@@ -208,7 +208,7 @@ export default function CommandPalette({
     setShowCanvas,
     setShowDebug,
     setShowAi,
-    runActiveProblem,
+    runProblemWithBackend,
   ])
 
   const filtered = useMemo(() => {

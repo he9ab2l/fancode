@@ -26,14 +26,14 @@ export interface TestCase {
   actual: string
   ms: number
   mem: string
-  status: 'pass' | 'fail' | 'idle'
+  status: 'pass' | 'fail' | 'skipped' | 'idle'
 }
 
 export interface RunHistoryItem {
   id: string
   at: string
   isoDate?: string
-  status: 'pass' | 'fail' | 'compile_error'
+  status: 'pass' | 'fail' | 'skipped' | 'compile_error'
   passed: number
   total: number
   ms: number

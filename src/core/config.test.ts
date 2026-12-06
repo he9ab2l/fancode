@@ -68,4 +68,21 @@ describe('模块化与可调配置中心', () => {
     expect(useConfigStore.getState().config.brandName).toBe('my-algo')
     expect(useConfigStore.getState().config.codeFontSize).toBe(14)
   })
+
+  it('导出配置不含 API Key，导入无 Key 的配置时保留本机密钥', () => {
+    const store = useConfigStore.getState()
+    store.updateAi({ apiKey: 'sk-local-secret' })
+    store.updateConfig({ brandName: 'my-algo' })
+
+    const raw = useConfigStore.getState().exportConfigJson()
+    expect(raw).not.toContain('sk-local-secret')
+    expect(JSON.parse(raw).ai.apiKey).toBe('')
+    expect(useConfigStore.getState().config.ai.apiKey, '导出不应清空本机密钥').toBe('sk-local-secret')
+
+    useConfigStore.getState().resetConfig()
+    useConfigStore.getState().updateAi({ apiKey: 'sk-current' })
+    expect(useConfigStore.getState().importConfigJson(raw)).toBe(true)
+    expect(useConfigStore.getState().config.brandName).toBe('my-algo')
+    expect(useConfigStore.getState().config.ai.apiKey).toBe('sk-current')
+  })
 })

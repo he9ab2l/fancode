@@ -30,6 +30,31 @@
           root.style.colorScheme = resolved
           if (cfg && cfg.density) root.dataset.density = cfg.density
           if (cfg && cfg.radius) root.dataset.radius = cfg.radius
+          // 预设值须与 src/core/config.ts 的 ACCENT_PRESETS 保持一致（config.test.ts 会校验）
+          var presets = {
+            emerald: ['#10a37f', '#10a37f'],
+            graphite: ['#18181b', '#e4e4e7'],
+            cobalt: ['#2563eb', '#3b82f6'],
+            indigo: ['#4f46e5', '#6366f1'],
+            amber: ['#b45309', '#d97706'],
+            rose: ['#be123c', '#e11d48'],
+          }
+          var accent = null
+          if (cfg && cfg.accentPreset === 'custom' && /^#[0-9a-fA-F]{6}$/.test(cfg.customAccentHex || '')) {
+            accent = cfg.customAccentHex
+          } else if (cfg && presets[cfg.accentPreset]) {
+            accent = presets[cfg.accentPreset][dark ? 1 : 0]
+          }
+          if (accent) {
+            var channel = function (offset) {
+              var v = parseInt(accent.slice(1 + offset, 3 + offset), 16) / 255
+              return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            }
+            var luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+            root.style.setProperty('--accent', accent)
+            root.style.setProperty('--accent-ink', accent)
+            root.style.setProperty('--on-accent', luminance > 0.42 ? '#09090b' : '#ffffff')
+          }
           var meta = document.querySelector('meta[name="theme-color"]')
           if (meta) meta.setAttribute('content', dark ? '#09090b' : '#f5f5f7')
         } catch (e) {}

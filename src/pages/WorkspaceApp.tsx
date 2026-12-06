@@ -757,8 +757,20 @@ export default function WorkspaceApp() {
                           key={rh.id}
                           className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] px-2.5 py-1.5 text-[12px]"
                         >
-                          <span className={rh.status === 'pass' ? 'font-medium text-[var(--ok)]' : 'font-medium text-[var(--bad)]'}>
-                            {rh.status === 'compile_error' ? '编译错误' : `${rh.passed}/${rh.total} 通过`}
+                          <span
+                            className={
+                              rh.status === 'pass'
+                                ? 'font-medium text-[var(--ok)]'
+                                : rh.status === 'fail' || rh.status === 'compile_error'
+                                  ? 'font-medium text-[var(--bad)]'
+                                  : 'font-medium text-[var(--muted)]'
+                            }
+                          >
+                            {rh.status === 'compile_error'
+                              ? '编译错误'
+                              : rh.status === 'skipped'
+                                ? `未验证 · ${rh.total} 个用例未执行`
+                                : `${rh.passed}/${rh.total} 通过`}
                           </span>
                           <span className="font-mono text-[11px] text-[var(--muted)] num">
                             {rh.at} · {rh.ms} ms
