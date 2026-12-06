@@ -1,9 +1,14 @@
 node_modules/
 dist/
+coverage/
 *.tsbuildinfo
 .DS_Store
 *.local
+*.log
 .vite/
+.env
+.env.*
+!.env.example
 
 # Project-level agent skills (tooling assets, not part of this app)
 .agents/

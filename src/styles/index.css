@@ -1,0 +1,253 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f1f2f4;
+  --surface-3: #e6e7eb;
+
+  --ink: #09090b;
+  --ink-2: #3f3f46;
+  --muted: #71717a;
+  --faint: #a1a1aa;
+
+  --line: rgba(9, 9, 11, 0.07);
+  --line-2: rgba(9, 9, 11, 0.13);
+
+  /* Configurable accent tokens (overridden dynamically by ConfigStore) */
+  --accent: #10a37f;
+  --accent-ink: #0b7a5f;
+  --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
+  --on-accent: #ffffff;
+
+  /* Distinct semantic status tokens */
+  --ok: #16a34a;
+  --ok-soft: rgba(22, 163, 74, 0.1);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.11);
+  --bad: #dc2626;
+  --bad-soft: rgba(220, 38, 38, 0.1);
+  --info: #2563eb;
+  --info-soft: rgba(37, 99, 235, 0.1);
+
+  /* Configurable geometry & typography tokens */
+  --radius-lg: 10px;
+  --radius-md: 7px;
+  --radius-sm: 5px;
+  --density-pad: 12px;
+  --density-gap: 12px;
+  --code-size: 13px;
+  --code-lh: 1.6;
+
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #09090b;
+  --surface: #111114;
+  --surface-2: #18181d;
+  --surface-3: #222229;
+
+  --ink: #f4f4f5;
+  --ink-2: #d4d4d8;
+  --muted: #9898a2;
+  --faint: #676770;
+
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+
+  --accent: #10a37f;
+  --accent-ink: #34c59c;
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
+  --on-accent: #ffffff;
+
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.12);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.13);
+  --bad: #f87171;
+  --bad-soft: rgba(248, 113, 113, 0.13);
+  --info: #60a5fa;
+  --info-soft: rgba(96, 165, 250, 0.13);
+}
+
+[data-radius='sharp'] {
+  --radius-lg: 6px;
+  --radius-md: 4px;
+  --radius-sm: 3px;
+}
+
+[data-radius='balanced'] {
+  --radius-lg: 10px;
+  --radius-md: 7px;
+  --radius-sm: 5px;
+}
+
+[data-radius='soft'] {
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 7px;
+}
+
+[data-density='compact'] {
+  --density-pad: 12px;
+  --density-gap: 10px;
+}
+
+[data-density='comfortable'] {
+  --density-pad: 18px;
+  --density-gap: 16px;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: var(--line);
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  .num,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Theme switch guard */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Clean custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* Markdown & KaTeX minimal prose */
+.fc-prose {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.fc-prose h1,
+.fc-prose h2,
+.fc-prose h3 {
+  color: var(--ink);
+  font-weight: 600;
+  margin: 1em 0 0.45em;
+  line-height: 1.35;
+}
+.fc-prose h1 { font-size: 1.15rem; }
+.fc-prose h2 { font-size: 1rem; }
+.fc-prose h3 { font-size: 0.9rem; }
+.fc-prose p { margin: 0.45em 0; }
+.fc-prose ul,
+.fc-prose ol {
+  margin: 0.4em 0;
+  padding-left: 1.35em;
+}
+.fc-prose li { margin: 0.2em 0; }
+.fc-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.1em 0.35em;
+}
+.fc-prose pre {
+  margin: 0.65em 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+}
+.fc-prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+.fc-prose blockquote {
+  margin: 0.6em 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-2);
+  color: var(--muted);
+}
+.fc-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  font-size: 12.5px;
+}
+.fc-prose th,
+.fc-prose td {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+}
+.fc-prose th {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* Excalidraw minimalist container overrides */
+.fc-excalidraw .excalidraw {
+  --color-primary: var(--accent);
+  --color-primary-darker: var(--accent-ink);
+  font-family: var(--font-sans);
+}

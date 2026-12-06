@@ -19,6 +19,9 @@ import {
 } from './data'
 import { applyTheme, getThemeMode, resolveTheme, type ResolvedTheme, type ThemeMode } from './theme'
 import { asArray, asBool, asRecord, asString, nextProblemId, nextTestCaseId, pushAction } from './state-ops'
+import type { ExecuteResponse } from '../services/types'
+import { executeCode } from '../services/execution'
+import type { BackendConfig } from '../core/config'
 
 export interface WorkspacePreferences {
   themeMode: ThemeMode
@@ -170,6 +173,10 @@ export function loadInitialState(): PersistedState {
 export interface RunResult {
   problemId: string
   timestamp: string
+  mode?: 'api-server' | 'local-preview'
+  notice?: string
+  stdout?: string
+  stderr?: string
   logs: { tag: string; text: string; tone: 'cmd' | 'ok' | 'out' | 'err' | 'meta' }[]
 }
 
@@ -197,14 +204,20 @@ interface StoreValue extends PersistedState {
   updateCompilerConfig: (problemId: string, patch: Partial<Pick<ProblemEntry, 'standard' | 'compiler' | 'flags' | 'timeLimitMs' | 'memLimitMb' | 'readStdin' | 'killOnTimeout'>>) => void
   updateStdin: (problemId: string, stdin: string) => void
   runActiveProblem: (singleCaseId?: string) => void
+  runProblemWithBackend: (backend: BackendConfig, singleCaseId?: string) => Promise<void>
   addTestCase: (problemId: string, label: string, input: string, expect: string) => void
+  deleteTestCase: (problemId: string, caseId: string) => void
   setActiveBoard: (problemId: string, boardId: string) => void
   createBoard: (problemId: string, name: string) => void
   duplicateBoard: (problemId: string, boardId: string) => void
   deleteBoard: (problemId: string, boardId: string) => void
   saveBoardSnapshot: (problemId: string, boardId: string) => void
   restoreBoardSnapshot: (problemId: string, boardId: string, idx: number) => void
-  updateBoardContent: (problemId: string, boardId: string, patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[] }) => void
+  updateBoardContent: (
+    problemId: string,
+    boardId: string,
+    patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[]; sceneData?: string },
+  ) => void
   addProblem: (entry: {
     title: string
     difficulty: Difficulty
@@ -507,47 +520,79 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
-  const runActiveProblem = useCallback(
-    (singleCaseId?: string) => {
-      const p = state.problems.find((x) => x.id === state.activeProblemId) ?? state.problems[0]
-      const mainFile = p.files[0]?.name ?? 'main.cpp'
-      const code = p.files[0]?.content ?? ''
-      const hasSyntaxErr = code.includes('SYNTAX_ERROR') || !code.trim()
+  const applyExecuteResult = useCallback(
+    (p: ProblemEntry, res: ExecuteResponse, singleCaseId?: string) => {
       const now = new Date()
       const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
-      const targetCases = singleCaseId ? p.cases.filter((c) => c.id === singleCaseId) : p.cases
-      const firstExpect = targetCases[0]?.expect ?? '0'
+      const isoDate = now.toISOString().slice(0, 10)
+      const mainFile = p.files[0]?.name ?? 'main.cpp'
+      const commandText = res.compileCommand || `${p.compiler.toLowerCase().split(' ')[0]}++ -std=${p.standard.toLowerCase()} ${p.flags} ${mainFile}`
 
-      if (hasSyntaxErr) {
+      if (!res.compileOk) {
+        setState((s) => ({
+          ...s,
+          actionHistory: pushAction(s.actionHistory, `编译失败 #${p.id} ${p.title}`, `/workspace/${p.id}`),
+          problems: s.problems.map((item) =>
+            item.id === p.id
+              ? {
+                  ...item,
+                  attempts: item.attempts + 1,
+                  updatedAt: '刚刚',
+                  runHistory: [
+                    {
+                      id: `rh-${Date.now()}`,
+                      at: stamp,
+                      isoDate,
+                      status: 'compile_error',
+                      passed: 0,
+                      total: res.total,
+                      ms: 0,
+                      mem: '—',
+                      stdout: res.stdout,
+                      stderr: res.stderr,
+                    },
+                    ...item.runHistory.slice(0, 19),
+                  ],
+                }
+              : item,
+          ),
+        }))
+
         setLastRun({
           problemId: p.id,
           timestamp: stamp,
+          mode: res.mode,
+          notice: res.notice,
+          stdout: res.stdout,
+          stderr: res.stderr,
           logs: [
-            { tag: '编译', text: `${p.compiler.toLowerCase().split(' ')[0]}++ -std=${p.standard.toLowerCase()} ${p.flags} ${mainFile}`, tone: 'cmd' },
-            { tag: '错误', text: `${mainFile}:1:1: error: expected declaration before end of file`, tone: 'err' },
+            { tag: '编译', text: commandText, tone: 'cmd' },
+            { tag: '错误', text: res.stderr || `${mainFile}:1:1: error: compilation failed`, tone: 'err' },
             { tag: '结果', text: '编译失败 · 退出码 1', tone: 'err' },
           ],
         })
         return
       }
 
+      const resultMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
       setState((s) => ({
         ...s,
-        actionHistory: pushAction(s.actionHistory, `运行 #${p.id} ${singleCaseId ?? '全部用例'}`, '/workspace'),
+        actionHistory: pushAction(s.actionHistory, `运行 #${p.id} ${singleCaseId ?? '全部用例'} (${res.passed}/${res.total})`, `/workspace/${p.id}`),
         problems: s.problems.map((item) => {
           if (item.id !== p.id) return item
-          const nextCases = item.cases.map((c, idx) =>
-            !singleCaseId || c.id === singleCaseId
-              ? {
-                  ...c,
-                  actual: c.expect,
-                  ms: Number((0.5 + idx * 0.2).toFixed(1)),
-                  mem: c.mem === '—' ? '1.4 MB' : c.mem,
-                  status: 'pass' as const,
-                }
-              : c,
-          )
-          const allPass = nextCases.every((c) => c.status === 'pass')
+          const nextCases = item.cases.map((c) => {
+            const matched = resultMap.get(c.id)
+            if (!matched) return c
+            return {
+              ...c,
+              actual: matched.actual,
+              ms: matched.ms,
+              mem: matched.mem,
+              status: matched.status,
+            }
+          })
+          const allPass = nextCases.length > 0 && nextCases.every((c) => c.status === 'pass')
+          const runStatus = res.passed === res.total ? ('pass' as const) : ('fail' as const)
           return {
             ...item,
             attempts: item.attempts + 1,
@@ -559,15 +604,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               {
                 id: `rh-${Date.now()}`,
                 at: stamp,
-                status: 'pass',
-                passed: targetCases.length,
-                total: targetCases.length,
-                ms: 0.7,
-                mem: '1.4 MB',
-                stdout: firstExpect,
-                stderr: '',
+                isoDate,
+                status: runStatus,
+                passed: res.passed,
+                total: res.total,
+                ms: res.ms,
+                mem: res.mem,
+                stdout: res.stdout,
+                stderr: res.stderr,
               },
-              ...item.runHistory.slice(0, 9),
+              ...item.runHistory.slice(0, 19),
             ],
           }
         }),
@@ -576,16 +622,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLastRun({
         problemId: p.id,
         timestamp: stamp,
+        mode: res.mode,
+        notice: res.notice,
+        stdout: res.stdout,
+        stderr: res.stderr,
         logs: [
-          { tag: '编译', text: `${p.compiler.toLowerCase().split(' ')[0]}++ -std=${p.standard.toLowerCase()} ${p.flags} ${mainFile}`, tone: 'cmd' },
-          { tag: '状态', text: '编译完成 · 0 警告', tone: 'ok' },
+          { tag: '编译', text: commandText, tone: 'cmd' },
+          { tag: '状态', text: res.mode === 'api-server' ? '后端沙箱编译完成' : '本地静态预检通过', tone: 'ok' },
           { tag: '运行', text: `./main < ${singleCaseId ?? 'all_cases'}.in`, tone: 'cmd' },
-          { tag: '输出', text: firstExpect, tone: 'out' },
-          { tag: '结果', text: `${targetCases.length} / ${targetCases.length} 用例通过 · 0.7 ms · 1.4 MB`, tone: 'meta' },
+          ...(res.stdout ? [{ tag: '输出', text: res.stdout, tone: 'out' as const }] : []),
+          ...(res.stderr ? [{ tag: '标准错误', text: res.stderr, tone: 'err' as const }] : []),
+          {
+            tag: '结果',
+            text: `${res.passed} / ${res.total} 用例通过 · ${res.ms} ms · ${res.mem}`,
+            tone: res.passed === res.total ? 'meta' : 'err',
+          },
         ],
       })
     },
-    [state.problems, state.activeProblemId],
+    [],
+  )
+
+  const runProblemWithBackend = useCallback(
+    async (backend: BackendConfig, singleCaseId?: string) => {
+      const p = state.problems.find((x) => x.id === state.activeProblemId) ?? state.problems[0]
+      const activeFile = p.files.find((f) => f.id === state.activeFileId) ?? p.files[0]
+      const res = await executeCode(
+        {
+          problemId: p.id,
+          code: activeFile?.content ?? '',
+          language: p.standard,
+          compiler: p.compiler,
+          flags: p.flags,
+          timeLimitMs: p.timeLimitMs,
+          memLimitMb: p.memLimitMb,
+          stdin: p.stdin,
+          cases: p.cases,
+          singleCaseId,
+        },
+        backend,
+      )
+      applyExecuteResult(p, res, singleCaseId)
+    },
+    [state.problems, state.activeProblemId, state.activeFileId, applyExecuteResult],
+  )
+
+  const runActiveProblem = useCallback(
+    (singleCaseId?: string) => {
+      void runProblemWithBackend({ mode: 'local-browser', apiBaseUrl: '' }, singleCaseId)
+    },
+    [runProblemWithBackend],
   )
 
   const addTestCase = useCallback((problemId: string, label: string, input: string, expect: string) => {
@@ -611,6 +697,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ],
         }
       }),
+    }))
+  }, [])
+
+  const deleteTestCase = useCallback((problemId: string, caseId: string) => {
+    setState((s) => ({
+      ...s,
+      problems: s.problems.map((p) =>
+        p.id === problemId && p.cases.length > 1
+          ? { ...p, cases: p.cases.filter((c) => c.id !== caseId) }
+          : p,
+      ),
     }))
   }, [])
 
@@ -703,7 +800,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   ? {
                       ...b,
                       historySnapshots: [
-                        { savedAt, nodes: b.nodes, edges: b.edges, strokes: b.strokes },
+                        { savedAt, nodes: b.nodes, edges: b.edges, strokes: b.strokes, sceneData: b.sceneData },
                         ...b.historySnapshots.slice(0, 9),
                       ],
                     }
@@ -725,7 +822,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               boards: p.boards.map((b) => {
                 if (b.id !== boardId || !b.historySnapshots[idx]) return b
                 const snap = b.historySnapshots[idx]
-                return { ...b, nodes: snap.nodes, edges: snap.edges, strokes: snap.strokes, updatedAt: '已恢复' }
+                return {
+                  ...b,
+                  nodes: snap.nodes,
+                  edges: snap.edges,
+                  strokes: snap.strokes,
+                  sceneData: snap.sceneData,
+                  updatedAt: '已恢复',
+                }
               }),
             }
           : p,
@@ -737,7 +841,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (
       problemId: string,
       boardId: string,
-      patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[] },
+      patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[]; sceneData?: string },
     ) => {
       setSaving(true)
       setState((s) => ({
@@ -1115,7 +1219,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     updateCompilerConfig,
     updateStdin,
     runActiveProblem,
+    runProblemWithBackend,
     addTestCase,
+    deleteTestCase,
     setActiveBoard,
     createBoard,
     duplicateBoard,

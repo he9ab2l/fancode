@@ -1,268 +1,303 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
-  forwardRef,
-  useEffect,
-  useMemo,
-  useState,
-  type AnchorHTMLAttributes,
-  type ReactNode,
-} from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Menu, TabBar } from './ui'
+  BarChart3,
+  BookOpen,
+  Code2,
+  FileCode2,
+  LayoutDashboard,
+  ListTodo,
+  Monitor,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+} from 'lucide-react'
+import { getOrderedNavModules, isModuleEnabled } from '../core/config'
+import type { ModuleId } from '../core/modules'
 import { useStore } from '../lib/store'
+import { cn } from '../lib/utils'
+import { useConfigStore } from '../stores/useConfigStore'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
-import {
-  CanvasIcon,
-  ChartIcon,
-  CheckIcon,
-  CodeIcon,
-  FileIcon,
-  LibraryIcon,
-  Mark,
-  MoonIcon,
-  MoreIcon,
-  NoteIcon,
-  OverviewIcon,
-  PlusIcon,
-  SearchIcon,
-  SettingsIcon,
-  SunIcon,
-} from './Icons'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui'
 
-const TabLink = forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement>>(
-  function TabLink({ href = '/', ...rest }, ref) {
-    return <Link ref={ref} to={href} {...rest} />
-  },
-)
+const MODULE_ICONS: Record<ModuleId, ReactNode> = {
+  overview: <LayoutDashboard className="h-4 w-4 shrink-0" />,
+  workspace: <Code2 className="h-4 w-4 shrink-0" />,
+  problems: <ListTodo className="h-4 w-4 shrink-0" />,
+  playground: <FileCode2 className="h-4 w-4 shrink-0" />,
+  notes: <BookOpen className="h-4 w-4 shrink-0" />,
+  stats: <BarChart3 className="h-4 w-4 shrink-0" />,
+  settings: <Settings className="h-4 w-4 shrink-0" />,
+  'tool-canvas': null,
+  'tool-debug': null,
+  'tool-ai': null,
+  'tool-templates': null,
+  'util-palette': null,
+  'util-capture': null,
+}
 
-const navItems = [
-  { value: 'overview', to: '/overview', label: '概览', icon: <OverviewIcon /> },
-  { value: 'workspace', to: '/workspace', label: '工作空间', icon: <CodeIcon /> },
-  { value: 'problems', to: '/problems', label: '算法题库', icon: <LibraryIcon /> },
-  { value: 'notes', to: '/knowledge', label: '知识库', icon: <NoteIcon /> },
-  { value: 'stats', to: '/stats', label: '学习统计', icon: <ChartIcon /> },
-]
-
-export default function AppShell({ children, flush }: { children: ReactNode; flush?: boolean }) {
+export default function AppShell({
+  children,
+  flush = false,
+}: {
+  children: ReactNode
+  flush?: boolean
+}) {
   const { pathname } = useLocation()
-  const navigate = useNavigate()
-  const { resolvedTheme, updatePrefs } = useStore()
-  const [palette, setPalette] = useState(false)
-  const [capture, setCapture] = useState(false)
-  const [captureMode, setCaptureMode] = useState<'note' | 'task' | 'file' | 'board'>('note')
+  const { activeProblem } = useStore()
+  const { config, resolvedTheme, updateConfig } = useConfigStore()
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [captureOpen, setCaptureOpen] = useState(false)
+
+  const paletteEnabled = isModuleEnabled(config, 'util-palette')
+  const captureEnabled = isModuleEnabled(config, 'util-capture')
+  const navModules = getOrderedNavModules(config)
+  const collapsed = config.sidebarCollapsed
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey
-      if (meta && e.key.toLowerCase() === 'k') {
+      if (meta && e.key.toLowerCase() === 'k' && paletteEnabled) {
         e.preventDefault()
-        setPalette((v) => !v)
+        setPaletteOpen((v) => !v)
       }
-      if (meta && e.key.toLowerCase() === 'j') {
+      if (meta && e.key.toLowerCase() === 'j' && captureEnabled) {
         e.preventDefault()
-        setCaptureMode('note')
-        setCapture((v) => !v)
+        setCaptureOpen((v) => !v)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [paletteEnabled, captureEnabled])
 
-  const activeTab = useMemo(() => {
-    if (pathname.startsWith('/workspace')) return 'workspace'
-    if (pathname.startsWith('/problems')) return 'problems'
-    if (pathname.startsWith('/knowledge') || pathname.startsWith('/notes')) return 'notes'
-    if (pathname.startsWith('/playground')) return 'playground'
-    if (pathname.startsWith('/stats')) return 'stats'
-    if (pathname === '/overview') return 'overview'
-    return ''
-  }, [pathname])
-
-  const toggleTheme = () => {
-    updatePrefs({ themeMode: resolvedTheme === 'dark' ? 'light' : 'dark' })
+  const cycleTheme = () => {
+    const next = config.themeMode === 'light' ? 'dark' : config.themeMode === 'dark' ? 'system' : 'light'
+    updateConfig({ themeMode: next })
   }
 
-  const openCaptureAs = (m: 'note' | 'task' | 'file' | 'board') => {
-    setCaptureMode(m)
-    setCapture(true)
+  const isRouteActive = (route: string) => {
+    if (route === '/overview') return pathname === '/overview'
+    return pathname.startsWith(route)
   }
 
-  const captureMenu = [
-    {
-      label: '快速记录笔记 (⌘J)',
-      icon: <NoteIcon size={14} />,
-      onSelect: () => openCaptureAs('note'),
-    },
-    { label: '新建学习任务', icon: <CheckIcon size={14} />, onSelect: () => openCaptureAs('task') },
-    { label: '新建代码文件', icon: <FileIcon size={14} />, onSelect: () => openCaptureAs('file') },
-    {
-      label: '新建思维画板',
-      icon: <CanvasIcon size={14} />,
-      onSelect: () => openCaptureAs('board'),
-    },
-    {
-      label: '导入或创建题目',
-      icon: <LibraryIcon size={14} />,
-      onSelect: () => navigate('/problems?import=1'),
-    },
-  ]
+  const getModuleHref = (id: ModuleId, fallbackRoute: string) => {
+    if (id === 'workspace' && activeProblem?.id) {
+      return `/workspace/${activeProblem.id}`
+    }
+    return fallbackRoute
+  }
 
   return (
-    <div className="app-frame">
-      <a className="skip-link" href="#fancode-main">
-        跳到内容
-      </a>
-
-      <aside className="rail" aria-label="主导航">
-        <Link to="/" className="rail-brand" aria-label="fancode 介绍页">
-          <span className="rail-mark" aria-hidden="true">
-            <Mark size={15} />
-          </span>
-          <span className="rail-wordmark">fancode</span>
-        </Link>
-
-        <button
-          type="button"
-          className="rail-search"
-          onClick={() => setPalette(true)}
-          aria-label="全局搜索与命令"
+    <TooltipProvider delayDuration={250}>
+      <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
+        {/* Desktop Sidebar Rail — sits softly on outer shell canvas without hard seam */}
+        <aside
+          className={cn(
+            'hidden shrink-0 flex-col bg-transparent lg:flex',
+            collapsed ? 'w-[56px]' : 'w-[212px]',
+          )}
         >
-          <SearchIcon size={15} />
-          <span>搜索</span>
-          <kbd>⌘K</kbd>
-        </button>
-
-        <nav className="rail-nav" aria-label="页面">
-          {navItems.map((item) => {
-            const isActive = activeTab === item.value
-            return (
-              <Link
-                key={item.value}
-                to={item.to}
-                className={`rail-link${isActive ? ' is-active' : ''}`}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </Link>
-            )
-          })}
-        </nav>
-
-        <div className="rail-foot">
-          <Link to="/playground" className="rail-link rail-tool" aria-current={activeTab === 'playground' ? 'page' : undefined}>
-            <FileIcon />
-            <span>演草室</span>
-          </Link>
-          <Link to="/lists" className="rail-link rail-tool">
-            <LibraryIcon />
-            <span>题单</span>
-          </Link>
-          <Link to="/templates" className="rail-link rail-tool">
-            <CodeIcon />
-            <span>代码模板</span>
-          </Link>
-          <div className="rail-utils">
-            <Menu
-              aria-label="快速新建"
-              title="快速新建"
-              align="start"
-              icon={<PlusIcon size={15} />}
-              items={captureMenu}
-            />
-            <Button
-              size="sm"
-              icon={resolvedTheme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />}
-              aria-label={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
-              title={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
-              onClick={toggleTheme}
-            />
-            <Button
-              size="sm"
-              icon={<SettingsIcon size={15} />}
-              aria-label="设置"
-              title="设置"
-              onClick={() => navigate('/settings')}
-            />
-          </div>
-        </div>
-      </aside>
-
-      <header className="mobile-chrome">
-        <Link to="/" className="mobile-brand" aria-label="fancode 介绍页">
-          <span className="rail-mark" aria-hidden="true">
-            <Mark size={15} />
-          </span>
-          <span className="rail-wordmark">fancode</span>
-        </Link>
-        <div className="mobile-chrome-actions">
-          <button
-            type="button"
-            className="mobile-icon-btn"
-            aria-label="全局搜索与命令"
-            onClick={() => setPalette(true)}
+          <div
+            className={cn(
+              'flex h-11 shrink-0 items-center',
+              collapsed ? 'justify-center px-0' : 'justify-between px-3',
+            )}
           >
-            <SearchIcon size={16} />
-          </button>
-          <Menu
-            aria-label="快速新建"
-            icon={<PlusIcon size={16} />}
-            align="end"
-            items={captureMenu}
-          />
-          <Menu
-            aria-label="更多操作"
-            icon={<MoreIcon size={16} />}
-            align="end"
-            items={[
-              {
-                label: resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色',
-                icon: resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />,
-                onSelect: toggleTheme,
-              },
-              {
-                label: '设置与备份恢复',
-                icon: <SettingsIcon size={14} />,
-                onSelect: () => navigate('/settings'),
-              },
-              'separator',
-              { label: '查看介绍页', onSelect: () => navigate('/') },
-            ]}
-          />
+            {!collapsed && (
+              <Link
+                to="/"
+                className="flex min-w-0 items-center gap-2 text-[var(--ink)] no-underline"
+                title={config.brandName}
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
+                  <Code2 className="h-3.5 w-3.5" />
+                </span>
+                <span className="truncate text-[13.5px] font-semibold leading-tight tracking-[-0.01em]">
+                  {config.brandName}
+                </span>
+              </Link>
+            )}
+            <button
+              type="button"
+              aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
+              title={collapsed ? '展开侧栏' : '收起侧栏'}
+              onClick={() => updateConfig({ sidebarCollapsed: !collapsed })}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
+          {(paletteEnabled || captureEnabled) && (
+            <div className={cn('flex flex-col gap-1 px-2 py-1.5', collapsed && 'items-center')}>
+              {paletteEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  aria-label="打开命令面板"
+                  className={cn(
+                    'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                    collapsed && 'w-9 justify-center px-0',
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 shrink-0" />
+                    {!collapsed && <span>搜索与命令</span>}
+                  </span>
+                  {!collapsed && <kbd className="font-mono text-[10px] text-[var(--faint)]">⌘K</kbd>}
+                </button>
+              )}
+              {captureEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setCaptureOpen(true)}
+                  aria-label="快速新建"
+                  className={cn(
+                    'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--ink-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                    collapsed && 'w-9 justify-center px-0',
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                    {!collapsed && <span>快速新建</span>}
+                  </span>
+                  {!collapsed && <kbd className="font-mono text-[10px] text-[var(--faint)]">⌘J</kbd>}
+                </button>
+              )}
+            </div>
+          )}
+
+          <nav aria-label="主导航" className="flex-1 space-y-0.5 overflow-y-auto p-2">
+            {navModules.map((mod) => {
+              const route = mod.route ?? '/overview'
+              const active = isRouteActive(route)
+              const link = (
+                <Link
+                  key={mod.id}
+                  to={getModuleHref(mod.id, route)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex h-8 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[13px] transition-colors no-underline',
+                    collapsed && 'justify-center px-0',
+                    active
+                      ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/70 hover:text-[var(--ink)]',
+                  )}
+                >
+                  <span className={cn(active && 'text-[var(--accent)]')}>{MODULE_ICONS[mod.id]}</span>
+                  {!collapsed && <span className="truncate">{mod.label}</span>}
+                </Link>
+              )
+
+              if (!collapsed) return link
+              return (
+                <Tooltip key={mod.id}>
+                  <TooltipTrigger asChild>{link}</TooltipTrigger>
+                  <TooltipContent side="right">{mod.label}</TooltipContent>
+                </Tooltip>
+              )
+            })}
+          </nav>
+
+          <div className={cn('p-2 space-y-0.5', collapsed && 'flex flex-col items-center')}>
+            <button
+              type="button"
+              onClick={cycleTheme}
+              aria-label="切换主题模式"
+              title={`外观：${config.themeMode === 'system' ? '跟随系统' : resolvedTheme === 'dark' ? '深色' : '浅色'}`}
+              className={cn(
+                'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                collapsed && 'w-9 justify-center px-0',
+              )}
+            >
+              {config.themeMode === 'system' ? (
+                <Monitor className="h-3.5 w-3.5 shrink-0" />
+              ) : resolvedTheme === 'dark' ? (
+                <Moon className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 shrink-0" />
+              )}
+              {!collapsed && (
+                <span className="truncate">
+                  {config.themeMode === 'system' ? '跟随系统' : resolvedTheme === 'dark' ? '深色模式' : '浅色模式'}
+                </span>
+              )}
+            </button>
+
+            <Link
+              to="/settings"
+              aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
+              className={cn(
+                'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] transition-colors no-underline',
+                collapsed && 'w-9 justify-center px-0',
+                pathname.startsWith('/settings')
+                  ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
+              )}
+            >
+              <Settings className={cn('h-3.5 w-3.5 shrink-0', pathname.startsWith('/settings') && 'text-[var(--accent)]')} />
+              {!collapsed && <span className="truncate">设置与定制</span>}
+            </Link>
+          </div>
+        </aside>
+
+        {/* Main Column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Compact Top Bar for narrow viewports (< lg) */}
+          <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3 lg:hidden">
+            <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold text-[var(--ink)] no-underline">
+              <span className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
+                <Code2 className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-[13.5px]">{config.brandName}</span>
+            </Link>
+            <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
+              {navModules.map((mod) => {
+                const route = mod.route ?? '/overview'
+                const active = isRouteActive(route)
+                return (
+                  <Link
+                    key={mod.id}
+                    to={getModuleHref(mod.id, route)}
+                    className={cn(
+                      'shrink-0 rounded-[var(--radius-sm)] px-2 py-1 text-[12px] no-underline',
+                      active ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
+                    )}
+                  >
+                    {mod.label}
+                  </Link>
+                )
+              })}
+              <Link
+                to="/settings"
+                aria-label="设置"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)]"
+              >
+                <Settings className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </header>
+
+          <main
+            className={cn(
+              'min-w-0 flex-1',
+              flush
+                ? 'flex flex-col overflow-hidden'
+                : 'overflow-y-auto bg-[var(--surface)] px-5 py-5 md:px-8 lg:my-2 lg:mr-2 lg:rounded-[12px] lg:border lg:border-[var(--line)]',
+            )}
+          >
+            {flush ? children : <div className="mx-auto w-full max-w-[1120px]">{children}</div>}
+          </main>
         </div>
-      </header>
 
-      <main
-        id="fancode-main"
-        className={`app-main${flush ? ' is-flush' : ''}`}
-        tabIndex={-1}
-      >
-        {children}
-      </main>
-
-      <div className="mobile-tabbar">
-        <TabBar
-          aria-label="移动导航"
-          value={activeTab}
-          link={TabLink}
-          items={navItems
-            .filter((item) => item.value !== 'playground')
-            .map((item) => ({
-              value: item.value,
-              label: item.label,
-              icon: item.icon,
-              href: item.to,
-            }))}
-        />
+        {paletteEnabled && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onCapture={() => setCaptureOpen(true)} />}
+        {captureEnabled && <QuickCapture open={captureOpen} onOpenChange={setCaptureOpen} />}
       </div>
-
-      <CommandPalette
-        open={palette}
-        onOpenChange={setPalette}
-        onCapture={() => openCaptureAs('note')}
-        onOpenPrefs={() => navigate('/settings')}
-      />
-      <QuickCapture open={capture} onOpenChange={setCapture} initialMode={captureMode} />
-    </div>
+    </TooltipProvider>
   )
 }

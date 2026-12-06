@@ -1,274 +1,281 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useMemo } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from 'recharts'
 import AppShell from '../components/AppShell'
+import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
-import Panel from '../components/Panel'
-import { ActivityHeatmap, TagBars, WeekBars } from '../components/Charts'
-import { categoryStats, dsStats, monthStats, summaryMetrics, weekStats } from '../lib/data'
+import { Badge } from '../components/ui'
 import { useStore } from '../lib/store'
-import './overview.css'
-import './stats.css'
-
-const hours = [
-  0, 0, 0, 0, 0, 0, 2, 8, 14, 26, 58, 42, 24, 38, 62, 78, 51, 34, 29, 47, 84, 66, 31, 12,
-]
-const maxHour = Math.max(...hours)
+import { cn } from '../lib/utils'
 
 const tabs = [
-  { to: '/stats', label: '总览', key: 'overview' },
-  { to: '/stats/skills', label: '能力分布', key: 'skills' },
+  { to: '/stats', label: '总览与分布', key: 'overview' },
   { to: '/stats/review', label: '复习队列', key: 'review' },
-  { to: '/stats/history', label: '历史', key: 'history' },
+  { to: '/stats/history', label: '真实运行历史', key: 'history' },
 ]
-
-function tabKey(pathname: string) {
-  if (pathname.startsWith('/stats/skills')) return 'skills'
-  if (pathname.startsWith('/stats/review')) return 'review'
-  if (pathname.startsWith('/stats/history')) return 'history'
-  return 'overview'
-}
 
 export default function StatsPage() {
   const { pathname } = useLocation()
-  const active = tabKey(pathname)
-  const { problems, notes, actionHistory } = useStore()
-  const done = problems.filter((p) => p.status === '已完成').length
-  const review = problems.filter((p) => p.status === '需复习').length
-  const practiced = problems.filter((p) => p.attempts > 0).length
-  const totalAttempts = problems.reduce((sum, p) => sum + p.attempts, 0)
-  const totalFiles = problems.reduce((sum, p) => sum + p.files.length, 0)
-  const totalBoards = problems.reduce((sum, p) => sum + p.boards.length, 0)
-  const weak = [...categoryStats, ...dsStats]
-    .map((row) => ({ ...row, pct: row.total ? Math.round((row.done / row.total) * 100) : 0 }))
-    .sort((a, b) => a.pct - b.pct)
-    .slice(0, 5)
-  const queue = problems.filter((p) => p.status === '需复习' || p.status === '错题')
+  const navigate = useNavigate()
+  const { problems, notes, actionHistory, selectProblem } = useStore()
+
+  const activeTab = pathname.startsWith('/stats/review')
+    ? 'review'
+    : pathname.startsWith('/stats/history')
+      ? 'history'
+      : 'overview'
+
+  const stats = useMemo(() => {
+    const done = problems.filter((p) => p.status === '已完成').length
+    const inProgress = problems.filter((p) => p.status === '进行中').length
+    const review = problems.filter((p) => p.status === '需复习' || p.status === '错题').length
+    const totalAttempts = problems.reduce((s, p) => s + p.attempts, 0)
+    const allRuns = problems.flatMap((p) =>
+      p.runHistory.map((r) => ({ ...r, problemId: p.id, problemTitle: p.title })),
+    )
+    const passedRuns = allRuns.filter((r) => r.status === 'pass').length
+    const passRate = allRuns.length > 0 ? Math.round((passedRuns / allRuns.length) * 100) : null
+
+    const byDifficulty = (['简单', '中等', '困难'] as const).map((diff) => {
+      const group = problems.filter((p) => p.difficulty === diff)
+      return {
+        name: diff,
+        已完成: group.filter((p) => p.status === '已完成').length,
+        未完成: group.filter((p) => p.status !== '已完成').length,
+      }
+    })
+
+    const tagMap = new Map<string, { name: string; 已完成: number; 未完成: number }>()
+    for (const p of problems) {
+      for (const tag of p.tags) {
+        const cur = tagMap.get(tag) ?? { name: tag, 已完成: 0, 未完成: 0 }
+        if (p.status === '已完成') cur.已完成 += 1
+        else cur.未完成 += 1
+        tagMap.set(tag, cur)
+      }
+    }
+    const byTag = Array.from(tagMap.values())
+      .sort((a, b) => b.已完成 + b.未完成 - (a.已完成 + a.未完成))
+      .slice(0, 8)
+
+    const totalFiles = problems.reduce((s, p) => s + p.files.length, 0)
+    const totalBoards = problems.reduce((s, p) => s + p.boards.length, 0)
+
+    return {
+      done,
+      inProgress,
+      review,
+      totalAttempts,
+      allRuns,
+      passRate,
+      byDifficulty,
+      byTag,
+      totalFiles,
+      totalBoards,
+    }
+  }, [problems])
+
+  const reviewQueue = problems.filter((p) => p.status === '需复习' || p.status === '错题' || p.nextReview)
 
   return (
-    <AppShell>
-      <PageHeader
-        title="学习统计"
-        description="学习投入、能力分布与复习节奏"
-        tabs={
-          <>
-            {tabs.map((tab) => (
-              <Link
-                key={tab.key}
-                to={tab.to}
-                className="st-tab"
-                data-active={active === tab.key ? '' : undefined}
-                aria-current={active === tab.key ? 'page' : undefined}
-              >
-                {tab.label}
-              </Link>
-            ))}
-          </>
-        }
-      />
+    <ModuleGuard moduleId="stats">
+      <AppShell>
+        <PageHeader
+          title="学习统计"
+          tabs={
+            <>
+              {tabs.map((t) => {
+                const isActive = activeTab === t.key
+                return (
+                  <Link
+                    key={t.key}
+                    to={t.to}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'relative px-3 py-2 text-[12.5px] font-medium no-underline transition-colors',
+                      isActive
+                        ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                    )}
+                  >
+                    {t.label}
+                  </Link>
+                )
+              })}
+            </>
+          }
+        />
 
-      <div className="st">
-        {active === 'overview' && (
-          <>
-            <Panel className="st-kpis">
-              <div>
-                <span>累计学习</span>
-                <strong className="num">
-                  {summaryMetrics.totalHours}
-                  <i>h</i>
-                </strong>
-              </div>
-              <div>
-                <span>今日</span>
-                <strong className="num">
-                  {summaryMetrics.todayMinutes}
-                  <i>m</i>
-                </strong>
-              </div>
-              <div>
-                <span>本周</span>
-                <strong className="num">
-                  {(summaryMetrics.weekMinutes / 60).toFixed(1)}
-                  <i>h</i>
-                </strong>
-              </div>
-              <div>
-                <span>连续</span>
-                <strong className="num">
-                  {summaryMetrics.streakDays}
-                  <i>天</i>
-                </strong>
-              </div>
-              <div>
-                <span>已完成</span>
-                <strong className="num">
-                  {done}
-                  <i>/ {problems.length}</i>
-                </strong>
-              </div>
-              <div>
-                <span>待复习</span>
-                <strong className="num">{review}</strong>
-              </div>
-            </Panel>
-
-            <Panel className="st-panel">
-              <div className="st-panel-head">
-                <b>学习活跃</b>
-                <span className="faint">最近 52 周</span>
-              </div>
-              <ActivityHeatmap />
-            </Panel>
-
-            <div className="st-row is-two">
-              <Panel className="st-panel">
-                <div className="st-panel-head">
-                  <b>最近七天</b>
-                  <span className="faint">目标 {summaryMetrics.weekGoal} 分钟 / 周</span>
+        {activeTab === 'overview' && (
+          <div className="space-y-5">
+            {/* Real KPI Strip */}
+            <div className="grid grid-cols-2 divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--muted)]">已完成</div>
+                <div className="mt-1 font-mono text-[20px] font-semibold num">
+                  {stats.done} <span className="text-[12px] font-normal text-[var(--muted)]">/ {problems.length}</span>
                 </div>
-                <WeekBars
-                  data={weekStats}
-                  goal={Math.round(summaryMetrics.weekGoal / 7)}
-                  height={132}
-                  width={470}
-                />
-              </Panel>
-              <Panel className="st-panel">
-                <div className="st-panel-head">
-                  <b>24 小时分布</b>
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--muted)]">进行中</div>
+                <div className="mt-1 font-mono text-[20px] font-semibold num">{stats.inProgress}</div>
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--muted)]">待复习 / 错题</div>
+                <div className="mt-1 font-mono text-[20px] font-semibold num">{stats.review}</div>
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--muted)]">运行记录 / 通过率</div>
+                <div className="mt-1 font-mono text-[20px] font-semibold num">
+                  {stats.allRuns.length}{' '}
+                  <span className="text-[12px] font-normal text-[var(--muted)]">
+                    ({stats.passRate !== null ? `${stats.passRate}%` : '—'})
+                  </span>
                 </div>
-                <div className="st-hours">
-                  {hours.map((v, h) => (
-                    <div className="st-hour" key={h} title={`${h}:00 · ${v} 分钟`}>
-                      <div className="st-hour-track">
-                        <div
-                          className="st-hour-fill"
-                          style={{ height: `${Math.max(3, (v / maxHour) * 100)}%` }}
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--muted)]">学习资产</div>
+                <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--ink)] num">
+                  {stats.totalFiles} 文件 · {stats.totalBoards} 板 · {notes.length} 笔记
+                </div>
+              </div>
+            </div>
+
+            {/* Recharts Charts */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
+                <h2 className="mb-3 text-[13.5px] font-semibold text-[var(--ink)]">难度覆盖分布</h2>
+                <div className="h-[240px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={stats.byDifficulty} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <RechartsTooltip
+                        contentStyle={{
+                          background: 'var(--surface)',
+                          borderColor: 'var(--line)',
+                          borderRadius: '8px',
+                          fontSize: '12px',
+                          color: 'var(--ink)',
+                        }}
+                      />
+                      <Bar dataKey="已完成" stackId="a" fill="var(--accent)" radius={[0, 0, 4, 4]} />
+                      <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+
+              <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
+                <h2 className="mb-3 text-[13.5px] font-semibold text-[var(--ink)]">高频标签题量分布</h2>
+                {stats.byTag.length === 0 ? (
+                  <div className="flex h-[240px] items-center justify-center text-[12.5px] text-[var(--muted)]">
+                    暂无标签数据
+                  </div>
+                ) : (
+                  <div className="h-[240px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={stats.byTag} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+                        <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                        <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                        <RechartsTooltip
+                          contentStyle={{
+                            background: 'var(--surface)',
+                            borderColor: 'var(--line)',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            color: 'var(--ink)',
+                          }}
                         />
+                        <Bar dataKey="已完成" stackId="a" fill="var(--accent)" radius={[0, 0, 4, 4]} />
+                        <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'review' && (
+          <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
+            {reviewQueue.length === 0 ? (
+              <p className="py-12 text-center text-[13px] text-[var(--muted)]">目前没有标记为需复习或错题的题目。</p>
+            ) : (
+              <div className="divide-y divide-[var(--line)]">
+                {reviewQueue.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[12px] text-[var(--muted)]">#{p.id}</span>
+                        <span className="font-medium text-[var(--ink)]">{p.title}</span>
+                        <Badge tone="warn">{p.status}</Badge>
                       </div>
-                      {h % 4 === 0 && <span className="num">{h}</span>}
+                      <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+                        {p.reviewReason ?? p.nextReview ?? '建议重做关键边界用例'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selectProblem(p.id)
+                        navigate(`/workspace/${p.id}`)
+                      }}
+                      className="shrink-0 text-[12.5px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer"
+                    >
+                      去重做 →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'history' && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <h2 className="mb-3 text-[14px] font-semibold text-[var(--ink)]">运行评测流水</h2>
+              {stats.allRuns.length === 0 ? (
+                <p className="py-8 text-center text-[12.5px] text-[var(--muted)]">暂无运行记录。</p>
+              ) : (
+                <div className="divide-y divide-[var(--line)]">
+                  {stats.allRuns.slice(0, 15).map((r) => (
+                    <div key={r.id} className="flex items-center justify-between py-2 text-[12.5px]">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-[var(--ink)]">
+                          #{r.problemId} {r.problemTitle}
+                        </div>
+                        <div className="text-[11px] text-[var(--muted)]">
+                          {r.isoDate ? `${r.isoDate} ` : ''}{r.at} · {r.ms} ms · {r.mem}
+                        </div>
+                      </div>
+                      <Badge tone={r.status === 'pass' ? 'ok' : 'bad'}>
+                        {r.status === 'compile_error' ? '编译错误' : `${r.passed}/${r.total}`}
+                      </Badge>
                     </div>
                   ))}
                 </div>
-              </Panel>
-            </div>
-          </>
-        )}
+              )}
+            </section>
 
-        {active === 'skills' && (
-          <>
-            <div className="st-row is-two">
-              <Panel className="st-panel">
-                <div className="st-panel-head">
-                  <b>算法覆盖</b>
-                </div>
-                <TagBars rows={categoryStats} />
-              </Panel>
-              <Panel className="st-panel">
-                <div className="st-panel-head">
-                  <b>数据结构覆盖</b>
-                </div>
-                <TagBars rows={dsStats} />
-              </Panel>
-            </div>
-            <div className="st-row is-two">
-              <Panel className="st-panel">
-                <div className="st-panel-head">
-                  <b>优先复习</b>
-                </div>
-                <ul className="st-weak">
-                  {weak.map((row) => (
-                    <li key={row.name}>
-                      <span>{row.name}</span>
-                      <span className="st-weak-track">
-                        <i style={{ width: `${row.pct}%` }} />
-                      </span>
-                      <b className="num">{row.pct}%</b>
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
-              <Panel className="st-panel">
-                <div className="st-panel-head">
-                  <b>资产</b>
-                </div>
-                <div className="st-assets">
-                  <span>
-                    文件 <b className="num">{totalFiles}</b>
-                  </span>
-                  <span>
-                    画板 <b className="num">{totalBoards}</b>
-                  </span>
-                  <span>
-                    笔记 <b className="num">{notes.length}</b>
-                  </span>
-                  <span>
-                    练习{' '}
-                    <b className="num">
-                      {practiced} / {totalAttempts} 次
-                    </b>
-                  </span>
-                </div>
-              </Panel>
-            </div>
-          </>
-        )}
-
-        {active === 'review' && (
-          <Panel className="st-panel">
-            <div className="st-panel-head">
-              <b>复习队列</b>
-              <span className="faint">{queue.length} 个待复习工作空间</span>
-            </div>
-            <ul className="st-queue">
-              {queue.map((problem) => (
-                <li key={problem.id}>
-                  <Link to={`/workspace/${problem.id}`}>
-                    <b>{problem.title}</b>
-                    <span>
-                      #{problem.id} · {problem.reviewReason ?? '标记为待复习'} ·{' '}
-                      {problem.nextReview ?? '未排期'}
-                    </span>
-                  </Link>
-                  <span className="st-queue-status">{problem.status}</span>
-                </li>
-              ))}
-              {queue.length === 0 && <li className="st-queue-empty">队列为空，去刷题吧。</li>}
-            </ul>
-          </Panel>
-        )}
-
-        {active === 'history' && (
-          <>
-            <Panel className="st-panel">
-              <div className="st-panel-head">
-                <b>完成趋势</b>
-                <span className="faint">近四周</span>
-              </div>
-              <WeekBars
-                data={monthStats.map((m, i) => ({ day: m.day, minutes: [4, 6, 5, 9][i] }))}
-                unitSuffix="题"
-                label="近四周完成题数"
-                height={140}
-                width={620}
-              />
-            </Panel>
-            <Panel className="st-panel">
-              <div className="st-panel-head">
-                <b>最近操作</b>
-                <span className="faint">最近 {Math.min(actionHistory.length, 12)} 条</span>
-              </div>
-              <ul className="st-history">
-                {actionHistory.slice(0, 12).map((item) => (
-                  <li key={item.id}>
-                    <span>{item.label}</span>
-                    <span className="num">{item.at}</span>
-                  </li>
+            <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <h2 className="mb-3 text-[14px] font-semibold text-[var(--ink)]">操作历史</h2>
+              <div className="divide-y divide-[var(--line)]">
+                {actionHistory.map((act) => (
+                  <div key={act.id} className="flex items-center justify-between py-2 text-[12.5px]">
+                    <span className="truncate text-[var(--ink-2)]">{act.label}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-[var(--faint)] num">{act.at}</span>
+                  </div>
                 ))}
-                {actionHistory.length === 0 && <li className="st-queue-empty">还没有记录。</li>}
-              </ul>
-            </Panel>
-          </>
+              </div>
+            </section>
+          </div>
         )}
-      </div>
-    </AppShell>
+      </AppShell>
+    </ModuleGuard>
   )
 }

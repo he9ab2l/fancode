@@ -32,6 +32,7 @@ export interface TestCase {
 export interface RunHistoryItem {
   id: string
   at: string
+  isoDate?: string
   status: 'pass' | 'fail' | 'compile_error'
   passed: number
   total: number
@@ -132,7 +133,14 @@ export interface CanvasBoard {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
   strokes: CanvasStroke[]
-  historySnapshots: { savedAt: string; nodes: CanvasNode[]; edges: CanvasEdge[]; strokes: CanvasStroke[] }[]
+  sceneData?: string
+  historySnapshots: {
+    savedAt: string
+    nodes: CanvasNode[]
+    edges: CanvasEdge[]
+    strokes: CanvasStroke[]
+    sceneData?: string
+  }[]
 }
 
 export interface ProblemEntry {
@@ -212,6 +220,7 @@ export interface StudyTask {
 export interface ActionHistoryItem {
   id: string
   at: string
+  isoDate?: string
   label: string
   route: string
 }

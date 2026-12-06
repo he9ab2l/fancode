@@ -1,366 +1,296 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Modal, SearchField } from './ui'
-import { useStore } from '../lib/store'
+import { Command } from 'cmdk'
+import Fuse from 'fuse.js'
 import {
-  BugIcon,
-  CanvasIcon,
-  ClockIcon,
-  CodeIcon,
-  FileIcon,
-  LibraryIcon,
-  NoteIcon,
-  OverviewIcon,
-  PlayIcon,
-  PlusIcon,
-  SettingsIcon,
-  SparkleIcon,
-  StarIcon,
-} from './Icons'
+  BookOpen,
+  Bug,
+  Code2,
+  Compass,
+  PenTool,
+  Play,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Star,
+} from 'lucide-react'
+import { getOrderedNavModules, isModuleEnabled } from '../core/config'
+import { useStore } from '../lib/store'
+import { useConfigStore } from '../stores/useConfigStore'
+import { Dialog, DialogContent, DialogTitle } from './ui'
 
-type PaletteGroup = '最近与收藏' | '页面' | '编码台操作' | '题目与文件' | '知识库' | '操作历史'
-
-type PaletteItem = {
+interface SearchEntry {
   id: string
-  label: string
+  group: '导航' | '编码台' | '题目' | '知识库'
+  title: string
   hint: string
-  group: PaletteGroup
-  icon: JSX.Element
+  keywords: string[]
   run: () => void
+  kind: 'nav' | 'action' | 'problem' | 'note' | 'star'
 }
 
 export default function CommandPalette({
   open,
   onOpenChange,
   onCapture,
-  onOpenPrefs,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onCapture: () => void
-  onOpenPrefs: () => void
 }) {
   const navigate = useNavigate()
+  const config = useConfigStore((s) => s.config)
   const {
     problems,
     notes,
-    recentIds,
-    actionHistory,
+    activeProblem,
     selectProblem,
-    setActiveFileId,
-    setActiveBoard,
     setShowCanvas,
     setShowDebug,
     setShowAi,
     runActiveProblem,
-    showCanvas,
-    showDebug,
-    showAi,
   } = useStore()
   const [query, setQuery] = useState('')
-  const [cursor, setCursor] = useState(0)
 
   useEffect(() => {
-    if (open) {
-      setQuery('')
-      setCursor(0)
-    }
+    if (open) setQuery('')
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onOpenChange(false)
-      }
-    }
-    window.addEventListener('keydown', onEsc, true)
-    return () => window.removeEventListener('keydown', onEsc, true)
-  }, [open, onOpenChange])
-
-  const items = useMemo<PaletteItem[]>(() => {
+  const entries = useMemo<SearchEntry[]>(() => {
     const go = (to: string) => () => {
       navigate(to)
       onOpenChange(false)
     }
 
-    const favAndRecent: PaletteItem[] = [
-      ...problems
-        .filter((p) => p.starred || recentIds.slice(0, 3).includes(p.id))
-        .slice(0, 4)
-        .map((p) => ({
-          id: `fav-${p.id}`,
-          label: `#${p.id} ${p.title}`,
-          hint: p.starred ? '已收藏' : '最近打开',
-          group: '最近与收藏' as const,
-          icon: p.starred ? <StarIcon filled size={14} /> : <ClockIcon size={14} />,
-          run: () => {
-            selectProblem(p.id)
-            navigate('/workspace')
-            onOpenChange(false)
-          },
-        })),
+    const navEntries: SearchEntry[] = [
+      ...getOrderedNavModules(config).map((mod) => ({
+        id: `nav-${mod.id}`,
+        group: '导航' as const,
+        title: mod.label,
+        hint: mod.route ?? '/overview',
+        keywords: [mod.id, mod.description],
+        kind: 'nav' as const,
+        run: go(mod.id === 'workspace' ? `/workspace/${activeProblem.id}` : (mod.route ?? '/overview')),
+      })),
+      {
+        id: 'nav-settings',
+        group: '导航',
+        title: '设置与模块定制',
+        hint: '/settings',
+        keywords: ['config', 'theme', 'module', '开关'],
+        kind: 'nav',
+        run: go('/settings'),
+      },
     ]
 
-    const pages: PaletteItem[] = [
-      { id: 'nav-overview', label: '概览仪表盘', hint: '/overview', group: '页面', icon: <OverviewIcon />, run: go('/overview') },
-      { id: 'nav-workspace', label: '编码与画板工作台', hint: '/workspace', group: '页面', icon: <CodeIcon />, run: go('/workspace') },
-      { id: 'nav-problems', label: '题目管理', hint: '/problems', group: '页面', icon: <LibraryIcon />, run: go('/problems') },
-      { id: 'nav-notes', label: '知识库与统计', hint: '/notes', group: '页面', icon: <NoteIcon />, run: go('/notes') },
-    ]
-
-    const actions: PaletteItem[] = [
+    const actionEntries: SearchEntry[] = [
       {
         id: 'act-run',
-        label: '运行当前题目用例',
-        hint: '编码台',
-        group: '编码台操作',
-        icon: <PlayIcon />,
+        group: '编码台',
+        title: `运行 #${activeProblem.id} ${activeProblem.title}`,
+        hint: '⌘Enter',
+        keywords: ['run', 'execute', '编译'],
+        kind: 'action',
         run: () => {
-          navigate('/workspace')
           runActiveProblem()
+          navigate(`/workspace/${activeProblem.id}`)
           onOpenChange(false)
         },
       },
-      {
+    ]
+
+    if (isModuleEnabled(config, 'tool-canvas')) {
+      actionEntries.push({
         id: 'act-canvas',
-        label: showCanvas ? '隐藏思维画板' : '展开思维画板',
+        group: '编码台',
+        title: '打开 Excalidraw 思维画板',
         hint: '画板',
-        group: '编码台操作',
-        icon: <CanvasIcon />,
+        keywords: ['excalidraw', 'canvas', 'draw'],
+        kind: 'action',
         run: () => {
-          navigate('/workspace')
-          setShowCanvas(!showCanvas)
+          setShowCanvas(true)
+          setShowDebug(false)
+          setShowAi(false)
+          navigate(`/workspace/${activeProblem.id}`)
           onOpenChange(false)
         },
-      },
-      {
+      })
+    }
+
+    if (isModuleEnabled(config, 'tool-debug')) {
+      actionEntries.push({
         id: 'act-debug',
-        label: showDebug ? '关闭调试辅助' : '开启调试辅助',
-        hint: '调试',
-        group: '编码台操作',
-        icon: <BugIcon />,
+        group: '编码台',
+        title: '打开调试与代码理解',
+        hint: '步进 · 变量',
+        keywords: ['debug', 'trace', 'step'],
+        kind: 'action',
         run: () => {
-          navigate('/workspace')
-          setShowDebug(!showDebug)
+          setShowDebug(true)
+          setShowCanvas(false)
+          setShowAi(false)
+          navigate(`/workspace/${activeProblem.id}`)
           onOpenChange(false)
         },
-      },
-      {
+      })
+    }
+
+    if (isModuleEnabled(config, 'tool-ai')) {
+      actionEntries.push({
         id: 'act-ai',
-        label: showAi ? '关闭 AI 代码辅助' : '开启 AI 代码辅助',
-        hint: 'AI',
-        group: '编码台操作',
-        icon: <SparkleIcon />,
+        group: '编码台',
+        title: '打开 AI 副驾驶走查',
+        hint: '报错 · 复杂度',
+        keywords: ['ai', 'walkthrough', 'explain'],
+        kind: 'action',
         run: () => {
-          navigate('/workspace')
-          setShowAi(!showAi)
+          setShowAi(true)
+          setShowCanvas(false)
+          setShowDebug(false)
+          navigate(`/workspace/${activeProblem.id}`)
           onOpenChange(false)
         },
-      },
-      {
+      })
+    }
+
+    if (isModuleEnabled(config, 'util-capture')) {
+      actionEntries.push({
         id: 'act-capture',
-        label: '快速创建（笔记 / 任务 / 文件 / 画板）',
+        group: '编码台',
+        title: '快速新建笔记 / 任务 / 文件',
         hint: '⌘J',
-        group: '编码台操作',
-        icon: <PlusIcon />,
+        keywords: ['new', 'create', 'capture'],
+        kind: 'action',
         run: () => {
           onOpenChange(false)
           onCapture()
         },
-      },
-      {
-        id: 'act-prefs',
-        label: '设置、快捷键与 JSON 备份恢复',
-        hint: '设置',
-        group: '编码台操作',
-        icon: <SettingsIcon />,
-        run: () => {
-          onOpenChange(false)
-          onOpenPrefs()
-        },
-      },
-    ]
+      })
+    }
 
-    const probItems: PaletteItem[] = problems.flatMap((p) => [
-      {
-        id: `prob-${p.id}`,
-        label: `#${p.id} ${p.title}`,
-        hint: `${p.source} · ${p.difficulty}`,
-        group: '题目与文件' as const,
-        icon: <CodeIcon />,
-        run: () => {
-          selectProblem(p.id)
-          navigate('/workspace')
-          onOpenChange(false)
-        },
+    const problemEntries: SearchEntry[] = problems.map((p) => ({
+      id: `prob-${p.id}`,
+      group: '题目',
+      title: `#${p.id} ${p.title}`,
+      hint: `${p.difficulty} · ${p.status}`,
+      keywords: [p.slug, p.source, ...p.tags],
+      kind: p.starred ? 'star' : 'problem',
+      run: () => {
+        selectProblem(p.id)
+        navigate(`/workspace/${p.id}`)
+        onOpenChange(false)
       },
-      ...p.files.map((f) => ({
-        id: `file-${p.id}-${f.id}`,
-        label: `${f.folder}/${f.name}`,
-        hint: `#${p.id}`,
-        group: '题目与文件' as const,
-        icon: <FileIcon size={14} />,
-        run: () => {
-          selectProblem(p.id)
-          setActiveFileId(f.id)
-          navigate('/workspace')
-          onOpenChange(false)
-        },
-      })),
-      ...p.boards.map((b) => ({
-        id: `board-${p.id}-${b.id}`,
-        label: `画板 · ${b.name}`,
-        hint: `#${p.id}`,
-        group: '题目与文件' as const,
-        icon: <CanvasIcon size={14} />,
-        run: () => {
-          selectProblem(p.id)
-          setActiveBoard(p.id, b.id)
-          setShowCanvas(true)
-          navigate('/workspace')
-          onOpenChange(false)
-        },
-      })),
-    ])
-
-    const knowledgeItems: PaletteItem[] = [
-      ...notes.map((n) => ({
-        id: `note-${n.id}`,
-        label: n.title,
-        hint: n.category,
-        group: '知识库' as const,
-        icon: <NoteIcon />,
-        run: go('/notes'),
-      })),
-    ]
-
-    const historyItems: PaletteItem[] = actionHistory.slice(0, 4).map((h) => ({
-      id: `hist-${h.id}`,
-      label: h.label,
-      hint: h.at,
-      group: '操作历史',
-      icon: <ClockIcon size={14} />,
-      run: go(h.route),
     }))
 
-    return [...favAndRecent, ...pages, ...actions, ...probItems, ...knowledgeItems, ...historyItems]
+    const noteEntries: SearchEntry[] = isModuleEnabled(config, 'notes')
+      ? notes.map((n) => ({
+          id: `note-${n.id}`,
+          group: '知识库',
+          title: n.title,
+          hint: n.category,
+          keywords: [...n.tags, n.body.slice(0, 60)],
+          kind: 'note',
+          run: go(`/notes/${n.id}`),
+        }))
+      : []
+
+    return [...actionEntries, ...navEntries, ...problemEntries, ...noteEntries]
   }, [
+    config,
     problems,
     notes,
-    recentIds,
-    actionHistory,
+    activeProblem,
     navigate,
     onOpenChange,
     onCapture,
-    onOpenPrefs,
     selectProblem,
-    setActiveFileId,
-    setActiveBoard,
     setShowCanvas,
     setShowDebug,
     setShowAi,
     runActiveProblem,
-    showCanvas,
-    showDebug,
-    showAi,
   ])
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return items.slice(0, 18)
-    return items.filter(
-      (i) => i.label.toLowerCase().includes(q) || i.hint.toLowerCase().includes(q) || i.group.includes(q),
-    )
-  }, [items, query])
+    const q = query.trim()
+    if (!q) return entries.slice(0, 14)
+    const fuse = new Fuse(entries, {
+      keys: ['title', 'hint', 'keywords'],
+      threshold: 0.38,
+    })
+    return fuse.search(q).map((r) => r.item).slice(0, 16)
+  }, [entries, query])
 
-  useEffect(() => {
-    setCursor(0)
-  }, [query])
-
-  const groups: PaletteGroup[] = ['最近与收藏', '页面', '编码台操作', '题目与文件', '知识库', '操作历史']
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      onOpenChange(false)
-      return
+  const groups = useMemo(() => {
+    const map = new Map<SearchEntry['group'], SearchEntry[]>()
+    for (const item of filtered) {
+      const list = map.get(item.group) ?? []
+      list.push(item)
+      map.set(item.group, list)
     }
-    if (!filtered.length) return
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setCursor((c) => (c + 1) % filtered.length)
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setCursor((c) => (c - 1 + filtered.length) % filtered.length)
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      filtered[cursor]?.run()
-    }
+    return Array.from(map.entries())
+  }, [filtered])
+
+  const renderIcon = (item: SearchEntry) => {
+    if (item.id === 'nav-settings') return <Settings className="h-3.5 w-3.5 text-[var(--muted)]" />
+    if (item.id === 'act-run') return <Play className="h-3.5 w-3.5 text-[var(--accent)]" />
+    if (item.id === 'act-canvas') return <PenTool className="h-3.5 w-3.5 text-[var(--muted)]" />
+    if (item.id === 'act-debug') return <Bug className="h-3.5 w-3.5 text-[var(--muted)]" />
+    if (item.id === 'act-ai') return <Sparkles className="h-3.5 w-3.5 text-[var(--muted)]" />
+    if (item.id === 'act-capture') return <Plus className="h-3.5 w-3.5 text-[var(--muted)]" />
+    if (item.kind === 'star') return <Star className="h-3.5 w-3.5 text-[var(--warn)]" />
+    if (item.kind === 'problem') return <Code2 className="h-3.5 w-3.5 text-[var(--muted)]" />
+    if (item.kind === 'note') return <BookOpen className="h-3.5 w-3.5 text-[var(--muted)]" />
+    return <Compass className="h-3.5 w-3.5 text-[var(--muted)]" />
   }
 
   return (
-    <Modal
-      open={open}
-      onOpenChange={onOpenChange}
-      title="全局搜索与命令"
-      size="sm"
-      closeButton={false}
-      className="palette-modal"
-    >
-      <div className="palette" onKeyDown={handleKeyDown}>
-        <SearchField
-          aria-label="搜索题目、代码、画板、笔记或命令"
-          placeholder="搜索题目、文件、画板、笔记或命令"
-          autoFocus
-          value={query}
-          onValueChange={setQuery}
-          trailing={
-            <button type="button" className="palette-kbd" aria-label="关闭命令面板" onClick={() => onOpenChange(false)}>
-              Esc
-            </button>
-          }
-        />
-        <div className="palette-list">
-          {groups.map((group) => {
-            const rows = filtered.filter((i) => i.group === group)
-            if (!rows.length) return null
-            return (
-              <section key={group}>
-                <h4>{group}</h4>
-                {rows.map((item) => {
-                  const idx = filtered.indexOf(item)
-                  return (
-                    <button
-                      key={item.id}
-                      className={`palette-row${idx === cursor ? ' is-selected' : ''}`}
-                      onClick={item.run}
-                      onMouseEnter={() => setCursor(idx)}
-                      type="button"
-                    >
-                      <span className="palette-ico">{item.icon}</span>
-                      <span className="palette-label">{item.label}</span>
-                      <span className="palette-hint">{item.hint}</span>
-                    </button>
-                  )
-                })}
-              </section>
-            )
-          })}
-          {filtered.length === 0 && (
-            <div className="palette-empty">
-              <b>没有匹配项</b>
-              <p>试试输入题号、代码文件名、画板、笔记或操作名称。</p>
-            </div>
-          )}
-        </div>
-        <div className="palette-foot">
-          <span>↑↓ 选择</span>
-          <span>↵ 执行</span>
-          <span>Esc 关闭</span>
-        </div>
-      </div>
-    </Modal>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="md" hideClose className="p-0">
+        <DialogTitle className="sr-only">全局命令面板</DialogTitle>
+        <Command shouldFilter={false} className="flex flex-col">
+          <div className="flex items-center gap-2 border-b border-[var(--line)] px-3.5 py-2.5">
+            <Search className="h-4 w-4 text-[var(--muted)]" />
+            <Command.Input
+              value={query}
+              onValueChange={setQuery}
+              placeholder="输入页面、题号、笔记或命令…"
+              autoFocus
+              className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
+            />
+            <kbd className="rounded border border-[var(--line)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--faint)]">
+              ESC
+            </kbd>
+          </div>
+          <Command.List className="max-h-[360px] overflow-y-auto overscroll-contain p-2">
+            {groups.length === 0 && (
+              <div className="py-10 text-center text-[13px] text-[var(--muted)]">没有匹配的页面、题目或命令</div>
+            )}
+            {groups.map(([groupName, items]) => (
+              <Command.Group
+                key={groupName}
+                heading={groupName}
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--faint)]"
+              >
+                {items.map((item) => (
+                  <Command.Item
+                    key={item.id}
+                    value={item.id}
+                    onSelect={() => item.run()}
+                    className="flex cursor-pointer items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-[13px] text-[var(--ink-2)] outline-none data-[selected=true]:bg-[var(--surface-2)] data-[selected=true]:text-[var(--ink)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      {renderIcon(item)}
+                      <span className="truncate">{item.title}</span>
+                    </span>
+                    <span className="ml-3 shrink-0 font-mono text-[11px] text-[var(--faint)]">{item.hint}</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            ))}
+          </Command.List>
+        </Command>
+      </DialogContent>
+    </Dialog>
   )
 }

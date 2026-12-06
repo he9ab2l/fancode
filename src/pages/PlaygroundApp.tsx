@@ -1,49 +1,18 @@
 import { useMemo, useState } from 'react'
-import { Button, Select } from '../components/ui'
+import { FileCode, Folder, GitCompare, Plus, Save, Trash2, X } from 'lucide-react'
 import AppShell from '../components/AppShell'
-import Panel from '../components/Panel'
-import { FileIcon, PlusIcon, SaveIcon, TrashIcon, CloseIcon } from '../components/Icons'
+import { CodeDiffViewer, CodeEditor } from '../components/CodeEditor'
+import ModuleGuard from '../components/ModuleGuard'
+import PageHeader from '../components/PageHeader'
+import { Button, Input, Select } from '../components/ui'
 import { useStore } from '../lib/store'
-import './playground.css'
-
-type DiffRow = { type: 'same' | 'add' | 'del'; text: string; left?: number; right?: number }
-
-function lineDiff(a: string, b: string): DiffRow[] {
-  const left = a.split('\n').slice(0, 400)
-  const right = b.split('\n').slice(0, 400)
-  const dp = Array.from({ length: left.length + 1 }, () =>
-    new Array<number>(right.length + 1).fill(0),
-  )
-  for (let i = left.length - 1; i >= 0; i -= 1) {
-    for (let j = right.length - 1; j >= 0; j -= 1) {
-      dp[i][j] = left[i] === right[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
-    }
-  }
-  const rows: DiffRow[] = []
-  let i = 0
-  let j = 0
-  while (i < left.length && j < right.length) {
-    if (left[i] === right[j]) {
-      rows.push({ type: 'same', text: left[i], left: i + 1, right: j + 1 })
-      i += 1
-      j += 1
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      rows.push({ type: 'del', text: left[i], left: i + 1 })
-      i += 1
-    } else {
-      rows.push({ type: 'add', text: right[j], right: j + 1 })
-      j += 1
-    }
-  }
-  while (i < left.length) rows.push({ type: 'del', text: left[i], left: ++i })
-  while (j < right.length) rows.push({ type: 'add', text: right[j], right: ++j })
-  return rows
-}
+import { cn } from '../lib/utils'
 
 export default function PlaygroundApp() {
   const {
     playgroundFiles,
     playgroundFolders,
+    playgroundVersions,
     createPlaygroundFile,
     updatePlaygroundFile,
     renamePlaygroundFile,
@@ -56,46 +25,33 @@ export default function PlaygroundApp() {
   const [tabs, setTabs] = useState<string[]>(playgroundFiles.slice(0, 2).map((f) => f.id))
   const [compareId, setCompareId] = useState('')
   const [compareOn, setCompareOn] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editName, setEditName] = useState('')
   const [creating, setCreating] = useState<'file' | 'folder' | null>(null)
   const [draftName, setDraftName] = useState('')
   const [draftFolder, setDraftFolder] = useState('')
-  const [savedAt, setSavedAt] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [savedNotice, setSavedNotice] = useState('')
 
   const active = playgroundFiles.find((f) => f.id === activeId) ?? playgroundFiles[0]
-  const other = playgroundFiles.find((f) => f.id === compareId)
+  const compareFile = playgroundFiles.find((f) => f.id === compareId) ?? playgroundFiles.find((f) => f.id !== active?.id)
 
   const groups = useMemo(() => {
     const map = new Map<string, typeof playgroundFiles>()
-    map.set(
-      '',
-      playgroundFiles.filter((f) => !f.folder),
-    )
-    playgroundFolders.forEach((folder) =>
-      map.set(
-        folder,
-        playgroundFiles.filter((f) => f.folder === folder),
-      ),
-    )
+    map.set('', playgroundFiles.filter((f) => !f.folder))
+    playgroundFolders.forEach((folder) => map.set(folder, playgroundFiles.filter((f) => f.folder === folder)))
     return Array.from(map.entries())
   }, [playgroundFiles, playgroundFolders])
 
   const openFile = (id: string) => {
     setActiveId(id)
-    setTabs((t) => (t.includes(id) ? t : [...t, id]))
+    setTabs((prev) => (prev.includes(id) ? prev : [...prev, id]))
   }
 
   const closeTab = (id: string) => {
+    if (tabs.length <= 1) return
     const next = tabs.filter((t) => t !== id)
     setTabs(next)
     if (activeId === id && next.length) setActiveId(next[next.length - 1])
-  }
-
-  const startCreate = (kind: 'file' | 'folder') => {
-    setCreating(kind)
-    setDraftName(kind === 'file' ? 'note.cpp' : '新分组')
-    setDraftFolder('')
   }
 
   const commitCreate = () => {
@@ -106,220 +62,237 @@ export default function PlaygroundApp() {
       createPlaygroundFolder(draftName)
     }
     setCreating(null)
+    setDraftName('')
   }
 
-  const save = () => {
+  const saveSnap = () => {
     if (!active) return
     savePlaygroundVersion(active.id)
-    setSavedAt('已保存')
-    window.setTimeout(() => setSavedAt(''), 1200)
+    setSavedNotice('已存快照')
+    window.setTimeout(() => setSavedNotice(''), 1400)
   }
 
   return (
-    <AppShell>
-      <div className="pg">
-        <div className="pg-head">
-          <div className="pg-title">
-            <FileIcon size={14} />
-            <h1>演草室</h1>
-          </div>
-          <div className="pg-actions">
-            <Button size="sm" icon={<PlusIcon size={13} />} onClick={() => startCreate('file')}>
-              新建文件
-            </Button>
-            <Button
-              size="sm"
-              variant={compareOn ? 'filled' : 'glass'}
-              disabled={playgroundFiles.length < 2}
-              onClick={() => {
-                setCompareOn((v) => !v)
-                if (!compareId)
-                  setCompareId(playgroundFiles.find((f) => f.id !== activeId)?.id ?? '')
-              }}
-            >
-              对照
-            </Button>
-            <Button size="sm" icon={<SaveIcon size={13} />} onClick={save}>
-              {savedAt || '保存版本'}
-            </Button>
-          </div>
-        </div>
+    <ModuleGuard moduleId="playground">
+      <AppShell>
+        <PageHeader
+          title="演草室"
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCreating('file')
+                  setDraftName('draft.cpp')
+                  setDraftFolder('')
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>新建文件</span>
+              </Button>
+              <Button
+                size="sm"
+                variant={compareOn ? 'primary' : 'outline'}
+                disabled={playgroundFiles.length < 2}
+                onClick={() => {
+                  setCompareOn((v) => !v)
+                  if (!compareId) {
+                    setCompareId(playgroundFiles.find((f) => f.id !== active?.id)?.id ?? '')
+                  }
+                }}
+              >
+                <GitCompare className="h-3.5 w-3.5" />
+                <span>{compareOn ? '退出 Diff' : '对照 Diff'}</span>
+              </Button>
+              <Button size="sm" variant="secondary" onClick={saveSnap}>
+                <Save className="h-3.5 w-3.5" />
+                <span>{savedNotice || `保存快照 (${playgroundVersions.length})`}</span>
+              </Button>
+            </>
+          }
+        />
 
-        <Panel className="pg-body">
-          <aside className="pg-tree">
-            <div className="pg-tree-head">
-              文件
+        <div className="grid min-h-[560px] grid-cols-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] lg:grid-cols-[230px_minmax(0,1fr)]">
+          {/* Left File Tree */}
+          <aside className="border-b border-[var(--line)] p-3 lg:border-b-0 lg:border-r">
+            <div className="mb-2 flex items-center justify-between text-[12px] font-medium text-[var(--muted)]">
+              <span>演草文件</span>
               <button
                 type="button"
-                className="pg-tree-add"
                 aria-label="新建分组"
-                title="新建分组"
-                onClick={() => startCreate('folder')}
+                onClick={() => {
+                  setCreating('folder')
+                  setDraftName('新分组')
+                }}
+                className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
               >
-                <PlusIcon size={12} />
+                <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
+
             {creating && (
-              <div className="pg-create">
-                <input
+              <div className="mb-3 space-y-1.5 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2">
+                <Input
                   autoFocus
                   value={draftName}
-                  aria-label="名称"
                   onChange={(e) => setDraftName(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') commitCreate()
                     if (e.key === 'Escape') setCreating(null)
                   }}
+                  className="h-7 text-xs"
                 />
                 {creating === 'file' && (
                   <Select
-                    aria-label="分组"
-                    size="sm"
+                    aria-label="目标分组"
+                    size="xs"
                     value={draftFolder}
                     onValueChange={setDraftFolder}
                     items={[
                       { value: '', label: '根目录' },
                       ...playgroundFolders.map((f) => ({ value: f, label: f })),
                     ]}
+                    className="w-full"
                   />
                 )}
-                <button type="button" className="pg-mini" onClick={commitCreate}>
-                  确定
-                </button>
+                <div className="flex justify-end gap-1">
+                  <Button size="xs" variant="ghost" onClick={() => setCreating(null)}>取消</Button>
+                  <Button size="xs" variant="primary" onClick={commitCreate}>确定</Button>
+                </div>
               </div>
             )}
-            {groups.map(([folder, files]) => (
-              <div className="pg-group" key={folder || 'root'}>
-                <div className="pg-group-name">{folder || '根目录'}</div>
-                {files.map((f) => (
-                  <div
-                    key={f.id}
-                    className={`pg-file${f.id === activeId ? ' is-active' : ''}`}
-                    onDoubleClick={() => {
-                      setEditingId(f.id)
-                      setEditName(f.name)
-                    }}
-                  >
-                    <FileIcon size={12} />
-                    {editingId === f.id ? (
-                      <input
-                        autoFocus
-                        value={editName}
-                        aria-label="重命名文件"
-                        onChange={(e) => setEditName(e.target.value)}
-                        onBlur={() => {
-                          renamePlaygroundFile(f.id, editName)
-                          setEditingId(null)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
+
+            <div className="space-y-3 text-[12.5px]">
+              {groups.map(([folder, files]) => (
+                <div key={folder || 'root'} className="space-y-1">
+                  <div className="flex items-center gap-1.5 px-1 text-[11.5px] font-medium text-[var(--faint)]">
+                    <Folder className="h-3 w-3" />
+                    <span>{folder || '根目录'}</span>
+                  </div>
+                  {files.map((f) => (
+                    <div
+                      key={f.id}
+                      className={cn(
+                        'group flex items-center justify-between rounded-[var(--radius-sm)] px-2 py-1',
+                        f.id === active?.id
+                          ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                          : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/60',
+                      )}
+                    >
+                      {editingId === f.id ? (
+                        <Input
+                          autoFocus
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onBlur={() => {
                             renamePlaygroundFile(f.id, editName)
                             setEditingId(null)
-                          }
-                        }}
-                      />
-                    ) : (
-                      <button type="button" className="pg-file-name" onClick={() => openFile(f.id)}>
-                        {f.name}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="pg-file-del"
-                      aria-label={`删除 ${f.name}`}
-                      onClick={() => {
-                        deletePlaygroundFile(f.id)
-                        closeTab(f.id)
-                      }}
-                    >
-                      <TrashIcon size={11} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </aside>
-
-          <div className="pg-main">
-            <div className="pg-tabs" role="tablist">
-              {tabs.map((id, idx) => {
-                const f = playgroundFiles.find((x) => x.id === id)
-                if (!f) return null
-                return (
-                  <div
-                    key={id}
-                    className={`pg-tab${id === activeId ? ' is-active' : ''}`}
-                    draggable
-                    onDragStart={(e) => e.dataTransfer.setData('text/plain', String(idx))}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      const from = Number(e.dataTransfer.getData('text/plain'))
-                      if (Number.isNaN(from)) return
-                      const next = [...tabs]
-                      const [moved] = next.splice(from, 1)
-                      next.splice(idx, 0, moved)
-                      setTabs(next)
-                    }}
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={id === activeId}
-                      onClick={() => setActiveId(id)}
-                    >
-                      {f.name}
-                    </button>
-                    <button
-                      type="button"
-                      className="pg-tab-x"
-                      aria-label={`关闭 ${f.name}`}
-                      onClick={() => closeTab(id)}
-                    >
-                      <CloseIcon size={10} />
-                    </button>
-                  </div>
-                )
-              })}
-              <span className="pg-save-state">{savedAt || '本地自动保存'}</span>
-            </div>
-
-            {compareOn && other ? (
-              <div className="pg-compare">
-                <div className="pg-compare-head">
-                  <code>{active?.name}</code>
-                  <span className="faint">→</span>
-                  <Select
-                    aria-label="对照文件"
-                    size="sm"
-                    value={compareId}
-                    onValueChange={setCompareId}
-                    items={playgroundFiles
-                      .filter((f) => f.id !== activeId)
-                      .map((f) => ({ value: f.id, label: f.name }))}
-                  />
-                </div>
-                <div className="pg-diff">
-                  {lineDiff(active?.content ?? '', other.content).map((row, i) => (
-                    <div key={`${row.type}-${i}`} className={`pg-diff-row is-${row.type}`}>
-                      <span className="num">{row.left ?? ''}</span>
-                      <span className="num">{row.right ?? ''}</span>
-                      <code>{row.text || ' '}</code>
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              renamePlaygroundFile(f.id, editName)
+                              setEditingId(null)
+                            }
+                          }}
+                          className="h-6 text-xs"
+                        />
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openFile(f.id)}
+                            onDoubleClick={() => {
+                              setEditingId(f.id)
+                              setEditName(f.name)
+                            }}
+                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+                          >
+                            <FileCode className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                            <span className="truncate">{f.name}</span>
+                          </button>
+                          {playgroundFiles.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label={`删除 ${f.name}`}
+                              onClick={() => deletePlaygroundFile(f.id)}
+                              className="opacity-0 group-hover:opacity-100 text-[var(--faint)] hover:text-[var(--bad)] cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   ))}
                 </div>
+              ))}
+            </div>
+          </aside>
+
+          {/* Right Editor / Diff */}
+          <div className="flex min-w-0 flex-col">
+            <div className="flex h-9 items-center justify-between border-b border-[var(--line)] px-2.5">
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {tabs.map((id) => {
+                  const f = playgroundFiles.find((x) => x.id === id)
+                  if (!f) return null
+                  return (
+                    <div
+                      key={id}
+                      className={cn(
+                        'flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[12px]',
+                        id === active?.id ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
+                      )}
+                    >
+                      <button type="button" onClick={() => setActiveId(id)} className="cursor-pointer">
+                        {f.name}
+                      </button>
+                      {tabs.length > 1 && (
+                        <button type="button" aria-label={`关闭 ${f.name}`} onClick={() => closeTab(id)} className="cursor-pointer">
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
-            ) : (
-              <textarea
-                className="pg-editor"
-                value={active?.content ?? ''}
-                onChange={(e) => active && updatePlaygroundFile(active.id, e.target.value)}
-                spellCheck={false}
-                aria-label={`${active?.name ?? '演草'} 内容`}
-              />
-            )}
+
+              {compareOn && playgroundFiles.length >= 2 && (
+                <div className="flex items-center gap-2 text-[12px]">
+                  <span className="text-[var(--muted)]">基准对照:</span>
+                  <Select
+                    aria-label="选择对照文件"
+                    size="xs"
+                    value={compareFile?.id ?? ''}
+                    onValueChange={setCompareId}
+                    items={playgroundFiles
+                      .filter((f) => f.id !== active?.id)
+                      .map((f) => ({ value: f.id, label: f.name }))}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="min-h-[520px] flex-1">
+              {active && compareOn && compareFile ? (
+                <CodeDiffViewer
+                  original={compareFile.content}
+                  modified={active.content}
+                  language={active.lang}
+                />
+              ) : active ? (
+                <CodeEditor
+                  value={active.content}
+                  language={active.lang}
+                  onChange={(val) => updatePlaygroundFile(active.id, val)}
+                  onSaveShortcut={saveSnap}
+                />
+              ) : null}
+            </div>
           </div>
-        </Panel>
-      </div>
-    </AppShell>
+        </div>
+      </AppShell>
+    </ModuleGuard>
   )
 }

@@ -1,357 +1,109 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Button, Modal, ModalBody, Sheet } from '../components/ui'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Code2, Monitor, Moon, Sun } from 'lucide-react'
+import { Button } from '../components/ui'
 import { useStore } from '../lib/store'
-import { ArrowRightIcon, ChevronRightIcon, Mark, MoonIcon, SunIcon } from '../components/Icons'
-import './landing.css'
+import { useConfigStore } from '../stores/useConfigStore'
 
-const repoUrl = 'https://github.com/he9ab2l/fancode'
-
-const navLinks = [
-  { href: '#workspace-flow', label: '同屏工作流' },
-  { href: '#surfaces', label: '界面结构' },
-  { href: '#boundary', label: '原型边界' },
-]
-
-const workflowPoints = [
-  {
-    title: '代码、画板、调试与 AI 同屏联动',
-    body: '右侧直接拖拽数据结构与手绘推演，配合条件断点、时间轴回退、9 类结构可视化与逐行 AI 解析，思路永不中断。',
-  },
-  {
-    title: '多文件 IDE 与五标签运行底座',
-    body: '内置文件树、快照版本恢复、语法补全与格式化，用例批测、标准输入、实时诊断与编译参数就地完成。',
-  },
-  {
-    title: '题库、知识库与学习记录闭环',
-    body: '手动、智能拆解或 Markdown 录题，笔记与模板随题沉淀，活跃日历、待办清单与统计页记录每一次推进。',
-  },
-]
-
-const surfaces = [
-  {
-    to: '/workspace',
-    title: '编码台',
-    caption: '多文件编辑、自由画板、调试时间轴与 AI 辅助同屏完成',
-    shotLight: '/shots/workspace.webp',
-    shotDark: '/shots/workspace-dark.webp',
-  },
-  {
-    to: '/overview',
-    title: '概览与计划',
-    caption: '继续最近代码与画板，打卡计划清单、活跃日历与学习总结',
-    shotLight: '/shots/overview.webp',
-    shotDark: '/shots/overview-dark.webp',
-  },
-  {
-    to: '/problems',
-    title: '题库管理',
-    caption: '自定义题单、星标编辑、多渠道导入与多解法版本对比',
-    shotLight: '/shots/problems.webp',
-    shotDark: '/shots/problems-dark.webp',
-  },
-  {
-    to: '/notes',
-    title: '知识库与统计',
-    caption: '分类笔记、Markdown 编辑、模板复用与学习数据记录',
-    shotLight: '/shots/notes.webp',
-    shotDark: '/shots/notes-dark.webp',
-  },
-]
-
-const boundaries = [
-  '云端 g++/clang 编译队列与沙盒资源隔离（当前运行为本地模拟）',
-  '跨设备账号与实时同步（当前工作区保存在浏览器本地，可导出 JSON）',
-  '基于真实调试器的指令级追踪（当前 Trace 为内置演示帧）',
+const modulesSummary = [
+  { label: '编码台', value: 'Monaco · C/C++ · DiffEditor' },
+  { label: '思维画板', value: 'Excalidraw · 题目关联快照' },
+  { label: '调试理解', value: '步进变量 · AI 逻辑走查' },
+  { label: '可调定制', value: '模块开关 · 配色 · 密度 · API' },
 ]
 
 export default function LandingApp() {
-  const navigate = useNavigate()
-  const { resolvedTheme, updatePrefs } = useStore()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [previewMode, setPreviewMode] = useState<'light' | 'dark'>('light')
-  const [zoomShot, setZoomShot] = useState<(typeof surfaces)[number] | null>(null)
+  const { activeProblem } = useStore()
+  const { config, resolvedTheme, updateConfig } = useConfigStore()
 
+  const primaryEntry =
+    config.defaultRoute === '/workspace' ? `/workspace/${activeProblem.id}` : config.defaultRoute
 
-  const toggleTheme = () => {
-    updatePrefs({ themeMode: resolvedTheme === 'dark' ? 'light' : 'dark' })
+  const cycleTheme = () => {
+    const next = config.themeMode === 'light' ? 'dark' : config.themeMode === 'dark' ? 'system' : 'light'
+    updateConfig({ themeMode: next })
   }
 
   return (
-    <div className="ld-page">
-      <a className="skip-link" href="#ld-main">
-        跳到内容
-      </a>
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
+      <header className="border-b border-[var(--line)] bg-[var(--surface)]">
+        <div className="mx-auto flex h-13 max-w-[1000px] items-center justify-between px-5">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
+              <Code2 className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-[14px] font-semibold tracking-[-0.01em]">{config.brandName}</span>
+          </div>
 
-      <header className="ld-nav" role="banner">
-        <div className="ld-wrap">
-          <div className="ld-nav-inner">
-            <a className="ld-brand" href="#top">
-              <span className="ld-mark" aria-hidden="true">
-                <Mark size={16} />
-              </span>
-              <span>fancode</span>
-            </a>
-
-            <nav className="ld-links" aria-label="页面章节">
-              {navLinks.map((item) => (
-                <a key={item.href} href={item.href}>
-                  {item.label}
-                </a>
-              ))}
-            </nav>
-
-            <div className="ld-nav-actions">
-              <Button
-                size="sm"
-                icon={resolvedTheme === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />}
-                aria-label={resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
-                onClick={toggleTheme}
-              />
-              <Button size="sm" variant="filled" onClick={() => navigate('/workspace')}>
-                进入编码台
-              </Button>
-              <Button
-                className="ld-menu-btn"
-                size="sm"
-                icon={<MenuGlyph />}
-                aria-label="打开导航"
-                onClick={() => setMenuOpen(true)}
-              />
-            </div>
+          <div className="flex items-center gap-1.5">
+            <Button size="icon-sm" variant="ghost" aria-label="切换主题" onClick={cycleTheme}>
+              {config.themeMode === 'system' ? (
+                <Monitor className="h-4 w-4" />
+              ) : resolvedTheme === 'dark' ? (
+                <Moon className="h-4 w-4" />
+              ) : (
+                <Sun className="h-4 w-4" />
+              )}
+            </Button>
+            <Button size="sm" variant="ghost" asChild>
+              <Link to="/settings">设置</Link>
+            </Button>
+            <Button size="sm" variant="primary" asChild>
+              <Link to={primaryEntry}>
+                <span>打开工作台</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
           </div>
         </div>
       </header>
 
-      <main id="ld-main">
-        {/* ------------------------------------------------------------ Hero */}
-        <section id="top" className="ld-hero ld-wrap">
-          <div className="ld-hero-copy">
-            <h1>写代码、画思路、单步调试，在同一屏完成</h1>
-            <p className="ld-lead">
-              为个人算法练习设计的极简工作台。从读题、画图推演到断点调试与知识沉淀，一条清晰动线收口在同一处。
-            </p>
-            <div className="ld-hero-actions">
-              <Button size="lg" variant="filled" onClick={() => navigate('/workspace')}>
-                进入编码台
-              </Button>
-              <Button size="lg" onClick={() => navigate('/overview')}>
-                查看概览
-              </Button>
-            </div>
-            <dl className="ld-facts">
-              <div>
-                <dt>工作区</dt>
-                <dd>代码与推演同屏</dd>
-              </div>
-              <div>
-                <dt>数据</dt>
-                <dd>本地保存，可导出</dd>
-              </div>
-              <div>
-                <dt>外观</dt>
-                <dd>浅色 / 深色</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="ld-hero-stage">
-            <figure className="ld-frame">
-              <img
-                src={resolvedTheme === 'dark' ? '/shots/workspace-dark.webp' : '/shots/workspace.webp'}
-                width={1440}
-                height={900}
-                alt="fancode 编码台：代码编辑、思维画板与单步调试同屏展示"
-              />
-            </figure>
-            <div className="ld-float-pill">
-              <span className="mono">⌘K 搜索命令</span>
-              <span className="mono">⌘J 快速记录</span>
-              <span className="mono">⌘B 切换题面</span>
-            </div>
+      <main className="mx-auto max-w-[1000px] px-5 py-12 md:py-16">
+        <section className="max-w-xl space-y-4">
+          <h1 className="text-[30px] font-semibold leading-[1.18] tracking-[-0.025em] text-[var(--ink)] md:text-[36px]">
+            算法编码与推演工作台
+          </h1>
+          <p className="text-[14px] text-[var(--muted)]">
+            读题、编码、画板、调试走查与笔记统计。
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <Button size="md" variant="primary" asChild>
+              <Link to={`/workspace/${activeProblem.id}`}>
+                <span>进入编码台 (#{activeProblem.id})</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+            <Button size="md" variant="outline" asChild>
+              <Link to="/overview">概览</Link>
+            </Button>
+            <Button size="md" variant="ghost" asChild>
+              <Link to="/problems">题库</Link>
+            </Button>
           </div>
         </section>
 
-        {/* --------------------------------------------------- Unified Flow */}
-        <section id="workspace-flow" className="ld-section ld-wrap">
-          <div className="ld-split">
-            <div className="ld-split-side">
-              <h2>思路与代码不再分开</h2>
-              <div className="ld-toggle" role="group" aria-label="界面外观预览">
-                <button
-                  type="button"
-                  aria-pressed={previewMode === 'light'}
-                  onClick={() => setPreviewMode('light')}
-                >
-                  浅色外观
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={previewMode === 'dark'}
-                  onClick={() => setPreviewMode('dark')}
-                >
-                  深色外观
-                </button>
-              </div>
-              <ul className="ld-points">
-                {workflowPoints.map((pt) => (
-                  <li key={pt.title}>
-                    <strong>{pt.title}</strong>
-                    <p>{pt.body}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <figure className="ld-frame">
-              <img
-                src={previewMode === 'dark' ? '/shots/workspace-dark.webp' : '/shots/workspace.webp'}
-                width={1440}
-                height={900}
-                alt={`编码台${previewMode === 'dark' ? '深色' : '浅色'}外观`}
-                loading="lazy"
-              />
-            </figure>
-          </div>
-        </section>
-
-        {/* -------------------------------------------------------- Surfaces */}
-        <section id="surfaces" className="ld-section ld-wrap">
-          <div className="ld-sec-head">
-            <h2>四个页面，一条动线</h2>
-            <Link to="/workspace" className="ld-text-link">
-              立即试用 <ChevronRightIcon size={14} />
+        <section className="mt-10 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
+          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2 text-[12px]">
+            <span className="font-mono text-[var(--ink)]">
+              #{activeProblem.id} {activeProblem.title} · {activeProblem.standard}
+            </span>
+            <Link to={`/workspace/${activeProblem.id}`} className="text-[12px] text-[var(--accent-ink)] no-underline hover:underline">
+              打开 →
             </Link>
           </div>
-
-          <div className="ld-grid">
-            {surfaces.map((item) => (
-              <article className="ld-card" key={item.to}>
-                <button
-                  type="button"
-                  className="ld-card-shot"
-                  aria-label={`放大预览${item.title}`}
-                  onClick={() => setZoomShot(item)}
-                >
-                  <img
-                    src={resolvedTheme === 'dark' ? item.shotDark : item.shotLight}
-                    width={1440}
-                    height={900}
-                    alt={`${item.title}界面截图`}
-                    loading="lazy"
-                  />
-                </button>
-                <div className="ld-card-foot">
-                  <div>
-                    <h3>{item.title}</h3>
-                    <p>{item.caption}</p>
-                  </div>
-                  <Link to={item.to} className="ld-text-link">
-                    打开
-                    <ArrowRightIcon size={13} />
-                  </Link>
-                </div>
-              </article>
-            ))}
-          </div>
+          <pre className="overflow-x-auto bg-[var(--bg)] p-4 font-mono text-[12.5px] leading-6 text-[var(--ink-2)]">
+            {activeProblem.files[0]?.content.split('\n').slice(0, 14).join('\n')}
+          </pre>
         </section>
 
-        {/* -------------------------------------------------------- Boundary */}
-        <section id="boundary" className="ld-boundary">
-          <div className="ld-wrap ld-boundary-grid">
-            <div>
-              <h2>纯前端原型，不假装有后端</h2>
-              <p className="ld-boundary-desc">
-                界面布局、状态流转、断点交互、画板拖拽、题库筛选与键盘快捷键均已完整运行在本地浏览器，接入真实编译与调试服务时只需替换数据层。
-              </p>
+        <section className="mt-8 grid grid-cols-1 divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          {modulesSummary.map((item, idx) => (
+            <div key={item.label} className={`flex items-center justify-between px-4 py-3 text-[13px] ${idx >= 2 ? 'sm:border-t sm:border-[var(--line)]' : ''}`}>
+              <span className="font-medium text-[var(--ink)]">{item.label}</span>
+              <span className="text-[12px] text-[var(--muted)]">{item.value}</span>
             </div>
-            <div>
-              <h3 className="ld-boundary-sub">当前留白项</h3>
-              <ul className="ld-boundary-list">
-                {boundaries.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
+          ))}
         </section>
       </main>
-
-      <footer className="ld-footer ld-wrap">
-        <span>fancode · 个人算法工作台</span>
-        <div className="ld-footer-links">
-          <Link to="/workspace">编码台</Link>
-          <Link to="/overview">概览</Link>
-          <Link to="/problems">题库</Link>
-          <Link to="/notes">知识库</Link>
-          <Link to="/stats">统计</Link>
-          <a href={repoUrl} target="_blank" rel="noreferrer">
-            GitHub
-          </a>
-        </div>
-      </footer>
-
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen} title="fancode" closeButton fullWidth aria-label="页面导航">
-        <nav className="ld-sheet-nav" aria-label="页面导航">
-          {navLinks.map((item) => (
-            <a key={item.href} href={item.href} onClick={() => setMenuOpen(false)}>
-              {item.label}
-              <ChevronRightIcon size={15} />
-            </a>
-          ))}
-          <Link to="/workspace" onClick={() => setMenuOpen(false)}>
-            进入编码台
-            <ChevronRightIcon size={15} />
-          </Link>
-        </nav>
-      </Sheet>
-
-      <Modal
-        open={zoomShot !== null}
-        onOpenChange={(open) => {
-          if (!open) setZoomShot(null)
-        }}
-        title={zoomShot?.title}
-        size="lg"
-        closeButton
-      >
-        <ModalBody>
-          {zoomShot && (
-            <>
-              <figure className="ld-frame">
-                <img
-                  src={resolvedTheme === 'dark' ? zoomShot.shotDark : zoomShot.shotLight}
-                  width={1440}
-                  height={900}
-                  alt={zoomShot.title}
-                />
-              </figure>
-              <div className="ld-modal-bar">
-                <p>{zoomShot.caption}</p>
-                <Button
-                  variant="filled"
-                  size="sm"
-                  onClick={() => {
-                    const target = zoomShot.to
-                    setZoomShot(null)
-                    navigate(target)
-                  }}
-                >
-                  打开页面
-                </Button>
-              </div>
-            </>
-          )}
-        </ModalBody>
-      </Modal>
     </div>
-  )
-}
-
-function MenuGlyph() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path d="M3 6h12M3 12h12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
   )
 }

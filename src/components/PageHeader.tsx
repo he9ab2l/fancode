@@ -1,25 +1,29 @@
 import type { ReactNode } from 'react'
+import { cn } from '../lib/utils'
 
-interface PageHeaderProps {
+export default function PageHeader({
+  title,
+  description,
+  actions,
+  tabs,
+  className,
+}: {
   title: string
   description?: string
-  eyebrow?: string
   actions?: ReactNode
   tabs?: ReactNode
-}
-
-export default function PageHeader({ title, description, eyebrow, actions, tabs }: PageHeaderProps) {
+  className?: string
+}) {
   return (
-    <header className="page-head">
-      <div className="page-titlebar">
-        <div className="page-title-copy">
-          {eyebrow && <p className="page-eyebrow">{eyebrow}</p>}
-          <h1>{title}</h1>
-          {description && <p className="page-desc">{description}</p>}
+    <header className={cn('mb-5 border-b border-[var(--line)] pb-3.5', tabs && 'pb-0', className)}>
+      <div className={cn('flex flex-wrap items-start justify-between gap-3', tabs && 'pb-3')}>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{title}</h1>
+          {description && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{description}</p>}
         </div>
-        {actions && <div className="page-actions">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {tabs && <div className="page-tabs">{tabs}</div>}
+      {tabs && <nav className="flex items-center gap-1 overflow-x-auto">{tabs}</nav>}
     </header>
   )
 }
