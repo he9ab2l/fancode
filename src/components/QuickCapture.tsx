@@ -212,7 +212,11 @@ export default function QuickCapture({
             </div>
           )}
 
-          {error && <p className="text-[12px] text-[var(--bad)]">{error}</p>}
+          {error && (
+            <p role="alert" aria-live="polite" className="text-[12px] text-[var(--bad)]">
+              {error}
+            </p>
+          )}
         </DialogBody>
 
         <DialogFooter>

@@ -1,7 +1,7 @@
 // Node 22+ 自带 Web Storage，未带 --localstorage-file 时取值为 undefined，
 // 会盖住 jsdom 的实现。用挂在 Storage.prototype 上的内存实现补上，
 // 这样仍可通过 spyOn(Storage.prototype, 'setItem') 观察写入。
-if (typeof Storage !== 'undefined' && !globalThis.localStorage) {
+if (typeof window !== 'undefined' && typeof Storage !== 'undefined' && !globalThis.localStorage) {
   const buckets = new WeakMap<object, Map<string, string>>()
   const bucket = (self: object) => {
     let map = buckets.get(self)
@@ -46,7 +46,7 @@ if (typeof Storage !== 'undefined' && !globalThis.localStorage) {
 
 // jsdom 缺少浏览器 API，这里补上 store/theme 依赖的最小实现。
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-if (!window.matchMedia) {
+if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = ((query: string) => ({
     matches: false,
     media: query,
@@ -79,5 +79,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 }
 
 // jsdom 不实现滚动（调用只会打 not-implemented 警告）；路由切换会重置滚动位置。
-window.scrollTo = () => {}
-Element.prototype.scrollTo = () => {}
+if (typeof window !== 'undefined') {
+  window.scrollTo = () => {}
+  Element.prototype.scrollTo = () => {}
+}

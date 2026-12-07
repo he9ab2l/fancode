@@ -17,14 +17,12 @@ import {
   type StudyTask,
   type WorkspaceFile,
 } from './data'
-import { applyTheme, getThemeMode, resolveTheme, type ResolvedTheme, type ThemeMode } from './theme'
-import { asArray, asBool, asRecord, asString, nextProblemId, nextTestCaseId, pushAction } from './state-ops'
+import { asArray, asBool, asRecord, asString, nextProblemId, nextTestCaseId, pushAction, stampId } from './state-ops'
 import type { ExecuteResponse } from '../services/types'
 import { executeCode } from '../services/execution'
 import type { BackendConfig } from '../core/config'
 
 export interface WorkspacePreferences {
-  themeMode: ThemeMode
   editorFontSize: 12 | 13 | 14
   autoSave: boolean
   dailyGoalMinutes: number
@@ -55,7 +53,6 @@ const STORAGE_KEY = 'fancode-state-v2'
 const SAVE_DEBOUNCE_MS = 250
 
 const defaultPrefs: WorkspacePreferences = {
-  themeMode: getThemeMode(),
   editorFontSize: 13,
   autoSave: true,
   dailyGoalMinutes: summaryMetrics.todayGoal,
@@ -201,7 +198,6 @@ export interface RunResult {
 }
 
 interface StoreValue extends PersistedState {
-  resolvedTheme: ResolvedTheme
   activeProblem: ProblemEntry
   activeBoard: CanvasBoard
   lastRun: RunResult | null
@@ -276,18 +272,8 @@ const StoreContext = createContext<StoreValue | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PersistedState>(loadInitialState)
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(state.prefs.themeMode))
   const [lastRun, setLastRun] = useState<RunResult | null>(null)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    setResolvedTheme(applyTheme(state.prefs.themeMode, false))
-    if (state.prefs.themeMode !== 'system') return
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => setResolvedTheme(applyTheme('system', true))
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [state.prefs.themeMode])
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -378,7 +364,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const clean = name.trim() || 'helper.cpp'
     const ext = clean.split('.').pop()?.toLowerCase()
     const lang: WorkspaceFile['lang'] = ext === 'md' ? 'md' : ext === 'txt' ? 'txt' : ext === 'h' ? 'h' : 'cpp'
-    const fileId = `f-${Date.now()}`
+    const fileId = stampId('f')
     setState((s) => ({
       ...s,
       activeFileId: fileId,
@@ -445,7 +431,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           updatedAt: '刚刚',
           versions: [
             {
-              id: `v-${Date.now()}`,
+              id: stampId('v'),
               fileId: file.id,
               fileName: file.name,
               savedAt,
@@ -559,7 +545,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   updatedAt: '刚刚',
                   runHistory: [
                     {
-                      id: `rh-${Date.now()}`,
+                      id: stampId('rh'),
                       at: stamp,
                       isoDate,
                       status: 'compile_error',
@@ -632,7 +618,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             cases: nextCases,
             runHistory: [
               {
-                id: `rh-${Date.now()}`,
+                id: stampId('rh'),
                 at: stamp,
                 isoDate,
                 status: runStatus,
@@ -775,7 +761,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const createBoard = useCallback((problemId: string, name: string) => {
-    const id = `b-${Date.now()}`
+    const id = stampId('b')
     setState((s) => ({
       ...s,
       problems: s.problems.map((p) =>
@@ -802,7 +788,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const duplicateBoard = useCallback((problemId: string, boardId: string) => {
-    const id = `b-${Date.now()}`
+    const id = stampId('b')
     setState((s) => ({
       ...s,
       problems: s.problems.map((p) => {
@@ -1091,7 +1077,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ...p,
               solutions: [
                 ...p.solutions,
-                { id: `sol-${Date.now()}`, title: title.trim() || '新解法', time, space, code, updatedAt: '刚刚', versions: [] },
+                { id: stampId('sol'), title: title.trim() || '新解法', time, space, code, updatedAt: '刚刚', versions: [] },
               ],
             }
           : p,
@@ -1109,7 +1095,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const addNote = useCallback((note: Omit<NoteEntry, 'id' | 'updatedAt'>) => {
-    const entry: NoteEntry = { ...note, id: `note-${Date.now()}`, updatedAt: '刚刚' }
+    const entry: NoteEntry = { ...note, id: stampId('note'), updatedAt: '刚刚' }
     setState((s) => ({
       ...s,
       notes: [entry, ...s.notes],
@@ -1143,7 +1129,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!clean) return
     setState((s) => ({
       ...s,
-      tasks: [{ id: `task-${Date.now()}`, title: clean, kind, due: due.trim() || '今天', done: false }, ...s.tasks],
+      tasks: [{ id: stampId('task'), title: clean, kind, due: due.trim() || '今天', done: false }, ...s.tasks],
     }))
   }, [])
 
@@ -1161,11 +1147,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setDailySummary = useCallback((dailySummary: string) => setState((s) => ({ ...s, dailySummary })), [])
 
   const updatePrefs = useCallback((patch: Partial<WorkspacePreferences>) => {
-    setState((s) => {
-      const nextPrefs = { ...s.prefs, ...patch }
-      if (patch.themeMode) setResolvedTheme(applyTheme(patch.themeMode, true))
-      return { ...s, prefs: nextPrefs }
-    })
+    setState((s) => ({ ...s, prefs: { ...s.prefs, ...patch } }))
   }, [])
 
   const createPlaygroundFile = useCallback((name: string, folder: string) => {
@@ -1176,7 +1158,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...s,
       playgroundFiles: [
         ...s.playgroundFiles,
-        { id: `pg-${Date.now()}`, name: clean, folder, lang, content: lang === 'md' ? `# ${clean}\n` : `// ${clean}\n` },
+        { id: stampId('pg'), name: clean, folder, lang, content: lang === 'md' ? `# ${clean}\n` : `// ${clean}\n` },
       ],
       playgroundFolders: folder && !s.playgroundFolders.includes(folder) ? [...s.playgroundFolders, folder] : s.playgroundFolders,
       actionHistory: pushAction(s.actionHistory, `新建演草文件 ${clean}`, '/playground'),
@@ -1220,7 +1202,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return {
         ...s,
         playgroundVersions: [
-          { id: `pgv-${Date.now()}`, fileId, fileName: file.name, savedAt, note: '手动保存', content: file.content },
+          { id: stampId('pgv'), fileId, fileName: file.name, savedAt, note: '手动保存', content: file.content },
           ...s.playgroundVersions.slice(0, 19),
         ],
         actionHistory: pushAction(s.actionHistory, `保存演草 ${file.name}`, '/playground'),
@@ -1247,12 +1229,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const fresh = getDefaultState()
     setState(fresh)
     setLastRun(null)
-    setResolvedTheme(applyTheme(fresh.prefs.themeMode, true))
   }, [])
 
   const value: StoreValue = {
     ...state,
-    resolvedTheme,
     activeProblem,
     activeBoard,
     lastRun,

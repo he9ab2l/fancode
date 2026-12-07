@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Fuse from 'fuse.js'
-import { Check, Code2, FolderPlus, PenTool, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Code2, FolderPlus, PenTool, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import MarkdownView from '../components/MarkdownView'
 import ModuleGuard from '../components/ModuleGuard'
@@ -9,6 +9,7 @@ import PageHeader from '../components/PageHeader'
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Dialog,
   DialogBody,
   DialogContent,
@@ -69,16 +70,19 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
     addCollection,
   } = useStore()
 
-  const resolvedInitialTab: ViewTab =
-    initialTab ?? (pathname.startsWith('/lists') ? 'lists' : pathname.startsWith('/manage') ? 'batch' : 'all')
-
-  const [viewTab, setViewTab] = useState<ViewTab>(resolvedInitialTab)
+  // 视图直接由路由派生，路由切换后 tab 不会再卡在上一页
+  const viewTab: ViewTab = pathname.startsWith('/lists')
+    ? 'lists'
+    : pathname.startsWith('/manage')
+      ? 'batch'
+      : (initialTab ?? 'all')
   const [collectionFilter, setCollectionFilter] = useState(listParam ? decodeURIComponent(listParam) : '全部')
   const [statusFilter, setStatusFilter] = useState('全部')
   const [diffFilter, setDiffFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(activeProblemId)
   const [solutionIdx, setSolutionIdx] = useState(0)
+  const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null)
 
   // Batch manage state
   const [pickedIds, setPickedIds] = useState<string[]>([])
@@ -116,10 +120,6 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
   const [impMd, setImpMd] = useState('# 合并区间\n给定若干区间，请合并所有重叠区间。\n输入：[[1,3],[2,6]]\n输出：[[1,6]]')
   const [impRaw, setImpRaw] = useState('')
   const [impError, setImpError] = useState('')
-
-  useEffect(() => {
-    if (initialTab) setViewTab(initialTab)
-  }, [initialTab])
 
   useEffect(() => {
     if (slug) {
@@ -269,7 +269,8 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setViewTab(key)}
+                  aria-current={viewTab === key ? 'page' : undefined}
+                  onClick={() => navigate(key === 'lists' ? '/lists' : key === 'batch' ? '/manage' : '/problems')}
                   className={cn(
                     'relative px-3 py-2 text-[12.5px] font-medium transition-colors cursor-pointer',
                     viewTab === key
@@ -339,16 +340,22 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     return (
                       <div
                         key={p.id}
-                        onClick={() => {
-                          setSelectedId(p.id)
-                          setSolutionIdx(0)
-                        }}
                         className={cn(
-                          'flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5 transition-colors',
+                          'relative flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5 transition-colors',
                           active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
                         )}
                       >
-                        <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          aria-label={`打开题目 ${p.title}`}
+                          aria-current={active ? 'true' : undefined}
+                          onClick={() => {
+                            setSelectedId(p.id)
+                            setSolutionIdx(0)
+                          }}
+                          className="absolute inset-0 cursor-pointer rounded-[var(--radius-md)]"
+                        />
+                        <div className="pointer-events-none relative min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="font-mono text-[11.5px] text-[var(--muted)] num">#{p.id}</span>
                             <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">{p.title}</span>
@@ -358,13 +365,13 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                             <span>·</span>
                             <span>{p.status}</span>
                             {p.tags.slice(0, 3).map((t) => (
-                              <Badge key={t} tone="outline" className="text-[10.5px]">
+                              <Badge key={t} tone="outline" className="text-[11px]">
                                 {t}
                               </Badge>
                             ))}
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="pointer-events-none relative flex shrink-0 items-center gap-2">
                           <Badge tone={p.difficulty === '简单' ? 'ok' : p.difficulty === '中等' ? 'warn' : 'bad'}>
                             {p.difficulty}
                           </Badge>
@@ -420,7 +427,12 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                         size="icon-sm"
                         variant="ghost"
                         aria-label="删除题目"
-                        onClick={() => deleteProblem(selected.id)}
+                        onClick={() =>
+                          setPendingDelete({
+                            ids: [selected.id],
+                            label: `#${selected.id} ${selected.title}`,
+                          })
+                        }
                       >
                         <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
                       </Button>
@@ -583,7 +595,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     type="button"
                     onClick={() => {
                       setCollectionFilter(col)
-                      setViewTab('all')
+                      navigate('/problems')
                     }}
                     className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4 text-left transition-colors hover:border-[var(--line-2)] cursor-pointer"
                   >
@@ -629,10 +641,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   size="xs"
                   variant="danger"
                   disabled={!pickedIds.length || pickedIds.length >= problems.length}
-                  onClick={() => {
-                    pickedIds.forEach((id) => deleteProblem(id))
-                    setPickedIds([])
-                  }}
+                  onClick={() => setPendingDelete({ ids: [...pickedIds], label: `已选 ${pickedIds.length} 道题目` })}
                 >
                   批量删除
                 </Button>
@@ -648,22 +657,16 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-[13px] hover:bg-[var(--surface-2)]/50"
                   >
                     <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={checked}
-                        onClick={() =>
-                          setPickedIds((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setPickedIds((prev) =>
+                            e.target.checked ? [...prev, p.id] : prev.filter((x) => x !== p.id),
+                          )
                         }
-                        className={cn(
-                          'flex h-4 w-4 items-center justify-center rounded-[4px] border cursor-pointer',
-                          checked
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
-                            : 'border-[var(--line-2)]',
-                        )}
-                      >
-                        {checked && <Check className="h-3 w-3" />}
-                      </button>
+                        className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)]"
+                      />
                       <span className="font-mono text-[12px] text-[var(--muted)]">#{p.id}</span>
                       <span className="font-medium text-[var(--ink)]">{p.title}</span>
                     </div>
@@ -828,6 +831,19 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          onOpenChange={(open) => !open && setPendingDelete(null)}
+          title={pendingDelete && pendingDelete.ids.length > 1 ? `删除 ${pendingDelete.ids.length} 道题目？` : '删除这道题目？'}
+          description={`${pendingDelete?.label ?? ''} 的题干、用例、解法与画板会一并删除，且无法恢复。`}
+          onConfirm={() => {
+            if (!pendingDelete) return
+            pendingDelete.ids.forEach((id) => deleteProblem(id))
+            setPickedIds([])
+            setPendingDelete(null)
+          }}
+        />
       </AppShell>
     </ModuleGuard>
   )

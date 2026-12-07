@@ -23,6 +23,17 @@ interface ConfigStoreState {
   syncThemeFromSystem: () => void
 }
 
+/** 只写入样式影响 DOM 的键；其余键（名称、后端地址、AI 参数）不触发重排 */
+const STYLE_KEYS = ['themeMode', 'accentPreset', 'customAccentHex', 'radius', 'density', 'codeFontSize', 'codeLineHeight'] as const
+
+function sanitizeNavOrder(rawOrder: readonly string[]): ModuleId[] {
+  const validSet = new Set(DEFAULT_NAV_ORDER)
+  return [
+    ...rawOrder.filter((id): id is ModuleId => validSet.has(id as ModuleId)),
+    ...DEFAULT_NAV_ORDER.filter((id) => !rawOrder.includes(id)),
+  ]
+}
+
 function mergeWithDefaultConfig(raw: Partial<AppConfig> | undefined): AppConfig {
   const def = getDefaultAppConfig()
   if (!raw || typeof raw !== 'object') return def
@@ -34,11 +45,7 @@ function mergeWithDefaultConfig(raw: Partial<AppConfig> | undefined): AppConfig 
   }
 
   const rawOrder = Array.isArray(raw.navOrder) ? raw.navOrder : DEFAULT_NAV_ORDER
-  const validSet = new Set(DEFAULT_NAV_ORDER)
-  const navOrder = [
-    ...rawOrder.filter((id): id is ModuleId => validSet.has(id)),
-    ...DEFAULT_NAV_ORDER.filter((id) => !rawOrder.includes(id)),
-  ]
+  const navOrder = sanitizeNavOrder(rawOrder)
 
   return {
     ...def,
@@ -58,10 +65,22 @@ export const useConfigStore = create<ConfigStoreState>()(
       config: initialConfig,
       resolvedTheme: applyConfigToDom(initialConfig, false),
 
+      // 每次按键都会走这里：只做浅合并，样式键变化时才触碰 DOM
       updateConfig: (patch) => {
         set((state) => {
-          const next = mergeWithDefaultConfig({ ...state.config, ...patch })
-          const resolvedTheme = applyConfigToDom(next, patch.themeMode !== undefined)
+          const next: AppConfig = { ...state.config, ...patch }
+          if ('enabledModules' in patch) {
+            const enabledModules = { ...state.config.enabledModules, ...(patch.enabledModules ?? {}) }
+            for (const key of Object.keys(enabledModules) as ModuleId[]) {
+              if (getModuleDef(key)?.locked) enabledModules[key] = true
+            }
+            next.enabledModules = enabledModules
+          }
+          if (Array.isArray(patch.navOrder)) next.navOrder = sanitizeNavOrder(patch.navOrder)
+          const needsDom = STYLE_KEYS.some((key) => key in patch)
+          const resolvedTheme = needsDom
+            ? applyConfigToDom(next, patch.themeMode !== undefined)
+            : state.resolvedTheme
           return { config: next, resolvedTheme }
         })
       },
@@ -159,3 +178,13 @@ export const useConfigStore = create<ConfigStoreState>()(
     },
   ),
 )
+
+// 系统外观变化时，仅当主题为「跟随系统」才重新解析并写回 DOM
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const media = window.matchMedia('(prefers-color-scheme: dark)')
+  media.addEventListener('change', () => {
+    if (useConfigStore.getState().config.themeMode === 'system') {
+      useConfigStore.getState().syncThemeFromSystem()
+    }
+  })
+}

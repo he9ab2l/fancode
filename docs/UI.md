@@ -59,7 +59,7 @@
   - `sharp`：6px / 4px / 3px
   - `balanced`（默认）：10px / 7px / 5px（面板容器固定 `12px` 外框）
   - `soft`：14px / 10px / 7px
-- **密度档位（`[data-density]`）**：`compact`（默认，工作台与列表高信息密度）与 `comfortable`。
+- **密度档位（`[data-density]`）**：`compact`（16px，默认）与 `comfortable`（24px），通过 `--density-pad` 作用于页面主区内边距（`AppShell` 的 `main`），并参与底部安全区内边距计算。
 - **字体**：
   - 西文与数字 UI：`Inter Variable`，关键数值统一添加 `.num`（`tabular-nums`）确保时间、用例数、百分比对齐不抖动。
   - 中文：系统无衬线优先（`PingFang SC` / `Microsoft YaHei` 等）。

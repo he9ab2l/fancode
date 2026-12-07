@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Editor, { DiffEditor, loader, type OnMount } from '@monaco-editor/react'
 import type * as MonacoNS from 'monaco-editor'
 import { useConfigStore } from '../stores/useConfigStore'
-import { cn } from '../lib/utils'
+import { cn, prefersReducedMotion } from '../lib/utils'
 
 const isTestEnv = import.meta.env.MODE === 'test'
 
@@ -260,7 +260,7 @@ export function CodeEditor({
           glyphMargin: Boolean(onToggleBreakpoint),
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
-          smoothScrolling: true,
+          smoothScrolling: !prefersReducedMotion(),
           tabSize: 2,
           insertSpaces: true,
           padding: { top: 10, bottom: 10 },

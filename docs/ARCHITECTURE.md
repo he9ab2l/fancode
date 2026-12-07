@@ -51,7 +51,7 @@ src/
      - `dataset.radius`（`sharp` | `balanced` | `soft`）与 `dataset.density`（`compact` | `comfortable`）
      - `--accent`、`--accent-ink`、`--on-accent`（根据相对亮度自动计算白字或深字高对比度）
      - `--code-size`、`--code-lh`
-   - 在 `index.html` 的 `<head>` 同步脚本读取 `fancode-config-v1`（及兼容旧键 `fancode-theme`）并在首屏渲染前完成主题与密度标记注入，避免页面首帧闪烁。
+   - 在 `index.html` 的 `<head>` 同步脚本读取 `fancode-config-v1`（唯一真源）并在首屏渲染前完成主题、强调色与几何标记注入，避免页面首帧闪烁。
 3. **预设强调色（`ACCENT_PRESETS`）**
    - `emerald`（翡翠绿 `#10a37f`）、`graphite`（极简石墨 `#18181b` / `#e4e4e7`）、`cobalt`（精密钴蓝）、`indigo`（克制靛蓝）、`amber`（暖琥珀）、`rose`（深玫红），以及任意 6 位 HEX `custom`。
 

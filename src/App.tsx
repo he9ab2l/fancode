@@ -1,8 +1,8 @@
 import { Suspense, lazy, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { ErrorBoundary, RouteLoading } from './components/ErrorBoundary'
 import LandingApp from './pages/LandingApp'
 import { StoreProvider } from './lib/store'
-import { applyConfigToDom } from './core/config'
 import { useConfigStore } from './stores/useConfigStore'
 
 const OverviewApp = lazy(() => import('./pages/OverviewApp'))
@@ -17,19 +17,6 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 function AppRuntimeSync() {
   const { pathname } = useLocation()
   const config = useConfigStore((s) => s.config)
-  const syncThemeFromSystem = useConfigStore((s) => s.syncThemeFromSystem)
-
-  useEffect(() => {
-    applyConfigToDom(config, false)
-  }, [config])
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => syncThemeFromSystem()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [syncThemeFromSystem])
 
   useEffect(() => {
     const brand = config.brandName || 'fancode'
@@ -55,11 +42,11 @@ function AppRuntimeSync() {
   return null
 }
 
-export default function App() {
+function RoutedContent() {
+  const { pathname } = useLocation()
   return (
-    <StoreProvider>
-      <AppRuntimeSync />
-      <Suspense fallback={null}>
+    <ErrorBoundary resetKey={pathname}>
+      <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/" element={<LandingApp />} />
           <Route path="/overview" element={<OverviewApp />} />
@@ -87,6 +74,15 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+    </ErrorBoundary>
+  )
+}
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <AppRuntimeSync />
+      <RoutedContent />
     </StoreProvider>
   )
 }

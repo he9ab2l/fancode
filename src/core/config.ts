@@ -1,5 +1,7 @@
-import type { ThemeMode } from '../lib/theme'
 import { MODULE_REGISTRY, type ModuleDefinition, type ModuleId } from './modules'
+
+export type ThemeMode = 'system' | 'light' | 'dark'
+export type ResolvedTheme = 'light' | 'dark'
 
 export type AccentPresetId = 'emerald' | 'graphite' | 'cobalt' | 'indigo' | 'amber' | 'rose' | 'custom'
 export type RadiusScale = 'sharp' | 'balanced' | 'soft'
@@ -104,7 +106,7 @@ export function getDefaultAppConfig(): AppConfig {
   }
 }
 
-export function resolveThemeMode(mode: ThemeMode): 'light' | 'dark' {
+export function resolveThemeMode(mode: ThemeMode): ResolvedTheme {
   if (mode === 'light' || mode === 'dark') return mode
   if (typeof window !== 'undefined' && window.matchMedia) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
@@ -118,7 +120,7 @@ function normalizeHex(hex: string): string {
   return '#10a37f'
 }
 
-function relativeLuminance(hex: string): number {
+export function relativeLuminance(hex: string): number {
   const clean = normalizeHex(hex).slice(1)
   const [r, g, b] = [0, 2, 4].map((i) => {
     const v = parseInt(clean.slice(i, i + 2), 16) / 255
@@ -127,14 +129,62 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-export function resolveAccentHex(config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>, resolvedTheme: 'light' | 'dark'): string {
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** 按比例向目标色混合，用于在保持色相的前提下加深/提亮 */
+export function mixHex(hex: string, target: string, amount: number): string {
+  const from = normalizeHex(hex).slice(1).match(/../g)!.map((c) => parseInt(c, 16))
+  const to = normalizeHex(target).slice(1).match(/../g)!.map((c) => parseInt(c, 16))
+  const mixed = from.map((v, i) => Math.round(v + (to[i] - v) * amount))
+  return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+export const SURFACE_LIGHT = '#ffffff'
+export const SURFACE_DARK = '#111114'
+const AA_TEXT = 4.5
+
+/** 实心强调色底上的文字：白或近黑，取对比度更高的那个（两者较差者仍 >= 4.5） */
+export function resolveOnAccent(accent: string): string {
+  // 白/黑两选一，取对比度更高者：任何底色上至少得到 4.58:1（AA 正文）
+  return contrastRatio(accent, '#ffffff') >= contrastRatio(accent, '#000000') ? '#ffffff' : '#000000'
+}
+
+/** 强调色作为文字时的颜色：向黑/白按需混合，直到满足 AA 正文对比度 */
+export function resolveAccentInk(accent: string, resolvedTheme: ResolvedTheme): string {
+  const surface = resolvedTheme === 'dark' ? SURFACE_DARK : SURFACE_LIGHT
+  const toward = resolvedTheme === 'dark' ? '#ffffff' : '#000000'
+  for (let step = 0; step <= 100; step += 1) {
+    const candidate = mixHex(accent, toward, step / 100)
+    if (contrastRatio(candidate, surface) >= AA_TEXT + 0.1) return candidate
+  }
+  return resolvedTheme === 'dark' ? '#ffffff' : '#000000'
+}
+
+export function resolveAccentHex(config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>, resolvedTheme: ResolvedTheme): string {
   if (config.accentPreset === 'custom') return normalizeHex(config.customAccentHex)
   const preset = ACCENT_PRESETS.find((p) => p.id === config.accentPreset) ?? ACCENT_PRESETS[0]
   return resolvedTheme === 'dark' ? preset.dark : preset.light
 }
 
+export interface AccentTokens {
+  accent: string
+  accentInk: string
+  onAccent: string
+}
+
+export function resolveAccentTokens(
+  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
+  resolvedTheme: ResolvedTheme,
+): AccentTokens {
+  const accent = resolveAccentHex(config, resolvedTheme)
+  return { accent, accentInk: resolveAccentInk(accent, resolvedTheme), onAccent: resolveOnAccent(accent) }
+}
+
 /** 把可调配置立即同步到 DOM CSS 自定义属性与数据集 */
-export function applyConfigToDom(config: AppConfig, suppressTransitions = false): 'light' | 'dark' {
+export function applyConfigToDom(config: AppConfig, suppressTransitions = false): ResolvedTheme {
   const resolved = resolveThemeMode(config.themeMode)
   if (typeof document === 'undefined') return resolved
 
@@ -149,24 +199,16 @@ export function applyConfigToDom(config: AppConfig, suppressTransitions = false)
   root.dataset.radius = config.radius
   root.dataset.density = config.density
 
-  const accent = resolveAccentHex(config, resolved)
-  const lum = relativeLuminance(accent)
-  const onAccent = lum > 0.42 ? '#09090b' : '#ffffff'
+  const { accent, accentInk, onAccent } = resolveAccentTokens(config, resolved)
 
   root.style.setProperty('--accent', accent)
-  root.style.setProperty('--accent-ink', accent)
+  root.style.setProperty('--accent-ink', accentInk)
   root.style.setProperty('--on-accent', onAccent)
   root.style.setProperty('--code-size', `${config.codeFontSize}px`)
   root.style.setProperty('--code-lh', String(config.codeLineHeight))
 
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', resolved === 'dark' ? '#09090b' : '#f5f5f7')
-
-  try {
-    localStorage.setItem('fancode-theme', config.themeMode)
-  } catch {
-    // Ignore storage errors
-  }
 
   if (suppressTransitions) {
     window.setTimeout(() => root.classList.remove('theme-switching'), 40)

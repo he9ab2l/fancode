@@ -31,7 +31,10 @@ export default function LandingApp() {
             <span className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
               <Code2 className="h-3.5 w-3.5" />
             </span>
-            <span className="text-[14px] font-semibold tracking-[-0.01em]">{config.brandName}</span>
+            <span className="flex flex-col leading-tight">
+              <span className="text-[14px] font-semibold tracking-[-0.01em]">{config.brandName}</span>
+              {config.brandSubtitle && <span className="text-[11px] text-[var(--faint)]">{config.brandSubtitle}</span>}
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -47,7 +50,7 @@ export default function LandingApp() {
             <Button size="sm" variant="ghost" asChild>
               <Link to="/settings">设置</Link>
             </Button>
-            <Button size="sm" variant="primary" asChild>
+            <Button size="sm" variant="outline" asChild>
               <Link to={primaryEntry}>
                 <span>打开工作台</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -95,9 +98,9 @@ export default function LandingApp() {
           </pre>
         </section>
 
-        <section className="mt-8 grid grid-cols-1 divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-          {modulesSummary.map((item, idx) => (
-            <div key={item.label} className={`flex items-center justify-between px-4 py-3 text-[13px] ${idx >= 2 ? 'sm:border-t sm:border-[var(--line)]' : ''}`}>
+        <section className="mt-8 grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--line)] sm:grid-cols-2">
+          {modulesSummary.map((item) => (
+            <div key={item.label} className="flex items-center justify-between bg-[var(--surface)] px-4 py-3 text-[13px]">
               <span className="font-medium text-[var(--ink)]">{item.label}</span>
               <span className="text-[12px] text-[var(--muted)]">{item.value}</span>
             </div>

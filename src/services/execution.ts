@@ -40,6 +40,9 @@ function checkLocalSyntax(code: string): { line: number; level: 'error' | 'warn'
   return out
 }
 
+/** 后端请求超时：地址填错时不会让按钮永久 loading */
+const REQUEST_TIMEOUT_MS = 15_000
+
 export async function checkBackendHealth(backend: BackendConfig): Promise<BackendHealth> {
   if (backend.mode === 'local-browser') {
     return {
@@ -49,7 +52,10 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
   }
   const base = backend.apiBaseUrl.replace(/\/+$/, '')
   try {
-    const res = await fetch(`${base}/api/health`, { method: 'GET' })
+    const res = await fetch(`${base}/api/health`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
     if (!res.ok) {
       return { ok: false, statusText: `服务端返回 HTTP ${res.status}` }
     }
@@ -84,6 +90,7 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(req),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     if (!res.ok) {
       throw new Error(`后端执行失败 (HTTP ${res.status})`)

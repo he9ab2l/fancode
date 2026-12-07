@@ -13,22 +13,23 @@
   --ink: #09090b;
   --ink-2: #3f3f46;
   --muted: #71717a;
-  --faint: #a1a1aa;
+  /* 4.56:1 on white；占位符/行号从 2.56:1 修到 AA */
+  --faint: #75757e;
 
   --line: rgba(9, 9, 11, 0.07);
   --line-2: rgba(9, 9, 11, 0.13);
 
   /* Configurable accent tokens (overridden dynamically by ConfigStore) */
   --accent: #10a37f;
-  --accent-ink: #0b7a5f;
+  --accent-ink: #0d8467;
   --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
-  --on-accent: #ffffff;
+  --on-accent: #000000;
 
   /* Distinct semantic status tokens */
-  --ok: #16a34a;
-  --ok-soft: rgba(22, 163, 74, 0.1);
-  --warn: #d97706;
-  --warn-soft: rgba(217, 119, 6, 0.11);
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.1);
+  --warn: #a16207;
+  --warn-soft: rgba(161, 98, 7, 0.11);
   --bad: #dc2626;
   --bad-soft: rgba(220, 38, 38, 0.1);
   --info: #2563eb;
@@ -38,8 +39,7 @@
   --radius-lg: 10px;
   --radius-md: 7px;
   --radius-sm: 5px;
-  --density-pad: 12px;
-  --density-gap: 12px;
+  --density-pad: 16px;
   --code-size: 13px;
   --code-lh: 1.6;
 
@@ -100,13 +100,11 @@
 }
 
 [data-density='compact'] {
-  --density-pad: 12px;
-  --density-gap: 10px;
+  --density-pad: 16px;
 }
 
 [data-density='comfortable'] {
-  --density-pad: 18px;
-  --density-gap: 16px;
+  --density-pad: 24px;
 }
 
 @layer base {
@@ -156,6 +154,18 @@ html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
+}
+
+/* Reduced motion: 全站兜底，覆盖 CSS 过渡/动画与平滑滚动 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Clean custom scrollbars */
@@ -243,6 +253,21 @@ html.theme-switching *::after {
   background: var(--surface-2);
   color: var(--ink);
   font-weight: 500;
+}
+
+/* Monaco 断点 / 调试行（类名由 CodeEditor 的 decoration 指定） */
+.fc-bp-glyph {
+  background: radial-gradient(circle at 50% 50%, var(--bad) 0 4px, transparent 4.5px);
+  cursor: pointer;
+}
+.fc-bp-glyph.is-disabled {
+  background: radial-gradient(circle at 50% 50%, var(--muted) 0 4px, transparent 4.5px);
+}
+.fc-debug-glyph {
+  background: radial-gradient(circle at 50% 50%, var(--accent) 0 4px, transparent 4.5px);
+}
+.fc-debug-active-line {
+  background: color-mix(in oklab, var(--accent) 14%, transparent) !important;
 }
 
 /* Excalidraw minimalist container overrides */

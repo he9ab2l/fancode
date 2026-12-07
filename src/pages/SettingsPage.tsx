@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Download, RotateCcw, Server, Upload } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import PageHeader from '../components/PageHeader'
@@ -21,10 +21,10 @@ import {
   type DefaultLandingRoute,
   type DensityMode,
   type RadiusScale,
+  type ThemeMode,
 } from '../core/config'
 import { MODULE_REGISTRY, getModuleDef, type ModuleId } from '../core/modules'
 import { useStore } from '../lib/store'
-import type { ThemeMode } from '../lib/theme'
 import { cn } from '../lib/utils'
 import { checkBackendHealth } from '../services/execution'
 import { useConfigStore } from '../stores/useConfigStore'
@@ -56,6 +56,11 @@ export default function SettingsPage() {
   const [healthText, setHealthText] = useState('')
   const [checkingHealth, setCheckingHealth] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [apiKeyDraft, setApiKeyDraft] = useState(config.ai.apiKey)
+
+  useEffect(() => {
+    setApiKeyDraft(config.ai.apiKey)
+  }, [config.ai.apiKey])
   const dataFileRef = useRef<HTMLInputElement>(null)
   const cfgFileRef = useRef<HTMLInputElement>(null)
 
@@ -154,10 +159,7 @@ export default function SettingsPage() {
               <SegmentedControl
                 aria-label="外观主题"
                 value={config.themeMode}
-                onValueChange={(v) => {
-                  updateConfig({ themeMode: v as ThemeMode })
-                  updatePrefs({ themeMode: v as ThemeMode })
-                }}
+                onValueChange={(v) => updateConfig({ themeMode: v as ThemeMode })}
                 items={[
                   { value: 'system', label: '跟随系统' },
                   { value: 'light', label: '浅色' },
@@ -182,8 +184,8 @@ export default function SettingsPage() {
                       className={cn(
                         'flex h-6 w-6 items-center justify-center rounded-full border transition-transform cursor-pointer',
                         active
-                          ? 'scale-110 border-[var(--ink)] ring-2 ring-[var(--accent)]/35'
-                          : 'border-[var(--line-2)] hover:scale-105',
+                          ? 'motion-safe:scale-110 border-[var(--ink)] ring-2 ring-[var(--accent)]/35'
+                          : 'border-[var(--line-2)] motion-safe:hover:scale-105',
                       )}
                       style={{ background: swatch }}
                     >
@@ -213,9 +215,9 @@ export default function SettingsPage() {
                 value={config.radius}
                 onValueChange={(v) => updateConfig({ radius: v as RadiusScale })}
                 items={[
-                  { value: 'sharp', label: '4px' },
-                  { value: 'balanced', label: '7px' },
-                  { value: 'soft', label: '10px' },
+                  { value: 'sharp', label: '6px' },
+                  { value: 'balanced', label: '10px' },
+                  { value: 'soft', label: '14px' },
                 ]}
               />
             </div>
@@ -234,7 +236,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">名称与首页</span>
+              <span className="font-medium text-[var(--ink)]">名称与入口</span>
               <div className="flex items-center gap-2">
                 <Input
                   value={config.brandName}
@@ -243,7 +245,7 @@ export default function SettingsPage() {
                   className="w-32"
                 />
                 <Select
-                  aria-label="默认入口路由"
+                  aria-label="首页主按钮目标页"
                   value={config.defaultRoute}
                   onValueChange={(v) => updateConfig({ defaultRoute: v as DefaultLandingRoute })}
                   items={[
@@ -456,21 +458,29 @@ export default function SettingsPage() {
             {config.ai.provider === 'openai-compatible' && (
               <div className="grid grid-cols-1 gap-2.5 py-3 sm:grid-cols-3">
                 <Input
+                  aria-label="AI Base URL"
                   value={config.ai.baseUrl}
                   onChange={(e) => updateAi({ baseUrl: e.target.value })}
                   placeholder="Base URL"
                   className="font-mono text-xs"
                 />
                 <Input
+                  aria-label="AI 模型名"
                   value={config.ai.model}
                   onChange={(e) => updateAi({ model: e.target.value })}
                   placeholder="模型名（如 deepseek-chat）"
                   className="font-mono text-xs"
                 />
                 <Input
+                  aria-label="AI API Key"
+                  autoComplete="off"
                   type="password"
-                  value={config.ai.apiKey}
-                  onChange={(e) => updateAi({ apiKey: e.target.value })}
+                  value={apiKeyDraft}
+                  onChange={(e) => setApiKeyDraft(e.target.value)}
+                  // 密钥只在失焦时落盘，避免逐字符写 localStorage
+                  onBlur={() => {
+                    if (apiKeyDraft !== config.ai.apiKey) updateAi({ apiKey: apiKeyDraft })
+                  }}
                   placeholder="API Key（仅存本机，不随导出外发）"
                   className="font-mono text-xs"
                 />

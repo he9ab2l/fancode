@@ -258,7 +258,7 @@ export default function CommandPalette({
               autoFocus
               className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
             />
-            <kbd className="rounded border border-[var(--line)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--faint)]">
+            <kbd className="rounded border border-[var(--line)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--faint)]">
               ESC
             </kbd>
           </div>

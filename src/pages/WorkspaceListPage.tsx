@@ -141,15 +141,16 @@ export default function WorkspaceListPage() {
       {/* Linear-style Hairline Table */}
       <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
         <table className="w-full border-collapse text-left text-[13px]">
+          <caption className="sr-only">全部工作空间：编号、名称、难度、状态、通过用例与最近编辑时间</caption>
           <thead>
             <tr className="border-b border-[var(--line)] text-[11.5px] font-medium text-[var(--muted)]">
-              <th className="px-3.5 py-2.5 w-20">编号</th>
-              <th className="px-3.5 py-2.5">工作空间</th>
-              <th className="px-3.5 py-2.5 w-20">难度</th>
-              <th className="px-3.5 py-2.5 w-24">状态</th>
-              <th className="px-3.5 py-2.5 w-24">用例</th>
-              <th className="px-3.5 py-2.5 w-28">最近编辑</th>
-              <th className="px-3.5 py-2.5 w-28 text-right">操作</th>
+              <th scope="col" className="px-3.5 py-2.5 w-20">编号</th>
+              <th scope="col" className="px-3.5 py-2.5">工作空间</th>
+              <th scope="col" className="px-3.5 py-2.5 w-20">难度</th>
+              <th scope="col" className="px-3.5 py-2.5 w-24">状态</th>
+              <th scope="col" className="px-3.5 py-2.5 w-24">用例</th>
+              <th scope="col" className="px-3.5 py-2.5 w-28">最近编辑</th>
+              <th scope="col" className="px-3.5 py-2.5 w-28 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">

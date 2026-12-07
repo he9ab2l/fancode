@@ -86,6 +86,8 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
   }
 }
 
+const AI_TIMEOUT_MS = 15_000
+
 export async function runAiAssist(req: AiAssistRequest, aiConfig: AiConfig): Promise<AiAssistResponse> {
   if (aiConfig.provider === 'openai-compatible' && aiConfig.apiKey.trim()) {
     const base = aiConfig.baseUrl.replace(/\/+$/, '')
@@ -95,6 +97,7 @@ export async function runAiAssist(req: AiAssistRequest, aiConfig: AiConfig): Pro
         'Content-Type': 'application/json',
         Authorization: `Bearer ${aiConfig.apiKey.trim()}`,
       },
+      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
       body: JSON.stringify({
         model: aiConfig.model || 'gpt-4o-mini',
         temperature: 0.2,

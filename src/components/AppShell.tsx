@@ -7,6 +7,7 @@ import {
   FileCode2,
   LayoutDashboard,
   ListTodo,
+  Menu,
   Monitor,
   Moon,
   PanelLeftClose,
@@ -23,7 +24,17 @@ import { cn } from '../lib/utils'
 import { useConfigStore } from '../stores/useConfigStore'
 import CommandPalette from './CommandPalette'
 import QuickCapture from './QuickCapture'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from './ui'
 
 const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   overview: <LayoutDashboard className="h-4 w-4 shrink-0" />,
@@ -53,6 +64,7 @@ export default function AppShell({
   const { config, resolvedTheme, updateConfig } = useConfigStore()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
 
   const paletteEnabled = isModuleEnabled(config, 'util-palette')
   const captureEnabled = isModuleEnabled(config, 'util-capture')
@@ -149,7 +161,7 @@ export default function AppShell({
                     <Search className="h-3.5 w-3.5 shrink-0" />
                     {!collapsed && <span>搜索与命令</span>}
                   </span>
-                  {!collapsed && <kbd className="font-mono text-[10px] text-[var(--faint)]">⌘K</kbd>}
+                  {!collapsed && <kbd className="font-mono text-[11px] text-[var(--faint)]">⌘K</kbd>}
                 </button>
               )}
               {captureEnabled && (
@@ -166,7 +178,7 @@ export default function AppShell({
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     {!collapsed && <span>快速新建</span>}
                   </span>
-                  {!collapsed && <kbd className="font-mono text-[10px] text-[var(--faint)]">⌘J</kbd>}
+                  {!collapsed && <kbd className="font-mono text-[11px] text-[var(--faint)]">⌘J</kbd>}
                 </button>
               )}
             </div>
@@ -248,39 +260,23 @@ export default function AppShell({
 
         {/* Main Column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Compact Top Bar for narrow viewports (< lg) */}
-          <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3 lg:hidden">
-            <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold text-[var(--ink)] no-underline">
-              <span className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
+          {/* Compact Top Bar for narrow viewports (< lg)：导航收进抽屉，避免横向溢出 */}
+          <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3 pt-[env(safe-area-inset-top)] lg:hidden">
+            <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold text-[var(--ink)] no-underline">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
                 <Code2 className="h-3.5 w-3.5" />
               </span>
-              <span className="text-[13.5px]">{config.brandName}</span>
+              <span className="truncate text-[13.5px]">{config.brandName}</span>
             </Link>
-            <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
-              {navModules.map((mod) => {
-                const route = mod.route ?? '/overview'
-                const active = isRouteActive(route)
-                return (
-                  <Link
-                    key={mod.id}
-                    to={getModuleHref(mod.id, route)}
-                    className={cn(
-                      'shrink-0 rounded-[var(--radius-sm)] px-2 py-1 text-[12px] no-underline',
-                      active ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
-                    )}
-                  >
-                    {mod.label}
-                  </Link>
-                )
-              })}
-              <Link
-                to="/settings"
-                aria-label="设置"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)]"
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </Link>
-            </div>
+            <button
+              type="button"
+              aria-label="打开导航菜单"
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen(true)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
           </header>
 
           <main
@@ -288,12 +284,57 @@ export default function AppShell({
               'min-w-0 flex-1',
               flush
                 ? 'flex flex-col overflow-hidden'
-                : 'overflow-y-auto bg-[var(--surface)] px-5 py-5 md:px-8 lg:my-2 lg:mr-2 lg:rounded-[12px] lg:border lg:border-[var(--line)]',
+                : 'overflow-y-auto bg-[var(--surface)] p-[var(--density-pad)] pb-[max(var(--density-pad),env(safe-area-inset-bottom))] md:px-[calc(var(--density-pad)+16px)] lg:my-2 lg:mr-2 lg:rounded-[12px] lg:border lg:border-[var(--line)]',
             )}
           >
             {flush ? children : <div className="mx-auto w-full max-w-[1120px]">{children}</div>}
           </main>
         </div>
+
+        <Dialog open={navOpen} onOpenChange={setNavOpen}>
+          <DialogContent size="sm">
+            <DialogHeader>
+              <DialogTitle>导航</DialogTitle>
+            </DialogHeader>
+            <DialogBody className="space-y-0.5">
+              {navModules.map((mod) => {
+                const route = mod.route ?? '/overview'
+                const active = isRouteActive(route)
+                return (
+                  <Link
+                    key={mod.id}
+                    to={getModuleHref(mod.id, route)}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setNavOpen(false)}
+                    className={cn(
+                      'flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[13px] no-underline',
+                      active
+                        ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
+                    )}
+                  >
+                    <span className={cn(active && 'text-[var(--accent)]')}>{MODULE_ICONS[mod.id]}</span>
+                    <span className="truncate">{mod.label}</span>
+                  </Link>
+                )
+              })}
+              <Link
+                to="/settings"
+                aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
+                onClick={() => setNavOpen(false)}
+                className={cn(
+                  'flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[13px] no-underline',
+                  pathname.startsWith('/settings')
+                    ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                    : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
+                )}
+              >
+                <Settings className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">设置与定制</span>
+              </Link>
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
 
         {paletteEnabled && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onCapture={() => setCaptureOpen(true)} />}
         {captureEnabled && <QuickCapture open={captureOpen} onOpenChange={setCaptureOpen} />}

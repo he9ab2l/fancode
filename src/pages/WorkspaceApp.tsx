@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Bug,
@@ -26,6 +26,7 @@ import MarkdownView from '../components/MarkdownView'
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -119,6 +120,8 @@ export default function WorkspaceApp() {
   const [renameDraft, setRenameDraft] = useState('')
   const [snapNote, setSnapNote] = useState('')
   const [diffVersionCode, setDiffVersionCode] = useState<{ title: string; code: string } | null>(null)
+  const [pendingDeleteCase, setPendingDeleteCase] = useState<string | null>(null)
+  const [pendingDeleteBoard, setPendingDeleteBoard] = useState<string | null>(null)
 
   const [dockOpen, setDockOpen] = useState(false)
   const [dockTab, setDockTab] = useState<'cases' | 'output' | 'problems' | 'stdin' | 'config'>('cases')
@@ -153,36 +156,47 @@ export default function WorkspaceApp() {
     })
   }, [activeProblem.files, activeFile])
 
-  const triggerRun = async (singleCaseId?: string) => {
-    setRunning(true)
-    setDockOpen(true)
-    setDockTab('output')
-    try {
-      await runProblemWithBackend(config.backend, singleCaseId)
-    } finally {
-      setRunning(false)
-    }
-  }
+  const triggerRun = useCallback(
+    async (singleCaseId?: string) => {
+      setRunning(true)
+      setDockOpen(true)
+      setDockTab('output')
+      try {
+        await runProblemWithBackend(config.backend, singleCaseId)
+      } finally {
+        setRunning(false)
+      }
+    },
+    [runProblemWithBackend, config.backend],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey
-      if (meta && e.key.toLowerCase() === 'b') {
+      if (!meta) return
+      // 在输入框/文本域/可编辑区里不抢快捷键（尤其 ⌘S 会变成保存源码快照）
+      const target = e.target as HTMLElement | null
+      const typing =
+        !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (e.key.toLowerCase() === 'b') {
         e.preventDefault()
         setRailOpen((v) => !v)
+        return
       }
-      if (meta && e.key.toLowerCase() === 's') {
+      if (typing) return
+      if (e.key.toLowerCase() === 's') {
         e.preventDefault()
         if (activeFile) saveVersionSnapshot(activeProblem.id, activeFile.id, '快捷键保存')
+        return
       }
-      if (meta && e.key === 'Enter') {
+      if (e.key === 'Enter') {
         e.preventDefault()
         void triggerRun()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [activeFile, activeProblem.id, saveVersionSnapshot, triggerRun])
 
   const lines = (activeFile?.content ?? '').split('\n')
   const diagnostics = useMemo(() => {
@@ -284,9 +298,9 @@ export default function WorkspaceApp() {
 
   return (
     <AppShell flush>
-      {/* Minimal Borderless Top Bar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 bg-transparent px-3 lg:pl-0 lg:pr-2">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+      {/* Minimal Borderless Top Bar：窄屏两行（题目行 + 操作行），避免控件互相遮挡 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 bg-transparent px-3 py-1 lg:h-11 lg:flex-nowrap lg:py-0 lg:pl-0 lg:pr-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 lg:flex-none sm:gap-2">
           <Button
             size="icon-sm"
             variant={railOpen ? 'secondary' : 'ghost'}
@@ -307,7 +321,7 @@ export default function WorkspaceApp() {
               navigate(`/workspace/${id}`)
             }}
             items={problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` }))}
-            className="max-w-[155px] border-transparent bg-transparent hover:bg-[var(--surface)] sm:max-w-[230px]"
+            className="min-w-0 flex-1 border-transparent bg-transparent hover:bg-[var(--surface)] lg:max-w-[230px]"
           />
 
           <span className="hidden font-mono text-[11px] text-[var(--faint)] md:inline">{activeProblem.standard}</span>
@@ -319,7 +333,7 @@ export default function WorkspaceApp() {
           </Button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-end">
           {saving && (
             <span className="hidden text-[11px] text-[var(--faint)] sm:inline mr-1">
               保存中…
@@ -340,7 +354,7 @@ export default function WorkspaceApp() {
               variant={showCanvasPane ? 'secondary' : 'ghost'}
               onClick={() => toggleCompanion('canvas')}
             >
-              <PenTool className="h-3.5 w-3.5" />
+              <PenTool className="hidden h-3.5 w-3.5 sm:block" />
               <span>画板</span>
             </Button>
           )}
@@ -351,13 +365,17 @@ export default function WorkspaceApp() {
               variant={showDebugPane ? 'secondary' : 'ghost'}
               onClick={() => toggleCompanion('debug')}
             >
-              {debugEnabled ? <Bug className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {debugEnabled ? (
+                <Bug className="hidden h-3.5 w-3.5 sm:block" />
+              ) : (
+                <Sparkles className="hidden h-3.5 w-3.5 sm:block" />
+              )}
               <span>{debugEnabled && aiEnabled ? '调试 / AI' : debugEnabled ? '调试' : 'AI 走查'}</span>
             </Button>
           )}
 
-          <Button size="xs" variant="primary" loading={running} onClick={() => void triggerRun()} className="ml-1">
-            <Play className="h-3 w-3" />
+          <Button size="xs" variant="primary" loading={running} onClick={() => void triggerRun()} className="sm:ml-1">
+            <Play className="hidden h-3 w-3 sm:block" />
             <span>运行</span>
           </Button>
         </div>
@@ -885,6 +903,16 @@ export default function WorkspaceApp() {
                 <div
                   role="separator"
                   aria-label="拖动调整底部面板高度"
+                  aria-orientation="horizontal"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    // 键盘等价操作：↑ 变高、↓ 变矮
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault()
+                      const delta = e.key === 'ArrowUp' ? 16 : -16
+                      setDockHeight((h) => Math.max(120, Math.min(440, h + delta)))
+                    }
+                  }}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId)
                     dockDrag.current = { y: e.clientY, height: dockHeight }
@@ -895,7 +923,7 @@ export default function WorkspaceApp() {
                     setDockHeight(Math.max(120, Math.min(440, next)))
                   }}
                   onPointerUp={() => { dockDrag.current = null }}
-                  className="h-1 w-full cursor-row-resize hover:bg-[var(--accent)]/40"
+                  className="h-1 w-full cursor-row-resize hover:bg-[var(--accent)]/40 focus-visible:bg-[var(--accent)]/40"
                 />
 
                 <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-3 text-[12px]">
@@ -978,7 +1006,7 @@ export default function WorkspaceApp() {
                             <div className="flex min-w-0 items-center gap-2.5">
                               <span
                                 className={cn(
-                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px]',
+                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[11px]',
                                   c.status === 'pass'
                                     ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
                                     : c.status === 'fail'
@@ -1007,7 +1035,7 @@ export default function WorkspaceApp() {
                                 <button
                                   type="button"
                                   aria-label={`删除 ${c.label}`}
-                                  onClick={() => deleteTestCase(activeProblem.id, c.id)}
+                                  onClick={() => setPendingDeleteCase(c.id)}
                                   className="text-[var(--faint)] hover:text-[var(--bad)] cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -1154,7 +1182,7 @@ export default function WorkspaceApp() {
                 onSelectBoard={(bid) => setActiveBoard(activeProblem.id, bid)}
                 onCreateBoard={(name) => createBoard(activeProblem.id, name)}
                 onDuplicateBoard={(bid) => duplicateBoard(activeProblem.id, bid)}
-                onDeleteBoard={(bid) => deleteBoard(activeProblem.id, bid)}
+                onDeleteBoard={(bid) => setPendingDeleteBoard(bid)}
                 onSaveSnapshot={(bid) => saveBoardSnapshot(activeProblem.id, bid)}
                 onRestoreSnapshot={(bid, idx) => restoreBoardSnapshot(activeProblem.id, bid, idx)}
                 onUpdateScene={(sceneData) => updateBoardContent(activeProblem.id, activeBoard.id, { sceneData })}
@@ -1182,6 +1210,30 @@ export default function WorkspaceApp() {
           </aside>
         )}
       </div>
+
+      <ConfirmDialog
+        open={pendingDeleteCase !== null}
+        onOpenChange={(open) => !open && setPendingDeleteCase(null)}
+        title="删除这个用例？"
+        description="用例的输入与期望值会被删除，且无法恢复。"
+        onConfirm={() => {
+          if (!pendingDeleteCase) return
+          deleteTestCase(activeProblem.id, pendingDeleteCase)
+          setPendingDeleteCase(null)
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteBoard !== null}
+        onOpenChange={(open) => !open && setPendingDeleteBoard(null)}
+        title="删除这块画板？"
+        description="画板内容与历史快照会一并删除，且无法恢复。"
+        onConfirm={() => {
+          if (!pendingDeleteBoard) return
+          deleteBoard(activeProblem.id, pendingDeleteBoard)
+          setPendingDeleteBoard(null)
+        }}
+      />
 
       {/* Snapshot Diff Dialog (Monaco DiffEditor) */}
       <Dialog open={Boolean(diffVersionCode)} onOpenChange={(open) => !open && setDiffVersionCode(null)}>

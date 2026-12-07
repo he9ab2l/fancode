@@ -1,6 +1,15 @@
 import { useMemo } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from 'recharts'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import AppShell from '../components/AppShell'
 import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
@@ -111,22 +120,22 @@ export default function StatsPage() {
         {activeTab === 'overview' && (
           <div className="space-y-5">
             {/* Real KPI Strip */}
-            <div className="grid grid-cols-2 divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-              <div className="p-4">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--line)] sm:grid-cols-5">
+              <div className="bg-[var(--surface)] p-4">
                 <div className="text-[12px] text-[var(--muted)]">已完成</div>
                 <div className="mt-1 font-mono text-[20px] font-semibold num">
                   {stats.done} <span className="text-[12px] font-normal text-[var(--muted)]">/ {problems.length}</span>
                 </div>
               </div>
-              <div className="p-4">
+              <div className="bg-[var(--surface)] p-4">
                 <div className="text-[12px] text-[var(--muted)]">进行中</div>
                 <div className="mt-1 font-mono text-[20px] font-semibold num">{stats.inProgress}</div>
               </div>
-              <div className="p-4">
+              <div className="bg-[var(--surface)] p-4">
                 <div className="text-[12px] text-[var(--muted)]">待复习 / 错题</div>
                 <div className="mt-1 font-mono text-[20px] font-semibold num">{stats.review}</div>
               </div>
-              <div className="p-4">
+              <div className="bg-[var(--surface)] p-4">
                 <div className="text-[12px] text-[var(--muted)]">运行记录 / 通过率</div>
                 <div className="mt-1 font-mono text-[20px] font-semibold num">
                   {stats.allRuns.length}{' '}
@@ -135,7 +144,7 @@ export default function StatsPage() {
                   </span>
                 </div>
               </div>
-              <div className="p-4">
+              <div className="bg-[var(--surface)] p-4">
                 <div className="text-[12px] text-[var(--muted)]">学习资产</div>
                 <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--ink)] num">
                   {stats.totalFiles} 文件 · {stats.totalBoards} 板 · {notes.length} 笔记
@@ -164,6 +173,11 @@ export default function StatsPage() {
                       />
                       <Bar dataKey="已完成" stackId="a" fill="var(--accent)" radius={[0, 0, 4, 4]} />
                       <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} />
+                      <Legend
+                        wrapperStyle={{ fontSize: '12px', color: 'var(--muted)' }}
+                        iconType="square"
+                        iconSize={9}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -193,6 +207,11 @@ export default function StatsPage() {
                         />
                         <Bar dataKey="已完成" stackId="a" fill="var(--accent)" radius={[0, 0, 4, 4]} />
                         <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} />
+                        <Legend
+                          wrapperStyle={{ fontSize: '12px', color: 'var(--muted)' }}
+                          iconType="square"
+                          iconSize={9}
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

@@ -282,7 +282,8 @@ export default function ExcalidrawBoard({
             initialData={{
               elements: initialElements as never,
               appState: {
-                viewBackgroundColor: '#ffffff',
+                // 跟随主题，避免深色下切画板闪一块白板
+                viewBackgroundColor: resolvedTheme === 'dark' ? '#111114' : '#ffffff',
               },
             }}
             onChange={(elements) => handleSceneChange(elements)}

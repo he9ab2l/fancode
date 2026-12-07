@@ -7,7 +7,7 @@ import MarkdownView from '../components/MarkdownView'
 import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
 import QuickCapture from '../components/QuickCapture'
-import { Badge, Button, Input, SearchInput, Select } from '../components/ui'
+import { Badge, Button, ConfirmDialog, Input, SearchInput, Select } from '../components/ui'
 import { codeTemplates, type NoteEntry } from '../lib/data'
 import { useStore } from '../lib/store'
 import { cn } from '../lib/utils'
@@ -57,6 +57,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
   const [eProb, setEProb] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
 
   useEffect(() => {
     if (routeNoteId) {
@@ -207,14 +208,16 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
               <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
                 <div className="space-y-0.5">
                   {filteredNotes.map((n) => (
-                    <div
+                    <button
                       key={n.id}
+                      type="button"
+                      aria-current={selected?.id === n.id ? 'true' : undefined}
                       onClick={() => {
                         setSelectedId(n.id)
                         setEditing(false)
                       }}
                       className={cn(
-                        'cursor-pointer rounded-[var(--radius-md)] px-3 py-2.5 transition-colors',
+                        'block w-full cursor-pointer rounded-[var(--radius-md)] px-3 py-2.5 text-left transition-colors',
                         selected?.id === n.id ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
                       )}
                     >
@@ -227,7 +230,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                         {n.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-[var(--warn)] text-[var(--warn)]" />}
                       </div>
                       <p className="mt-1 line-clamp-2 text-[12px] text-[var(--muted)]">{n.body}</p>
-                    </div>
+                    </button>
                   ))}
                   {filteredNotes.length === 0 && (
                     <div className="py-12 text-center text-[13px] text-[var(--muted)]">没有匹配的笔记</div>
@@ -244,7 +247,12 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                 ) : editing ? (
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
-                      <Input value={eTitle} onChange={(e) => setETitle(e.target.value)} placeholder="笔记标题" />
+                      <Input
+                        aria-label="笔记标题"
+                        value={eTitle}
+                        onChange={(e) => setETitle(e.target.value)}
+                        placeholder="笔记标题"
+                      />
                       <Select
                         aria-label="编辑笔记分类"
                         value={eCat}
@@ -254,7 +262,12 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <Input value={eTags} onChange={(e) => setETags(e.target.value)} placeholder="标签（逗号分隔）" />
+                      <Input
+                        aria-label="笔记标签（逗号分隔）"
+                        value={eTags}
+                        onChange={(e) => setETags(e.target.value)}
+                        placeholder="标签（逗号分隔）"
+                      />
                       <Select
                         aria-label="关联题目"
                         value={eProb}
@@ -268,6 +281,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                     </div>
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       <textarea
+                        aria-label="笔记正文（Markdown）"
                         rows={12}
                         value={eBody}
                         onChange={(e) => setEBody(e.target.value)}
@@ -314,7 +328,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                           size="icon-sm"
                           variant="ghost"
                           aria-label="删除笔记"
-                          onClick={() => deleteNote(selected.id)}
+                          onClick={() => setPendingDeleteId(selected.id)}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
                         </Button>
@@ -375,6 +389,18 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
         )}
 
         <QuickCapture open={captureOpen} onOpenChange={setCaptureOpen} initialMode="note" />
+
+        <ConfirmDialog
+          open={pendingDeleteId !== null}
+          onOpenChange={(open) => !open && setPendingDeleteId(null)}
+          title="删除这篇笔记？"
+          description="笔记正文与标签会一并删除，且无法恢复。"
+          onConfirm={() => {
+            if (!pendingDeleteId) return
+            deleteNote(pendingDeleteId)
+            setPendingDeleteId(null)
+          }}
+        />
       </AppShell>
     </ModuleGuard>
   )

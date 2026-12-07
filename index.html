@@ -19,7 +19,7 @@
           var cfgRaw = localStorage.getItem('fancode-config-v1')
           var cfgParsed = cfgRaw ? JSON.parse(cfgRaw) : null
           var cfg = (cfgParsed && cfgParsed.state && cfgParsed.state.config) || cfgParsed
-          var mode = (cfg && cfg.themeMode) || localStorage.getItem('fancode-theme') || 'system'
+          var mode = (cfg && cfg.themeMode) || 'system'
           var dark =
             mode === 'dark' ||
             (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -30,7 +30,7 @@
           root.style.colorScheme = resolved
           if (cfg && cfg.density) root.dataset.density = cfg.density
           if (cfg && cfg.radius) root.dataset.radius = cfg.radius
-          // 预设值须与 src/core/config.ts 的 ACCENT_PRESETS 保持一致（config.test.ts 会校验）
+          // 预设与派生逻辑须与 src/core/config.ts 保持一致（core/index-html.test.ts 会逐项校验）
           var presets = {
             emerald: ['#10a37f', '#10a37f'],
             graphite: ['#18181b', '#e4e4e7'],
@@ -39,21 +39,43 @@
             amber: ['#b45309', '#d97706'],
             rose: ['#be123c', '#e11d48'],
           }
+          var normalize = function (hex) { return /^#[0-9a-fA-F]{6}$/.test(hex || '') ? hex : '#10a37f' }
+          var luminance = function (hex) {
+            var c = normalize(hex).slice(1).match(/../g).map(function (pair) {
+              var v = parseInt(pair, 16) / 255
+              return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            })
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+          }
+          var contrast = function (a, b) {
+            var pair = [luminance(a), luminance(b)].sort(function (x, y) { return y - x })
+            return (pair[0] + 0.05) / (pair[1] + 0.05)
+          }
+          var mix = function (hex, target, amount) {
+            var from = normalize(hex).slice(1).match(/../g).map(function (p) { return parseInt(p, 16) })
+            var to = target.slice(1).match(/../g).map(function (p) { return parseInt(p, 16) })
+            return '#' + from.map(function (v, i) {
+              return Math.round(v + (to[i] - v) * amount).toString(16).padStart(2, '0')
+            }).join('')
+          }
           var accent = null
-          if (cfg && cfg.accentPreset === 'custom' && /^#[0-9a-fA-F]{6}$/.test(cfg.customAccentHex || '')) {
-            accent = cfg.customAccentHex
+          if (cfg && cfg.accentPreset === 'custom') {
+            accent = normalize(cfg.customAccentHex)
           } else if (cfg && presets[cfg.accentPreset]) {
             accent = presets[cfg.accentPreset][dark ? 1 : 0]
           }
           if (accent) {
-            var channel = function (offset) {
-              var v = parseInt(accent.slice(1 + offset, 3 + offset), 16) / 255
-              return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            var surface = dark ? '#111114' : '#ffffff'
+            var toward = dark ? '#ffffff' : '#000000'
+            var ink = accent
+            for (var step = 0; step <= 100; step += 1) {
+              var candidate = mix(accent, toward, step / 100)
+              if (contrast(candidate, surface) >= 4.6) { ink = candidate; break }
             }
-            var luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+            var onAccent = contrast(accent, '#ffffff') >= contrast(accent, '#000000') ? '#ffffff' : '#000000'
             root.style.setProperty('--accent', accent)
-            root.style.setProperty('--accent-ink', accent)
-            root.style.setProperty('--on-accent', luminance > 0.42 ? '#09090b' : '#ffffff')
+            root.style.setProperty('--accent-ink', ink)
+            root.style.setProperty('--on-accent', onAccent)
           }
           var meta = document.querySelector('meta[name="theme-color"]')
           if (meta) meta.setAttribute('content', dark ? '#09090b' : '#f5f5f7')

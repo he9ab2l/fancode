@@ -4,7 +4,7 @@ import { ArrowRight, Check, PenTool, Play, Plus, Trash2 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
-import { Badge, Button, Input, SegmentedControl, Select } from '../components/ui'
+import { Badge, Button, ConfirmDialog, Input, SegmentedControl, Select } from '../components/ui'
 import { isModuleEnabled } from '../core/config'
 import type { StudyTask } from '../lib/data'
 import { useStore } from '../lib/store'
@@ -33,6 +33,7 @@ export default function OverviewApp() {
   const [taskTitle, setTaskTitle] = useState('')
   const [taskKind, setTaskKind] = useState<StudyTask['kind']>('计划')
   const [taskFilter, setTaskFilter] = useState<'all' | StudyTask['kind']>('all')
+  const [pendingTask, setPendingTask] = useState<StudyTask | null>(null)
 
   const canvasEnabled = isModuleEnabled(config, 'tool-canvas')
   const passedCount = activeProblem.cases.filter((c) => c.status === 'pass').length
@@ -245,7 +246,7 @@ export default function OverviewApp() {
                       <button
                         type="button"
                         aria-label={`删除 ${t.title}`}
-                        onClick={() => deleteTask(t.id)}
+                        onClick={() => setPendingTask(t)}
                         className="text-[var(--faint)] hover:text-[var(--bad)] cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -335,6 +336,16 @@ export default function OverviewApp() {
             </section>
           </div>
         </div>
+        <ConfirmDialog
+          open={pendingTask !== null}
+          onOpenChange={(open) => !open && setPendingTask(null)}
+          title="删除这个任务？"
+          description={`「${pendingTask?.title ?? ''}」会从学习计划中移除，且无法恢复。`}
+          onConfirm={() => {
+            if (pendingTask) deleteTask(pendingTask.id)
+            setPendingTask(null)
+          }}
+        />
       </AppShell>
     </ModuleGuard>
   )
