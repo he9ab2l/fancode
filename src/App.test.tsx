@@ -80,3 +80,20 @@ test('设置页可渲染模块化开关面板', async () => {
   act(() => root.unmount())
   host.remove()
 })
+
+test('题库 tab 跟随路由切换，不会卡在上一页', async () => {
+  const { host, root } = await renderAt('/lists')
+  await waitForText(host, '新建题单')
+
+  const allTab = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('全部题目'))
+  expect(allTab, '题库页应有「全部题目」tab').toBeTruthy()
+  await act(async () => {
+    allTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+
+  await waitForText(host, '题单集合')
+  expect(host.querySelector('input[placeholder^="搜索题号"]'), '切回 /problems 后应显示题目列表筛选').toBeTruthy()
+  expect(host.textContent).not.toContain('新建题单')
+  act(() => root.unmount())
+  host.remove()
+})
