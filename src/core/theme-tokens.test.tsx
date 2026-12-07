@@ -56,6 +56,8 @@ describe('主题只有一条链路', () => {
         expect(root().style.getPropertyValue('--accent')).toBe(accent)
         expect(root().style.getPropertyValue('--accent-ink')).toBe(resolveAccentInk(accent, themeMode))
         expect(root().style.getPropertyValue('--on-accent')).toBe(resolveOnAccent(accent))
+        expect(root().style.getPropertyValue('--code-size')).toBe(`${getDefaultAppConfig().codeFontSize}px`)
+        expect(root().style.getPropertyValue('--code-lh')).toBe(String(getDefaultAppConfig().codeLineHeight))
       }
     }
   })

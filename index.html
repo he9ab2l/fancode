@@ -30,7 +30,7 @@
           root.style.colorScheme = resolved
           if (cfg && cfg.density) root.dataset.density = cfg.density
           if (cfg && cfg.radius) root.dataset.radius = cfg.radius
-          // 预设与派生逻辑须与 src/core/config.ts 保持一致（core/index-html.test.ts 会逐项校验）
+          // 预设与派生逻辑须与 src/core/config.ts 保持一致（core/theme-tokens.test.tsx 会逐项校验）
           var presets = {
             emerald: ['#10a37f', '#10a37f'],
             graphite: ['#18181b', '#e4e4e7'],
@@ -58,6 +58,10 @@
               return Math.round(v + (to[i] - v) * amount).toString(16).padStart(2, '0')
             }).join('')
           }
+          var codeSize = (cfg && cfg.codeFontSize) || 13
+          var codeLh = (cfg && cfg.codeLineHeight) || 1.6
+          root.style.setProperty('--code-size', codeSize + 'px')
+          root.style.setProperty('--code-lh', String(codeLh))
           var accent = null
           if (cfg && cfg.accentPreset === 'custom') {
             accent = normalize(cfg.customAccentHex)
