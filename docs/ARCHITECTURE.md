@@ -19,10 +19,10 @@ src/
 │   ├── data.ts            # 领域类型定义与初始题目/笔记/任务种子数据
 │   ├── state-ops.ts       # 纯函数：ID 生成、不可变操作与安全类型断言
 │   ├── store.tsx          # React Context 业务状态容器（键名 fancode-state-v2）
-│   ├── theme.ts           # 基础 ThemeMode 解析与系统外观辅助
 │   └── utils.ts           # cn() 类名合并工具 (clsx + tailwind-merge)
 ├── components/
 │   ├── ui/                # 统一基础控件（Button/Badge/Input/Select/Switch/Tabs/Dialog/DropdownMenu/Tooltip/SegmentedControl）
+│   ├── ErrorBoundary.tsx  # 路由级错误兜底与骨架加载态
 │   ├── AppShell.tsx       # 无硬分割线壳导航栏、移动端抽屉、全局快捷键挂载
 │   ├── CodeEditor.tsx     # Monaco Editor + Vite 本地 Worker + CodeDiffViewer
 │   ├── DebugUnderstandPane.tsx # 调试帧回放、变量/断点检查与 AI 四段式诊断
@@ -49,7 +49,7 @@ src/
    - 修改 `themeMode`、`accentPreset`、`customAccentHex`、`radius`、`density`、`codeFontSize`、`codeLineHeight` 后，即时同步以下 DOM 属性与 CSS 变量：
      - `document.documentElement.dataset.theme`（`light` | `dark`）与 `.dark` class
      - `dataset.radius`（`sharp` | `balanced` | `soft`）与 `dataset.density`（`compact` | `comfortable`）
-     - `--accent`、`--accent-ink`、`--on-accent`（根据相对亮度自动计算白字或深字高对比度）
+     - `--accent`、`--accent-ink`、`--on-accent`（`--accent-ink` 按模式向黑/白混合至 ≥4.6:1；`--on-accent` 在白/黑中取对比度更高者，保证按钮文字 ≥4.5:1）
      - `--code-size`、`--code-lh`
    - 在 `index.html` 的 `<head>` 同步脚本读取 `fancode-config-v1`（唯一真源）并在首屏渲染前完成主题、强调色与几何标记注入，避免页面首帧闪烁。
 3. **预设强调色（`ACCENT_PRESETS`）**
