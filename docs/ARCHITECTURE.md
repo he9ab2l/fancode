@@ -9,29 +9,29 @@ src/
 │   ├── config.ts          # AppConfig 结构、6 组强调色预设、applyConfigToDom
 │   └── config.test.ts     # 配置默认、模块锁定与导航排序单元测试
 ├── stores/
-│   └── useConfigStore.ts  # Zustand + persist 配置仓库（键名 fancode-config-v1）
+│   └── useConfigStore.ts  # Zustand + persist 配置仓库（键名 fancode-config-v1，含导航拖拽排序 reorderNavModule）
 ├── services/              # 与后端编译器 / AI 模型通信的独立接口层
 │   ├── types.ts           # ExecuteRequest / ExecuteResponse / AiAssist* / BackendHealth
 │   ├── execution.ts       # checkBackendHealth / executeCode（含本地预检兜底）
 │   ├── ai.ts              # runAiAssist（OpenAI 兼容接口 + 离线规则分析兜底）
 │   └── execution.test.ts  # 服务契约与静态检查单元测试
 ├── lib/                   # 业务状态与工具库
-│   ├── data.ts            # 领域类型定义与初始题目/笔记/任务种子数据
+│   ├── data.ts            # 领域类型定义与初始题目/笔记/任务/代码模板种子数据
 │   ├── state-ops.ts       # 纯函数：ID 生成、不可变操作与安全类型断言
-│   ├── store.tsx          # React Context 业务状态容器（键名 fancode-state-v2）
-│   └── utils.ts           # cn() 类名合并工具 (clsx + tailwind-merge)
+│   ├── store.tsx          # React Context 业务状态容器（键名 fancode-state-v2，memo 化 context 与模板持久化）
+│   └── utils.ts           # cn()、平台快捷键格式化 formatShortcut() 与 prefersReducedMotion()
 ├── components/
-│   ├── ui/                # 统一基础控件（Button/Badge/Input/Select/Switch/Tabs/Dialog/DropdownMenu/Tooltip/SegmentedControl）
+│   ├── ui/                # 统一基础控件（Button/Badge/Input/Select/Switch/Tabs/Dialog/DropdownMenu/Tooltip/SegmentedControl/useSlidingIndicator）
 │   ├── ErrorBoundary.tsx  # 路由级错误兜底与骨架加载态
-│   ├── AppShell.tsx       # 无硬分割线壳导航栏、移动端抽屉、全局快捷键挂载
-│   ├── CodeEditor.tsx     # Monaco Editor + Vite 本地 Worker + CodeDiffViewer
+│   ├── AppShell.tsx       # 1:1 连续拖拽收起/展开侧栏、纵向滑动高亮、移动端抽屉、全局快捷键挂载
+│   ├── CodeEditor.tsx     # Monaco Editor + Vite 本地 Worker + 防抖 ResizeObserver + CodeDiffViewer
 │   ├── DebugUnderstandPane.tsx # 调试帧回放、变量/断点检查与 AI 四段式诊断
 │   ├── ExcalidrawBoard.tsx# Excalidraw 懒加载画板、快照管理与深色视图适配
-│   ├── MarkdownView.tsx   # react-markdown + GFM + KaTeX 渲染器
-│   ├── CommandPalette.tsx # cmdk 全局命令与模糊检索
-│   ├── QuickCapture.tsx   # ⌘J 四模式快速创建弹窗
+│   ├── MarkdownView.tsx   # react-markdown + GFM + KaTeX 渲染器（memo 化）
+│   ├── CommandPalette.tsx # cmdk 全局命令与模糊检索（关闭态零订阅）
+│   ├── QuickCapture.tsx   # Ctrl+J / ⌘J 四模式快速创建弹窗（关闭态零订阅）
 │   ├── ModuleGuard.tsx    # 模块开关守卫
-│   └── PageHeader.tsx     # 标准页头
+│   └── PageHeader.tsx     # 标准页头与横向滑动下划线标签栏
 ├── pages/                 # 各业务路由页面（Landing/Overview/WorkspaceList/Workspace/Problems/Notes/Playground/Stats/Settings）
 └── styles/
     └── index.css          # Tailwind v4 入口、浅/深色 CSS 变量、圆角与密度档位
@@ -57,10 +57,10 @@ src/
 
 ## 3. 业务状态与自愈持久化
 
-- 存储容器：`src/lib/store.tsx`，使用 `localStorage` 键名 `fancode-state-v2`。
-- 写入策略：编辑代码、笔记、画板场景与任务时采用 `250ms` 防抖序列化，并在 `pagehide` / `visibilitychange` 时强制 flush，防止快速关闭标签页丢数据。
-- 状态修复（`repairPersistedState`）：加载本地存档或执行 JSON 导入时，校验数组结构、补全缺失字段、过滤脏记录并确保每题至少保留一个文件（空 `main.cpp`）、一个占位用例与一块空画板，并把 `activeFileId` / `activeBoardId` 校正到实际存在的条目。
-- 版本与运行：编码台与演草室均支持手动/快捷键（`⌘S`）写入不可变源码快照，运行记录写入 `ProblemEntry.runHistory` 并持久化 `isoDate`。
+- 存储容器：`src/lib/store.tsx`，使用 `localStorage` 键名 `fancode-state-v2`。Context value 经 `useMemo` 稳定化，避免无关状态更新触发大树重渲染。
+- 写入策略：编辑代码、笔记、画板场景、代码模板与任务时采用 `250ms` 防抖序列化，并在 `pagehide` / `visibilitychange` 时经 `stateRef` 强制 flush（监听器仅挂载一次），防止快速关闭标签页丢数据。
+- 状态修复（`repairPersistedState`）：加载本地存档或执行 JSON 导入时，校验数组结构、补全缺失字段（含 `templates` 默认种子）、过滤脏记录并确保每题至少保留一个文件（空 `main.cpp`）、一个占位用例与一块空画板，并把 `activeFileId` / `activeBoardId` 校正到实际存在的条目。
+- 版本与运行：编码台与演草室均支持手动/快捷键（`Ctrl+S` / `⌘S`）写入不可变源码快照，运行记录写入 `ProblemEntry.runHistory` 并持久化 `isoDate`。
 
 ## 4. 前后端与 AI 服务契约
 

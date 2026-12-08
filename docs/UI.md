@@ -12,12 +12,12 @@
 
 ## 2. 壳与浮层圆角体系
 
-当前采用「**柔和中性外壳 + 圆角纯净浮层面板**」架构（见 `AppShell.tsx` 与 `WorkspaceApp.tsx`）：
+当前采用「**柔和中性外壳 + 平铺主区 / 圆角三栏工作台**」架构（见 `AppShell.tsx` 与 `WorkspaceApp.tsx`）：
 
-- **外层壳（Shell Canvas）**：桌面侧栏与顶部操作条直接落在外层底色 `--bg` 上，不加 `border-r` / `border-b` 硬隔断线。
+- **外层壳（Shell Canvas）**：桌面侧栏直接落在外层底色 `--bg` 上，支持 `58px–300px` 全程 1:1 连续拖拽调宽与自动收起/展开；收起与展开共享单一恒定 DOM 结构与固定图标槽位，图标零位移，文字按宽度线性淡入淡出。
 - **工作区表面（Elevated Surface）**：
-  - 标准页面（概览、题库、笔记、统计、设置、演草室）在桌面端统一收入一个 `rounded-[12px]`、`border border-[var(--line)]` 的 `--surface` 容器内，页面内部区块优先平铺，不做层层卡片套娃。
-  - 工作台页面（`/workspace/:id`）左侧「题面/文件」栏、中间 Monaco 编码区、右侧「画板/调试」栏各自成为独立的 `rounded-[12px]` 卡片，彼此以 `8px`（`gap-2`）外层缝隙分隔。
+  - 标准页面（概览、统计、设置、演草室）在主区内直接以发丝分割线与留白平铺组织，杜绝多卡片堆叠与卡片嵌套；题库（`/problems`）与知识库（`/notes`）采用单层双栏分屏容器。
+  - 工作台页面（`/workspace/:id`）左侧「题面/文件」栏、中间 Monaco 编码区、右侧「画板/调试」栏各自成为独立的 `rounded-[var(--radius-lg)]` 圆角面板，彼此由紧贴的 `6px`（`w-1.5`）隐形拖拽分隔条连接。
 
 ## 3. 色彩与 Token 体系（`src/styles/index.css`）
 
@@ -53,19 +53,22 @@
 - 可在 `/settings` 切换 6 种预设或任意 HEX；`applyConfigToDom` 在 `#ffffff` 与 `#000000` 之间取对比度更高者作为 `--on-accent`（数学上保证 ≥4.58:1），`core/theme-tokens.test.tsx` 对每个预设×模式断言按钮文字与强调色文字均 ≥4.5。
 - 多状态切换（如 AI 走查的 4 个分析视角、调试详图子视角）统一使用中性 `SegmentedControl`，避免页面同时亮起多个高饱和彩色按钮。
 
-## 4. 圆角、密度与排版
+## 4. 圆角、密度、动效与排版
 
 - **圆角档位（`[data-radius]`）**：
-  - `sharp`：6px / 4px / 3px
-  - `balanced`（默认）：10px / 7px / 5px（面板容器固定 `12px` 外框）
-  - `soft`：14px / 10px / 7px
-- **密度档位（`[data-density]`）**：`compact`（16px，默认）与 `comfortable`（24px），通过 `--density-pad` 作用于页面主区内边距（`AppShell` 的 `main`），并参与底部安全区内边距计算。
+  - `sharp`：`6px / 4px / 3px`
+  - `balanced`（默认）：`12px / 8px / 6px`
+  - `soft`：`16px / 12px / 8px`
+- **密度档位（`[data-density]`）**：`compact`（`16px`，默认）与 `comfortable`（`28px`），通过 `--density-pad` 作用于页面主区内边距（`AppShell` 的 `main`），并参与底部安全区内边距计算。
+- **中性聚焦与低干扰交互**：
+  - 全局 `:focus-visible`、输入框、下拉框与文本域统一使用中性灰描边，不再使用高饱和绿色聚焦环；拖拽分隔条屏蔽鼠标点击外框，仅通过 `2px` 细指示条给出悬停/拖动/键盘聚焦反馈。
+  - 按钮、导航栏、标签页与分段控制器均采用 compositor-only 动效（`transform` / `opacity`）与 `useSlidingIndicator` 滑动指示器，并尊重 `prefers-reduced-motion`。
 - **字体**：
   - 西文与数字 UI：`Inter Variable`，关键数值统一添加 `.num`（`tabular-nums`）确保时间、用例数、百分比对齐不抖动。
   - 中文：系统无衬线优先（`PingFang SC` / `Microsoft YaHei` 等）。
   - 代码与行号：`JetBrains Mono Variable`，字号 `12–15px`、行高 `1.5–1.75` 可调。
 - **Monaco 与 Excalidraw 融合**：
-  - `CodeEditor.tsx` 注册 `fancode-light`（`#ffffff`）与 `fancode-dark`（`#111114`）自定义主题，编辑器背景与所在表面完全一致。
+  - `CodeEditor.tsx` 注册 `fancode-light`（`#ffffff`）与 `fancode-dark`（`#111114`）自定义主题，并关闭 `automaticLayout` 改为防抖 `ResizeObserver` + `contain: layout size style`，防止拖栏或收起面板时每帧重排掉帧。
   - `ExcalidrawBoard.tsx` 采用干净浅/深画板背景并只在挂载完成时执行一次自适应居中定位。
 
 ## 5. 明确的视觉禁止项

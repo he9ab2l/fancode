@@ -10,13 +10,13 @@
 
 | 模块 ID | 名称 | 路由 | 核心能力 | 对应文件 |
 | --- | --- | --- | --- | --- |
-| `overview` | 概览 | `/overview` | 继续上次练习、真实指标条、学习计划与任务筛选、今日备注、待复习队列、最近练习 | `src/pages/OverviewApp.tsx` |
-| `workspace` | 编码台 | `/workspace`<br>`/workspace/:id` | 工作空间索引列表与三栏可折叠 IDE；支持 Monaco 编码、版本对比、底部按需运行抽屉 | `src/pages/WorkspaceListPage.tsx`<br>`src/pages/WorkspaceApp.tsx` |
-| `problems` | 题库 | `/problems`<br>`/problems/:slug`<br>`/lists` / `/lists/:name`<br>`/manage` | 全文与多条件筛选、详情阅览、多解法存档、题单集合管理、批量操作、手动/Markdown/智能拆解录入 | `src/pages/ProblemsApp.tsx` |
+| `overview` | 概览 | `/overview` | 平铺继续上次练习、真实指标行、学习计划、待复习清单、最近练习 | `src/pages/OverviewApp.tsx` |
+| `workspace` | 编码台 | `/workspace`<br>`/workspace/:id` | 工作空间索引列表与圆角三栏可拖拽 IDE；支持内联建文件/目录、自定义模板、Monaco 编码、版本对比、底部按需运行抽屉 | `src/pages/WorkspaceListPage.tsx`<br>`src/pages/WorkspaceApp.tsx` |
+| `problems` | 题库 | `/problems`<br>`/problems/:slug`<br>`/lists` / `/lists/:name`<br>`/manage` | 双栏精简题目列表与分页签详情（题面 / 解法 / 关联笔记）、题单集合管理、批量操作、手动/Markdown/智能拆解录入 | `src/pages/ProblemsApp.tsx` |
 | `playground` | 演草室 | `/playground` | 脱离题库的自由 C/C++ 草稿区：分组、多文件新建/删除、Monaco 编辑、行级 `DiffEditor` 与快照 | `src/pages/PlaygroundApp.tsx` |
-| `notes` | 知识库 | `/notes`<br>`/notes/:id`<br>`/templates` | Markdown + KaTeX 笔记检索、分栏实时预览与编辑、代码片段插入编码台、4 份常用算法模板 | `src/pages/NotesApp.tsx` |
-| `stats` | 统计 | `/stats`<br>`/stats/review`<br>`/stats/history` | 完成度/通过率指标条、Recharts 难度与状态柱状图、复习队列与真实运行历史时间线 | `src/pages/StatsPage.tsx` |
-| `settings` | 设置（锁定） | `/settings` | 外观实时调节、模块开关与导航排序、编辑器参数、后端执行与 AI 接口配置、JSON 备份与重置 | `src/pages/SettingsPage.tsx` |
+| `notes` | 知识库 | `/notes`<br>`/notes/:id`<br>`/templates` | 双栏阅读与编辑视图（筛选内置左栏、居中舒适阅读画布）、Markdown + KaTeX 渲染、代码模板新建与插入编码台 | `src/pages/NotesApp.tsx` |
+| `stats` | 统计 | `/stats`<br>`/stats/records` | 完成度/通过率/连续活跃/平均耗时指标、难度与来源分布、练习深度分析与刷题记录流水 | `src/pages/StatsPage.tsx` |
+| `settings` | 设置（锁定） | `/settings` | 设置项实时搜索、左侧分区锚点导航、外观实时调节、模块开关与拖拽/按钮排序、编辑器参数、后端执行与 AI 接口配置、JSON 备份与重置 | `src/pages/SettingsPage.tsx` |
 
 ### 1.2 工作台工具模块（`category: 'workspace'`）
 
@@ -25,7 +25,7 @@
 | `tool-canvas` | Excalidraw 画板 | 按题目绑定多画板、新建/复制/删除、场景 JSON 持久化、节点快照保存与回滚、全屏扩展 | `src/components/ExcalidrawBoard.tsx` |
 | `tool-debug` | 调试与代码理解 | 基于题目的执行帧回放（播放/暂停/倍速/进度条/单步）、作用域变量、调用栈、断点条件与手写 Watch 表达式 | `src/components/DebugUnderstandPane.tsx` |
 | `tool-ai` | AI 副驾驶 | 内嵌于辅助面板的「AI 走查与诊断」标签，含 4 个克制分段视角：`走查`、`诊断`、`优化`、`提示` | `src/components/DebugUnderstandPane.tsx`<br>`src/services/ai.ts` |
-| `tool-templates` | 快速代码模板 | 在 `/notes` 模板标签页及快速操作中提供可一键插入/复制的标准算法片段（快读、并查集、二分、BFS） | `src/lib/data.ts`<br>`src/pages/NotesApp.tsx` |
+| `tool-templates` | 快速代码模板 | 在编码台文件栏与 `/notes` 模板页中提供一键插入、复制以及自定义新建/删除算法片段（内置快读、并查集、二分、BFS，持久保存至本地存档） | `src/lib/store.tsx`<br>`src/pages/WorkspaceApp.tsx`<br>`src/pages/NotesApp.tsx` |
 
 ### 1.3 全局辅助模块（`category: 'utility'`）
 
@@ -38,13 +38,13 @@
 
 - **落地页 `/`**：展示产品定位、主工作台直达入口及当前原型能力边界（`src/pages/LandingApp.tsx`）。
 - **模块停用兜底**：停用任一导航模块后，访问对应路由由 `ModuleGuard` 拦截并显示“模块已停用”与直达设置的恢复链接，不会出现空白页或崩溃。
-- **兼容重定向**：`/ide`、`/debug`、`/canvas` 重定向至 `/workspace`；`/knowledge` 重定向至 `/notes`；`/stats/skills` 重定向至 `/stats`；其余未知路径回到 `/`。
+- **兼容重定向**：`/ide`、`/debug`、`/canvas` 重定向至 `/workspace`；`/knowledge` 重定向至 `/notes`；`/stats/review`、`/stats/history` 重定向至 `/stats/records`；`/stats/skills` 重定向至 `/stats`；其余未知路径回到 `/`。
 
 ## 3. 内置示例数据（开箱即用种子）
 
 首次进入（`localStorage` 为空或需要修复时）载入 6 道典型算法题工作区、6 篇关联笔记与 4 份代码模板：
 
-- 题目：`#001 两数之和`、`#003 无重复字符的最长子串`、`#206 反转链表`、`#094 二叉树的中序遍历`、`#1143 最长公共子序列`、`#200 岛屿数量`。
+- 题目：`001 两数之和`、`003 无重复字符的最长子串`、`206 反转链表`、`094 二叉树的中序遍历`、`1143 最长公共子序列`、`200 岛屿数量`。
 - 模板：`tpl-fastio`（快速输入输出）、`tpl-dsu`（并查集）、`tpl-bsearch`（整数二分）、`tpl-bfs`（网格 BFS）。
 
 ## 4. 明确裁减与原型边界
