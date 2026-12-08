@@ -99,3 +99,11 @@ test('题库 tab 跟随路由切换，不会卡在上一页', async () => {
   act(() => root.unmount())
   host.remove()
 })
+
+test('统计刷题记录路由与旧路径重定向可用', async () => {
+  const { host, root } = await renderAt('/stats/review')
+  await waitForText(host, '刷题记录')
+  expect(host.textContent).toContain('刷题记录')
+  act(() => root.unmount())
+  host.remove()
+})

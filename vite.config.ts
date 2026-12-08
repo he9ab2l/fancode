@@ -24,7 +24,6 @@ export default defineConfig({
           react: ['react', 'react-dom', 'react-router-dom'],
           monaco: ['monaco-editor', '@monaco-editor/react'],
           excalidraw: ['@excalidraw/excalidraw'],
-          charts: ['recharts'],
           markdown: ['react-markdown', 'remark-gfm', 'remark-math', 'rehype-katex', 'katex'],
         },
       },

@@ -225,7 +225,13 @@ export interface ActionHistoryItem {
   route: string
 }
 
-export const codeTemplates = [
+export interface CodeTemplate {
+  id: string
+  name: string
+  snippet: string
+}
+
+export const codeTemplates: CodeTemplate[] = [
   {
     id: 'tpl-fastio',
     name: '快速输入输出',

@@ -34,6 +34,12 @@ describe('模块化与可调配置中心', () => {
     store.toggleModule('stats', false)
     const hidden = getOrderedNavModules(useConfigStore.getState().config).map((m) => m.id)
     expect(hidden).not.toContain('stats')
+
+    store.toggleModule('stats', true)
+    store.reorderNavModule('stats', 'workspace')
+    const dragged = getOrderedNavModules(useConfigStore.getState().config).map((m) => m.id)
+    expect(dragged[0]).toBe('stats')
+    expect(dragged[1]).toBe('workspace')
   })
 
   it('外观配置可实时映射到 DOM 属性与 CSS 变量', () => {

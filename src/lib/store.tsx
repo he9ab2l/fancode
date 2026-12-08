@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  codeTemplates,
   initialNotes,
   initialProblems,
   initialTasks,
@@ -9,6 +10,7 @@ import {
   type CanvasEdge,
   type CanvasNode,
   type CanvasStroke,
+  type CodeTemplate,
   type CodeVersion,
   type Difficulty,
   type NoteEntry,
@@ -34,6 +36,7 @@ export interface PersistedState {
   problems: ProblemEntry[]
   notes: NoteEntry[]
   tasks: StudyTask[]
+  templates: CodeTemplate[]
   collections: string[]
   activeProblemId: string
   activeFileId: string
@@ -65,6 +68,7 @@ export function getDefaultState(): PersistedState {
     problems: initialProblems,
     notes: initialNotes,
     tasks: initialTasks,
+    templates: codeTemplates,
     collections: ['高频基础', '动态规划', '错题本', '收藏夹'],
     activeProblemId: '001',
     activeFileId: 'main',
@@ -91,11 +95,11 @@ export function getDefaultState(): PersistedState {
     playgroundVersions: [],
     recentIds: ['001', '003', '206', '094'],
     actionHistory: [
-      { id: 'ah-1', at: '20:41', label: '保存 #001 两数之和 main.cpp', route: '/workspace' },
+      { id: 'ah-1', at: '20:41', label: '保存 001 两数之和 main.cpp', route: '/workspace' },
       { id: 'ah-2', at: '20:39', label: '运行 3/3 用例通过', route: '/workspace' },
       { id: 'ah-3', at: '20:15', label: '更新画板「哈希查补推演」', route: '/workspace' },
     ],
-    dailySummary: '完成两数之和 O(n) 哈希表版本并通过全部样例，优先复习 #094 二叉树的中序遍历。',
+    dailySummary: '完成两数之和 O(n) 哈希表版本并通过全部样例，优先复习 094 二叉树的中序遍历。',
     prefs: defaultPrefs,
   }
 }
@@ -158,6 +162,7 @@ export function repairPersistedState(parsed: Partial<PersistedState>, def: Persi
     problems,
     notes: asArray(parsed.notes, def.notes),
     tasks: asArray(parsed.tasks, def.tasks),
+    templates: asArray(parsed.templates, def.templates),
     collections: asArray(parsed.collections, def.collections),
     activeProblemId,
     activeFileId,
@@ -255,6 +260,8 @@ interface StoreValue extends PersistedState {
   addTask: (title: string, kind: StudyTask['kind'], due: string) => void
   toggleTask: (taskId: string) => void
   deleteTask: (taskId: string) => void
+  addTemplate: (name: string, snippet: string) => void
+  deleteTemplate: (templateId: string) => void
   setDailySummary: (summary: string) => void
   updatePrefs: (patch: Partial<WorkspacePreferences>) => void
   createPlaygroundFile: (name: string, folder: string) => void
@@ -274,6 +281,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PersistedState>(loadInitialState)
   const [lastRun, setLastRun] = useState<RunResult | null>(null)
   const [saving, setSaving] = useState(false)
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const savingTimerRef = useRef<number | null>(null)
+
+  const pulseSaving = useCallback(() => {
+    setSaving((prev) => (prev ? prev : true))
+    if (savingTimerRef.current) window.clearTimeout(savingTimerRef.current)
+    savingTimerRef.current = window.setTimeout(() => {
+      savingTimerRef.current = null
+      setSaving(false)
+    }, 600)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (savingTimerRef.current) window.clearTimeout(savingTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -286,11 +311,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t)
   }, [state])
 
-  // 防抖窗口内关页/切后台时必须落盘，否则这段时间的编辑会丢。
+  // 防抖窗口内关页/切后台时必须落盘，使用 stateRef 避免每次按键都反复解绑全局事件
   useEffect(() => {
     const flush = () => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(stateRef.current))
       } catch {
         // Ignore quota errors
       }
@@ -304,13 +329,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [state])
-
-  useEffect(() => {
-    if (!saving) return
-    const t = window.setTimeout(() => setSaving(false), 600)
-    return () => window.clearTimeout(t)
-  }, [saving])
+  }, [])
 
   const activeProblem = useMemo(
     () => state.problems.find((p) => p.id === state.activeProblemId) ?? state.problems[0],
@@ -331,7 +350,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         activeProblemId: problemId,
         activeFileId: target.files[0]?.id ?? 'main',
         recentIds: [problemId, ...s.recentIds.filter((id) => id !== problemId)].slice(0, 8),
-        actionHistory: pushAction(s.actionHistory, `打开 #${target.id} ${target.title}`, '/workspace'),
+        actionHistory: pushAction(s.actionHistory, `打开 ${target.id} ${target.title}`, '/workspace'),
       }
     })
   }, [])
@@ -345,20 +364,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setShowAi = useCallback((showAi: boolean) => setState((s) => ({ ...s, showAi })), [])
 
   const updateFileContent = useCallback((problemId: string, fileId: string, content: string) => {
-    setSaving(true)
-    setState((s) => ({
-      ...s,
-      problems: s.problems.map((p) =>
-        p.id === problemId
-          ? {
-              ...p,
-              updatedAt: '刚刚',
-              files: p.files.map((f) => (f.id === fileId ? { ...f, content } : f)),
-            }
-          : p,
-      ),
-    }))
-  }, [])
+    pulseSaving()
+    setState((s) => {
+      const target = s.problems.find((p) => p.id === problemId)
+      const file = target?.files.find((f) => f.id === fileId)
+      if (file && file.content === content) return s
+      return {
+        ...s,
+        problems: s.problems.map((p) =>
+          p.id === problemId
+            ? {
+                ...p,
+                updatedAt: '刚刚',
+                files: p.files.map((f) => (f.id === fileId ? { ...f, content } : f)),
+              }
+            : p,
+        ),
+      }
+    })
+  }, [pulseSaving])
 
   const createFile = useCallback((problemId: string, name: string, folder: string) => {
     const clean = name.trim() || 'helper.cpp'
@@ -420,7 +444,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveVersionSnapshot = useCallback((problemId: string, fileId: string, note: string) => {
     const now = new Date()
     const savedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    setSaving(true)
+    pulseSaving()
     setState((s) => ({
       ...s,
       problems: s.problems.map((p) => {
@@ -443,7 +467,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }),
     }))
-  }, [])
+  }, [pulseSaving])
 
   const restoreVersion = useCallback((problemId: string, versionId: string) => {
     setState((s) => ({
@@ -536,7 +560,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!res.compileOk) {
         setState((s) => ({
           ...s,
-          actionHistory: pushAction(s.actionHistory, `编译失败 #${p.id} ${p.title}`, `/workspace/${p.id}`),
+          actionHistory: pushAction(s.actionHistory, `编译失败 ${p.id} ${p.title}`, `/workspace/${p.id}`),
           problems: s.problems.map((item) =>
             item.id === p.id
               ? {
@@ -586,8 +610,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         actionHistory: pushAction(
           s.actionHistory,
           verified
-            ? `运行 #${p.id} ${singleCaseId ?? '全部用例'} (${res.passed}/${res.total})`
-            : `本地预检 #${p.id}（未执行用例）`,
+            ? `运行 ${p.id} ${singleCaseId ?? '全部用例'} (${res.passed}/${res.total})`
+            : `本地预检 ${p.id}（未执行用例）`,
           `/workspace/${p.id}`,
         ),
         problems: s.problems.map((item) => {
@@ -671,8 +695,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const runProblemWithBackend = useCallback(
     async (backend: BackendConfig, singleCaseId?: string) => {
-      const p = state.problems.find((x) => x.id === state.activeProblemId) ?? state.problems[0]
-      const activeFile = p.files.find((f) => f.id === state.activeFileId) ?? p.files[0]
+      const cur = stateRef.current
+      const p = cur.problems.find((x) => x.id === cur.activeProblemId) ?? cur.problems[0]
+      const activeFile = p.files.find((f) => f.id === cur.activeFileId) ?? p.files[0]
       try {
         const res = await executeCode(
           {
@@ -713,7 +738,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
       }
     },
-    [state.problems, state.activeProblemId, state.activeFileId, applyExecuteResult],
+    [applyExecuteResult],
   )
 
   const addTestCase = useCallback((problemId: string, label: string, input: string, expect: string) => {
@@ -830,7 +855,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveBoardSnapshot = useCallback((problemId: string, boardId: string) => {
     const now = new Date()
     const savedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    setSaving(true)
+    pulseSaving()
     setState((s) => ({
       ...s,
       problems: s.problems.map((p) =>
@@ -852,7 +877,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : p,
       ),
     }))
-  }, [])
+  }, [pulseSaving])
 
   const restoreBoardSnapshot = useCallback((problemId: string, boardId: string, idx: number) => {
     setState((s) => ({
@@ -885,7 +910,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       boardId: string,
       patch: { nodes?: CanvasNode[]; edges?: CanvasEdge[]; strokes?: CanvasStroke[]; sceneData?: string },
     ) => {
-      setSaving(true)
+      pulseSaving()
       setState((s) => ({
         ...s,
         problems: s.problems.map((p) =>
@@ -901,7 +926,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       }))
     },
-    [],
+    [pulseSaving],
   )
 
   const addProblem = useCallback(
@@ -914,7 +939,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sampleInput: string
       sampleOutput: string
     }) => {
-      const id = nextProblemId(state.problems)
+      const id = nextProblemId(stateRef.current.problems)
       const boardId = `b-${id}`
       const created: ProblemEntry = {
         id,
@@ -1017,11 +1042,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         activeProblemId: created.id,
         activeFileId: 'main',
         recentIds: [created.id, ...s.recentIds].slice(0, 8),
-        actionHistory: pushAction(s.actionHistory, `导入题目 #${created.id} ${created.title}`, '/problems'),
+        actionHistory: pushAction(s.actionHistory, `导入题目 ${created.id} ${created.title}`, '/problems'),
       }))
       return created
     },
-    [state.problems],
+    [],
   )
 
   const updateProblem = useCallback((problemId: string, patch: Partial<ProblemEntry>) => {
@@ -1144,6 +1169,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== taskId) }))
   }, [])
 
+  const addTemplate = useCallback((name: string, snippet: string) => {
+    const cleanName = name.trim()
+    const cleanSnippet = snippet.trim()
+    if (!cleanName || !cleanSnippet) return
+    setState((s) => ({
+      ...s,
+      templates: [{ id: stampId('tpl'), name: cleanName, snippet: cleanSnippet }, ...s.templates],
+    }))
+  }, [])
+
+  const deleteTemplate = useCallback((templateId: string) => {
+    setState((s) => ({
+      ...s,
+      templates: s.templates.filter((t) => t.id !== templateId),
+    }))
+  }, [])
+
   const setDailySummary = useCallback((dailySummary: string) => setState((s) => ({ ...s, dailySummary })), [])
 
   const updatePrefs = useCallback((patch: Partial<WorkspacePreferences>) => {
@@ -1166,12 +1208,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updatePlaygroundFile = useCallback((fileId: string, content: string) => {
-    setSaving(true)
-    setState((s) => ({
-      ...s,
-      playgroundFiles: s.playgroundFiles.map((f) => (f.id === fileId ? { ...f, content } : f)),
-    }))
-  }, [])
+    pulseSaving()
+    setState((s) => {
+      const target = s.playgroundFiles.find((f) => f.id === fileId)
+      if (target && target.content === content) return s
+      return {
+        ...s,
+        playgroundFiles: s.playgroundFiles.map((f) => (f.id === fileId ? { ...f, content } : f)),
+      }
+    })
+  }, [pulseSaving])
 
   const renamePlaygroundFile = useCallback((fileId: string, name: string) => {
     const clean = name.trim()
@@ -1193,7 +1239,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const savePlaygroundVersion = useCallback((fileId: string) => {
-    setSaving(true)
+    pulseSaving()
     setState((s) => {
       const file = s.playgroundFiles.find((f) => f.id === fileId)
       if (!file) return s
@@ -1208,9 +1254,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         actionHistory: pushAction(s.actionHistory, `保存演草 ${file.name}`, '/playground'),
       }
     })
-  }, [])
+  }, [pulseSaving])
 
-  const exportAllJson = useCallback(() => JSON.stringify(state, null, 2), [state])
+  const exportAllJson = useCallback(() => JSON.stringify(stateRef.current, null, 2), [])
 
   const importAllJson = useCallback((raw: string) => {
     try {
@@ -1231,65 +1277,130 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setLastRun(null)
   }, [])
 
-  const value: StoreValue = {
-    ...state,
-    activeProblem,
-    activeBoard,
-    lastRun,
-    saving,
-    selectProblem,
-    setActiveFileId,
-    setShowCanvas,
-    setShowDebug,
-    setShowAi,
-    updateFileContent,
-    createFile,
-    renameFile,
-    deleteFile,
-    createFolder,
-    saveVersionSnapshot,
-    restoreVersion,
-    toggleBreakpoint,
-    toggleBreakpointEnabled,
-    updateBreakpointCondition,
-    updateCompilerConfig,
-    updateStdin,
-    runProblemWithBackend,
-    addTestCase,
-    deleteTestCase,
-    setActiveBoard,
-    createBoard,
-    duplicateBoard,
-    deleteBoard,
-    saveBoardSnapshot,
-    restoreBoardSnapshot,
-    updateBoardContent,
-    addProblem,
-    updateProblem,
-    deleteProblem,
-    toggleProblemStar,
-    updateProblemStatus,
-    addSolution,
-    addCollection,
-    addNote,
-    updateNote,
-    deleteNote,
-    toggleNoteStar,
-    addTask,
-    toggleTask,
-    deleteTask,
-    setDailySummary,
-    updatePrefs,
-    createPlaygroundFile,
-    updatePlaygroundFile,
-    renamePlaygroundFile,
-    deletePlaygroundFile,
-    createPlaygroundFolder,
-    savePlaygroundVersion,
-    exportAllJson,
-    importAllJson,
-    resetDemo,
-  }
+  const value = useMemo<StoreValue>(
+    () => ({
+      ...state,
+      activeProblem,
+      activeBoard,
+      lastRun,
+      saving,
+      selectProblem,
+      setActiveFileId,
+      setShowCanvas,
+      setShowDebug,
+      setShowAi,
+      updateFileContent,
+      createFile,
+      renameFile,
+      deleteFile,
+      createFolder,
+      saveVersionSnapshot,
+      restoreVersion,
+      toggleBreakpoint,
+      toggleBreakpointEnabled,
+      updateBreakpointCondition,
+      updateCompilerConfig,
+      updateStdin,
+      runProblemWithBackend,
+      addTestCase,
+      deleteTestCase,
+      setActiveBoard,
+      createBoard,
+      duplicateBoard,
+      deleteBoard,
+      saveBoardSnapshot,
+      restoreBoardSnapshot,
+      updateBoardContent,
+      addProblem,
+      updateProblem,
+      deleteProblem,
+      toggleProblemStar,
+      updateProblemStatus,
+      addSolution,
+      addCollection,
+      addNote,
+      updateNote,
+      deleteNote,
+      toggleNoteStar,
+      addTask,
+      toggleTask,
+      deleteTask,
+      addTemplate,
+      deleteTemplate,
+      setDailySummary,
+      updatePrefs,
+      createPlaygroundFile,
+      updatePlaygroundFile,
+      renamePlaygroundFile,
+      deletePlaygroundFile,
+      createPlaygroundFolder,
+      savePlaygroundVersion,
+      exportAllJson,
+      importAllJson,
+      resetDemo,
+    }),
+    [
+      state,
+      activeProblem,
+      activeBoard,
+      lastRun,
+      saving,
+      selectProblem,
+      setActiveFileId,
+      setShowCanvas,
+      setShowDebug,
+      setShowAi,
+      updateFileContent,
+      createFile,
+      renameFile,
+      deleteFile,
+      createFolder,
+      saveVersionSnapshot,
+      restoreVersion,
+      toggleBreakpoint,
+      toggleBreakpointEnabled,
+      updateBreakpointCondition,
+      updateCompilerConfig,
+      updateStdin,
+      runProblemWithBackend,
+      addTestCase,
+      deleteTestCase,
+      setActiveBoard,
+      createBoard,
+      duplicateBoard,
+      deleteBoard,
+      saveBoardSnapshot,
+      restoreBoardSnapshot,
+      updateBoardContent,
+      addProblem,
+      updateProblem,
+      deleteProblem,
+      toggleProblemStar,
+      updateProblemStatus,
+      addSolution,
+      addCollection,
+      addNote,
+      updateNote,
+      deleteNote,
+      toggleNoteStar,
+      addTask,
+      toggleTask,
+      deleteTask,
+      addTemplate,
+      deleteTemplate,
+      setDailySummary,
+      updatePrefs,
+      createPlaygroundFile,
+      updatePlaygroundFile,
+      renamePlaygroundFile,
+      deletePlaygroundFile,
+      createPlaygroundFolder,
+      savePlaygroundVersion,
+      exportAllJson,
+      importAllJson,
+      resetDemo,
+    ],
+  )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

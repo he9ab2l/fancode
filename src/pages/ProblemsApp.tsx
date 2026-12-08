@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Fuse from 'fuse.js'
-import { Code2, FolderPlus, PenTool, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Code2, FolderPlus, MoreHorizontal, PenTool, Plus, Star } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import MarkdownView from '../components/MarkdownView'
 import ModuleGuard from '../components/ModuleGuard'
@@ -16,12 +16,19 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Input,
   SearchInput,
+  SegmentedControl,
   Select,
   Tabs,
   TabsList,
   TabsTrigger,
+  useSlidingIndicator,
 } from '../components/ui'
 import type { Difficulty, ProblemStatus } from '../lib/data'
 import { useStore } from '../lib/store'
@@ -81,6 +88,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
   const [diffFilter, setDiffFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(activeProblemId)
+  const [detailTab, setDetailTab] = useState<'statement' | 'solutions' | 'notes'>('statement')
   const [solutionIdx, setSolutionIdx] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null)
 
@@ -157,6 +165,16 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
 
   const selected = problems.find((p) => p.id === selectedId) ?? filtered[0] ?? problems[0]
   const linkedNotes = useMemo(() => notes.filter((n) => n.problemId === selected.id), [notes, selected.id])
+  const { containerRef: listRef, style: listIndicatorStyle } = useSlidingIndicator('vertical', [
+    selected.id,
+    filtered.length,
+    viewTab,
+  ])
+  const { containerRef: detailTabsRef, style: detailTabStyle } = useSlidingIndicator('horizontal', [
+    detailTab,
+    selected.id,
+    viewTab,
+  ])
 
   const openEdit = () => {
     setEditTitle(selected.title)
@@ -254,9 +272,9 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
         <PageHeader
           title="题库"
           actions={
-            <Button size="sm" variant="primary" onClick={() => { setImpError(''); setImportOpen(true) }}>
+            <Button size="sm" variant="outline" onClick={() => { setImpError(''); setImportOpen(true) }}>
               <Plus className="h-3.5 w-3.5" />
-              <span>导入 / 新建题目</span>
+              <span>导入题目</span>
             </Button>
           }
           tabs={
@@ -273,9 +291,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   onClick={() => navigate(key === 'lists' ? '/lists' : key === 'batch' ? '/manage' : '/problems')}
                   className={cn(
                     'relative px-3 py-2 text-[12.5px] font-medium transition-colors cursor-pointer',
-                    viewTab === key
-                      ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                    viewTab === key ? 'text-[var(--ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]',
                   )}
                 >
                   {label}
@@ -285,15 +301,14 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
           }
         />
 
-        {/* Tab 1: All Problems + Split Detail */}
+        {/* Tab 1: Calm Unified 2-Pane Split (Clean List + Tabbed Detail) */}
         {viewTab === 'all' && (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:items-start">
-            {/* Left: 搜索 + 筛选 + 列表，收成一张卡 */}
+          <div className="grid min-h-[calc(100dvh-180px)] grid-cols-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] lg:grid-cols-[312px_minmax(0,1fr)]">
             <section
               aria-label="题目列表"
-              className="flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
+              className="flex min-w-0 flex-col border-b border-[var(--line)] lg:border-b-0 lg:border-r"
             >
-              <div className="space-y-2.5 border-b border-[var(--line)] p-3">
+              <div className="space-y-2 border-b border-[var(--line)] p-3">
                 <SearchInput
                   value={query}
                   onValueChange={setQuery}
@@ -336,77 +351,53 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between px-3 py-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
-                  题目
-                </span>
-                <span className="font-mono text-[11.5px] text-[var(--muted)] num">
-                  命中 {filtered.length} 题
-                </span>
-              </div>
-
-              <div className="max-h-[calc(100dvh-330px)] min-h-[240px] overflow-y-auto px-2 pb-2">
-                <div className="space-y-px">
+              <div className="max-h-[calc(100dvh-290px)] min-h-[260px] flex-1 overflow-y-auto overscroll-contain p-2">
+                <div ref={listRef as React.RefObject<HTMLDivElement>} className="relative space-y-0.5">
+                  <span
+                    aria-hidden="true"
+                    style={listIndicatorStyle}
+                    className="pointer-events-none absolute inset-x-0 top-0 rounded-[var(--radius-md)] bg-[var(--surface-2)]"
+                  />
                   {filtered.map((p) => {
                     const active = p.id === selected.id
                     return (
                       <div
                         key={p.id}
-                        className={cn(
-                          'relative flex items-start justify-between gap-2 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors',
-                          active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/60',
-                        )}
+                        aria-current={active ? 'true' : undefined}
+                        className="group relative z-10 flex items-center justify-between gap-2 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--surface-2)]/50"
                       >
                         <button
                           type="button"
                           aria-label={`打开题目 ${p.title}`}
-                          aria-current={active ? 'true' : undefined}
                           onClick={() => {
                             setSelectedId(p.id)
                             setSolutionIdx(0)
                           }}
                           className="absolute inset-0 cursor-pointer rounded-[var(--radius-md)]"
                         />
-                        <div className="pointer-events-none relative min-w-0 flex-1">
-                          <div className="flex items-baseline gap-1.5">
-                            <span
-                              className={cn(
-                                'shrink-0 font-mono text-[11px] num',
-                                active ? 'text-[var(--accent-ink)]' : 'text-[var(--faint)]',
-                              )}
-                            >
-                              {p.id}
-                            </span>
-                            <span className="truncate text-[13px] font-medium leading-snug text-[var(--ink)]">
-                              {p.title}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--muted)]">
-                            <span className="truncate">{p.source}</span>
-                            <span className="text-[var(--line-2)]">·</span>
-                            <span
-                              className={cn(
-                                p.status === '已完成' && 'text-[var(--ok)]',
-                                p.status === '进行中' && 'text-[var(--info)]',
-                                (p.status === '需复习' || p.status === '错题') && 'text-[var(--warn)]',
-                              )}
-                            >
-                              {p.status}
-                            </span>
-                            {p.tags.slice(0, 2).map((t) => (
-                              <span
-                                key={t}
-                                className="rounded-[var(--radius-sm)] bg-[var(--surface-3)]/60 px-1 py-px text-[10.5px] text-[var(--muted)]"
-                              >
-                                {t}
-                              </span>
-                            ))}
-                          </div>
+                        <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
+                          <span
+                            title={p.status}
+                            className={cn(
+                              'h-1.5 w-1.5 shrink-0 rounded-full',
+                              p.status === '已完成'
+                                ? 'bg-[var(--ok)]'
+                                : p.status === '进行中'
+                                  ? 'bg-[var(--info)]'
+                                  : p.status === '需复习' || p.status === '错题'
+                                    ? 'bg-[var(--warn)]'
+                                    : 'bg-[var(--line-2)]',
+                            )}
+                          />
+                          <span className="shrink-0 font-mono text-[11px] text-[var(--faint)] num">{p.id}</span>
+                          <span className={cn('truncate text-[13px]', active ? 'font-medium text-[var(--ink)]' : 'text-[var(--ink-2)]')}>
+                            {p.title}
+                          </span>
                         </div>
-                        <div className="pointer-events-none relative flex shrink-0 items-center gap-1.5 pt-0.5">
+                        <div className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1.5">
                           <span
                             className={cn(
-                              'text-[11px] font-medium',
+                              'text-[11px]',
                               p.difficulty === '简单' && 'text-[var(--ok)]',
                               p.difficulty === '中等' && 'text-[var(--warn)]',
                               p.difficulty === '困难' && 'text-[var(--bad)]',
@@ -421,14 +412,14 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                               e.stopPropagation()
                               toggleProblemStar(p.id)
                             }}
-                            className="-m-0.5 p-0.5 text-[var(--faint)] hover:text-[var(--warn)] cursor-pointer"
+                            className={cn(
+                              'pointer-events-auto fc-press -m-0.5 rounded p-0.5 cursor-pointer transition-opacity',
+                              p.starred
+                                ? 'text-[var(--warn)] opacity-100'
+                                : 'text-[var(--faint)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--warn)]',
+                            )}
                           >
-                            <Star
-                              className={cn(
-                                'h-3 w-3',
-                                p.starred && 'fill-[var(--warn)] text-[var(--warn)]',
-                              )}
-                            />
+                            <Star className={cn('h-3.5 w-3.5', p.starred && 'fill-[var(--warn)]')} />
                           </button>
                         </div>
                       </div>
@@ -443,39 +434,32 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
               </div>
             </section>
 
-            {/* Detail Panel */}
-            <section
-              aria-label="题目详情"
-              className="min-w-0 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
+            {/* Right Clean Tabbed Detail Pane */}
+            <section aria-label="题目详情" className="flex min-w-0 flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] px-6 py-4">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--muted)]">
-                    <span className="font-mono text-[var(--faint)]">#{selected.id}</span>
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--muted)]">
+                    <span className="font-mono num">{selected.id}</span>
+                    <span className="text-[var(--line-2)]">·</span>
                     <span>{selected.source}</span>
-                    <Badge tone={selected.difficulty === '简单' ? 'ok' : selected.difficulty === '中等' ? 'warn' : 'bad'}>
+                    <span className="text-[var(--line-2)]">·</span>
+                    <span
+                      className={cn(
+                        'font-medium',
+                        selected.difficulty === '简单' && 'text-[var(--ok)]',
+                        selected.difficulty === '中等' && 'text-[var(--warn)]',
+                        selected.difficulty === '困难' && 'text-[var(--bad)]',
+                      )}
+                    >
                       {selected.difficulty}
-                    </Badge>
-                    <Badge tone="outline">{selected.status}</Badge>
+                    </span>
                   </div>
-                  <h2 className="mt-1.5 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
+                  <h2 className="mt-1 truncate text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
                     {selected.title}
                   </h2>
-                  {selected.tags.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {selected.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 py-0.5 text-[10.5px] text-[var(--muted)]"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Select
                     aria-label="修改题目状态"
                     size="xs"
@@ -483,156 +467,188 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     onValueChange={(v) => updateProblemStatus(selected.id, v as ProblemStatus)}
                     items={statusOptions.map((s) => ({ value: s, label: s }))}
                   />
-                  <Button size="icon-sm" variant="ghost" aria-label="编辑题目" onClick={openEdit}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  {problems.length > 1 && (
+                  {selected.boards[0] && (
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      aria-label="删除题目"
-                      onClick={() =>
-                        setPendingDelete({
-                          ids: [selected.id],
-                          label: `#${selected.id} ${selected.title}`,
-                        })
-                      }
+                      aria-label="打开画板"
+                      title="打开画板"
+                      onClick={() => {
+                        selectProblem(selected.id)
+                        setActiveBoard(selected.id, selected.boards[0].id)
+                        setShowCanvas(true)
+                        navigate(`/workspace/${selected.id}`)
+                      }}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
+                      <PenTool className="h-3.5 w-3.5" />
                     </Button>
                   )}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] bg-[var(--bg)]/40 px-5 py-2.5">
-                <Button
-                  size="xs"
-                  variant="primary"
-                  onClick={() => {
-                    selectProblem(selected.id)
-                    navigate(`/workspace/${selected.id}`)
-                  }}
-                >
-                  <Code2 className="h-3.5 w-3.5" />
-                  <span>在编码台打开</span>
-                </Button>
-                {selected.boards[0] && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon-sm" variant="ghost" aria-label="更多题目操作" title="更多操作">
+                        <MoreHorizontal className="h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={openEdit}>编辑题目</DropdownMenuItem>
+                      {problems.length > 1 && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            destructive
+                            onSelect={() =>
+                              setPendingDelete({
+                                ids: [selected.id],
+                                label: `${selected.id}. ${selected.title}`,
+                              })
+                            }
+                          >
+                            删除题目
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <Button
-                    size="xs"
-                    variant="outline"
+                    size="sm"
+                    variant="primary"
                     onClick={() => {
                       selectProblem(selected.id)
-                      setActiveBoard(selected.id, selected.boards[0].id)
-                      setShowCanvas(true)
                       navigate(`/workspace/${selected.id}`)
                     }}
                   >
-                    <PenTool className="h-3.5 w-3.5" />
-                    <span>打开画板</span>
+                    <Code2 className="h-3.5 w-3.5" />
+                    <span>开始编码</span>
                   </Button>
-                )}
+                </div>
               </div>
 
-              <div className="divide-y divide-[var(--line)]">
-                <section className="space-y-2 px-5 py-4">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
-                    题面描述
-                  </h3>
-                  <MarkdownView content={selected.statement} />
-                  <p className="text-[12px] text-[var(--muted)]">{selected.ioSpec}</p>
-                </section>
+              {/* Clean Horizontal Sliding Sub-Tabs */}
+              <div
+                ref={detailTabsRef as React.RefObject<HTMLDivElement>}
+                className="relative flex h-10 shrink-0 items-center gap-5 border-b border-[var(--line)] px-6 text-[12.5px]"
+              >
+                {([
+                  ['statement', '题面'],
+                  ['solutions', `解法 (${selected.solutions.length})`],
+                  ['notes', `关联笔记 (${linkedNotes.length})`],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    data-active={detailTab === key ? 'true' : undefined}
+                    onClick={() => setDetailTab(key)}
+                    className={cn(
+                      'relative flex h-full items-center font-medium transition-colors cursor-pointer',
+                      detailTab === key ? 'text-[var(--ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <span
+                  aria-hidden="true"
+                  style={detailTabStyle}
+                  className="pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-[var(--ink)]"
+                />
+              </div>
 
-                {selected.samples.length > 0 && (
-                  <section className="space-y-2 px-5 py-4">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
-                      样例
-                    </h3>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {selected.samples.map((s, i) => (
-                        <div
-                          key={i}
-                          className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] font-mono text-[12px] leading-relaxed"
-                        >
-                          <div className="border-b border-[var(--line)] px-2.5 py-1 text-[10.5px] text-[var(--faint)]">
-                            样例 #{i + 1}
-                          </div>
-                          <div className="space-y-0.5 px-2.5 py-2">
-                            <div className="text-[var(--muted)]">
-                              in <span className="text-[var(--ink)]">{s.input}</span>
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                {detailTab === 'statement' && (
+                  <div className="max-w-[740px] space-y-5">
+                    {selected.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {selected.tags.map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-[var(--radius-sm)] bg-[var(--surface-2)] px-2 py-0.5 text-[11.5px] text-[var(--muted)]"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <MarkdownView content={selected.statement} className="leading-[1.75]" />
+
+                    {selected.ioSpec && (
+                      <p className="border-l-2 border-[var(--line-2)] pl-3 text-[12.5px] leading-relaxed text-[var(--muted)]">
+                        {selected.ioSpec}
+                      </p>
+                    )}
+
+                    {selected.samples.length > 0 && (
+                      <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                        {selected.samples.map((s, i) => (
+                          <div
+                            key={i}
+                            className="space-y-1 rounded-[var(--radius-md)] bg-[var(--bg)] px-3.5 py-2.5 font-mono text-[12px] leading-relaxed"
+                          >
+                            <div className="text-[10.5px] text-[var(--faint)]">样例 {i + 1}</div>
+                            <div className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-2">
+                              <span className="text-[var(--faint)]">输入</span>
+                              <span className="break-words text-[var(--ink)]">{s.input}</span>
                             </div>
-                            <div className="text-[var(--muted)]">
-                              out <span className="text-[var(--ink)]">{s.output}</span>
+                            <div className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-2">
+                              <span className="text-[var(--faint)]">输出</span>
+                              <span className="break-words text-[var(--ink)]">{s.output}</span>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
 
-                <section className="space-y-3 px-5 py-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
-                      多解法存档 ({selected.solutions.length})
-                    </h3>
-                    <Button size="xs" variant="ghost" onClick={() => setAddingSol(true)}>
-                      <Plus className="h-3 w-3" />
-                      <span>记入解法</span>
-                    </Button>
+                {detailTab === 'solutions' && (
+                  <div className="max-w-[780px] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {selected.solutions.length > 0 ? (
+                        <SegmentedControl
+                          aria-label="切换解法"
+                          value={String(solutionIdx)}
+                          onValueChange={(v) => setSolutionIdx(Number(v))}
+                          items={selected.solutions.map((sol, idx) => ({
+                            value: String(idx),
+                            label: `${sol.title} · ${sol.time}`,
+                          }))}
+                        />
+                      ) : (
+                        <span className="text-[12.5px] text-[var(--muted)]">暂无解法存档</span>
+                      )}
+                      <Button size="xs" variant="outline" onClick={() => setAddingSol(true)}>
+                        <Plus className="h-3 w-3" />
+                        <span>记入解法</span>
+                      </Button>
+                    </div>
+                    {selected.solutions[solutionIdx] && (
+                      <pre className="max-w-full overflow-x-auto rounded-[var(--radius-md)] bg-[var(--bg)] p-4 font-mono text-[12.5px] leading-6 text-[var(--ink-2)]">
+                        {selected.solutions[solutionIdx].code}
+                      </pre>
+                    )}
                   </div>
-                  {selected.solutions.length > 0 ? (
-                    <div className="space-y-2.5">
-                      <div className="flex flex-wrap gap-1.5">
-                        {selected.solutions.map((sol, idx) => (
+                )}
+
+                {detailTab === 'notes' && (
+                  <div className="max-w-[680px]">
+                    {linkedNotes.length === 0 ? (
+                      <p className="py-6 text-[13px] text-[var(--muted)]">暂无关联笔记</p>
+                    ) : (
+                      <div className="divide-y divide-[var(--line)]">
+                        {linkedNotes.map((n) => (
                           <button
-                            key={sol.id}
+                            key={n.id}
                             type="button"
-                            aria-pressed={solutionIdx === idx}
-                            onClick={() => setSolutionIdx(idx)}
-                            className={cn(
-                              'rounded-[var(--radius-md)] border px-2.5 py-1 text-[11.5px] transition-colors cursor-pointer',
-                              solutionIdx === idx
-                                ? 'border-[var(--ink)] bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                                : 'border-[var(--line)] text-[var(--muted)] hover:border-[var(--line-2)] hover:text-[var(--ink)]',
-                            )}
+                            onClick={() => navigate(`/notes/${n.id}`)}
+                            className="fc-press flex w-full items-center justify-between gap-3 py-3 text-left text-[13px] hover:text-[var(--accent-ink)] cursor-pointer"
                           >
-                            {sol.title}
-                            <span className="ml-1 font-mono text-[10.5px] text-[var(--faint)] num">
-                              {sol.time}
-                            </span>
+                            <span className="truncate font-medium text-[var(--ink)]">{n.title}</span>
+                            <span className="shrink-0 text-[12px] text-[var(--faint)]">{n.category}</span>
                           </button>
                         ))}
                       </div>
-                      {selected.solutions[solutionIdx] && (
-                        <pre className="max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--ink-2)]">
-                          {selected.solutions[solutionIdx].code}
-                        </pre>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[12px] text-[var(--faint)]">暂无解法存档。</p>
-                  )}
-                </section>
-
-                {linkedNotes.length > 0 && (
-                  <section className="space-y-2 px-5 py-4">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
-                      关联笔记
-                    </h3>
-                    <div className="space-y-1">
-                      {linkedNotes.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => navigate(`/notes/${n.id}`)}
-                          className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-[var(--surface-2)] cursor-pointer"
-                        >
-                          <span className="truncate">{n.title}</span>
-                          <Badge tone="outline">{n.category}</Badge>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
+                    )}
+                  </div>
                 )}
               </div>
             </section>
@@ -756,7 +772,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                         }
                         className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)]"
                       />
-                      <span className="font-mono text-[12px] text-[var(--muted)]">#{p.id}</span>
+                      <span className="font-mono text-[12px] text-[var(--muted)] num">{p.id}.</span>
                       <span className="font-medium text-[var(--ink)]">{p.title}</span>
                     </div>
                     <div className="flex items-center gap-2">

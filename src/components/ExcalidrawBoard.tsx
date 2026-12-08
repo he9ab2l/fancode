@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, History, Maximize2, Minimize2, Plus, Save, Trash2 } from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { History, Maximize2, Minimize2, MoreHorizontal, Plus, Save, X } from 'lucide-react'
 import type { CanvasBoard } from '../lib/data'
 import { useConfigStore } from '../stores/useConfigStore'
-import { Button, Input, Select } from './ui'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Input,
+  Select,
+} from './ui'
 
 const isTestEnv = import.meta.env.MODE === 'test'
 
@@ -43,11 +52,12 @@ function seedBoardToElements(board: CanvasBoard, mod: ExcalidrawModule) {
   return mod.convertToExcalidrawElements(skeletons)
 }
 
-export default function ExcalidrawBoard({
+const ExcalidrawBoard = memo(function ExcalidrawBoard({
   boards,
   activeBoard,
   expanded,
   onToggleExpand,
+  onClose,
   onSelectBoard,
   onCreateBoard,
   onDuplicateBoard,
@@ -60,6 +70,7 @@ export default function ExcalidrawBoard({
   activeBoard: CanvasBoard
   expanded?: boolean
   onToggleExpand?: () => void
+  onClose?: () => void
   onSelectBoard: (boardId: string) => void
   onCreateBoard: (name: string) => void
   onDuplicateBoard: (boardId: string) => void
@@ -108,7 +119,7 @@ export default function ExcalidrawBoard({
           lastSerializedRef.current = serialized
           onUpdateScene(serialized)
         }
-      }, 320)
+      }, 360)
     },
     [onUpdateScene],
   )
@@ -120,7 +131,10 @@ export default function ExcalidrawBoard({
   }
 
   const ExcalidrawComp = excalidrawMod?.Excalidraw
-  const initialElements = excalidrawMod ? seedBoardToElements(activeBoard, excalidrawMod) : []
+  const initialElements = useMemo(
+    () => (excalidrawMod ? seedBoardToElements(activeBoard, excalidrawMod) : []),
+    [excalidrawMod, activeBoard.id, activeBoard.sceneData, activeBoard.nodes],
+  )
 
   useEffect(() => {
     if (isTestEnv || !excalidrawMod || !initialElements.length) return
@@ -140,15 +154,16 @@ export default function ExcalidrawBoard({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--surface)]">
-      {/* Compact Header Toolbar: h-9 (36px) to align across all workspace columns */}
+      {/* Unified h-11 Header Toolbar */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-[var(--line)] px-2.5">
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1">
           <Select
             aria-label="选择画板"
             size="xs"
             value={activeBoard.id}
             onValueChange={onSelectBoard}
             items={boards.map((b) => ({ value: b.id, label: b.name }))}
+            className="max-w-[160px]"
           />
           <Button
             size="icon-sm"
@@ -159,43 +174,42 @@ export default function ExcalidrawBoard({
           >
             <Plus className="h-3.5 w-3.5" />
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" aria-label="更多画板操作" title="更多操作">
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => onDuplicateBoard(activeBoard.id)}>复制当前画板</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onSaveSnapshot(activeBoard.id)}>保存快照</DropdownMenuItem>
+              {boards.length > 1 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem destructive onSelect={() => onDeleteBoard(activeBoard.id)}>
+                    删除画板
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="复制当前画板"
-            title="复制当前画板"
-            onClick={() => onDuplicateBoard(activeBoard.id)}
-          >
-            <Copy className="h-3.5 w-3.5" />
-          </Button>
-          {boards.length > 1 && (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="删除画板"
-              title="删除画板"
-              onClick={() => onDeleteBoard(activeBoard.id)}
-            >
-              <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
-            </Button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
-          <Button
-            size="xs"
-            variant="ghost"
+            aria-label="保存画板快照"
+            title="保存快照"
             onClick={() => onSaveSnapshot(activeBoard.id)}
-            title="保存画板版本快照"
           >
-            <Save className="h-3 w-3" />
-            <span>快照</span>
+            <Save className="h-3.5 w-3.5" />
           </Button>
           <Button
             size="xs"
             variant={showHistory ? 'secondary' : 'ghost'}
             onClick={() => setShowHistory((v) => !v)}
-            title="画板历史快照"
+            title="历史快照"
           >
             <History className="h-3 w-3" />
             <span className="num">{activeBoard.historySnapshots.length}</span>
@@ -205,20 +219,32 @@ export default function ExcalidrawBoard({
               size="icon-sm"
               variant={expanded ? 'secondary' : 'ghost'}
               aria-label={expanded ? '还原画板大小' : '放大画板'}
+              title={expanded ? '还原' : '全屏'}
               onClick={onToggleExpand}
             >
               {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </Button>
+          )}
+          {onClose && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="关闭画板"
+              title="关闭"
+              onClick={onClose}
+            >
+              <X className="h-3.5 w-3.5" />
             </Button>
           )}
         </div>
       </div>
 
       {creating && (
-        <div className="flex items-center gap-1.5 border-b border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5">
+        <div className="fc-dock-enter flex items-center gap-1.5 border-b border-[var(--line)] bg-[var(--surface-2)]/70 px-2.5 py-2">
           <Input
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
-            placeholder="新画板名称…"
+            placeholder="画板名称…"
             className="h-7 text-xs"
             autoFocus
             onKeyDown={(e) => {
@@ -233,9 +259,9 @@ export default function ExcalidrawBoard({
       )}
 
       {showHistory && (
-        <div className="max-h-36 overflow-y-auto border-b border-[var(--line)] bg-[var(--bg)] p-2">
+        <div className="fc-dock-enter max-h-36 overflow-y-auto overscroll-contain border-b border-[var(--line)] bg-[var(--bg)] p-2">
           {activeBoard.historySnapshots.length === 0 ? (
-            <p className="py-2 text-center text-[12px] text-[var(--muted)]">暂无画板快照，点击右上角「快照」保存。</p>
+            <p className="py-2 text-center text-[12px] text-[var(--muted)]">暂无快照</p>
           ) : (
             <div className="space-y-1">
               {activeBoard.historySnapshots.map((snap, idx) => (
@@ -243,7 +269,7 @@ export default function ExcalidrawBoard({
                   key={idx}
                   className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[12px]"
                 >
-                  <span className="num text-[var(--ink-2)]">快照 #{idx + 1} · {snap.savedAt}</span>
+                  <span className="num text-[var(--ink-2)]">#{idx + 1} · {snap.savedAt}</span>
                   <Button
                     size="xs"
                     variant="outline"
@@ -269,7 +295,7 @@ export default function ExcalidrawBoard({
           </div>
         ) : !ExcalidrawComp ? (
           <div className="flex h-full items-center justify-center text-xs text-[var(--muted)]">
-            加载 Excalidraw 画板…
+            加载画板…
           </div>
         ) : (
           <ExcalidrawComp
@@ -282,8 +308,7 @@ export default function ExcalidrawBoard({
             initialData={{
               elements: initialElements as never,
               appState: {
-                // 跟随主题，避免深色下切画板闪一块白板
-                viewBackgroundColor: resolvedTheme === 'dark' ? '#111114' : '#ffffff',
+                viewBackgroundColor: resolvedTheme === 'dark' ? '#121216' : '#ffffff',
               },
             }}
             onChange={(elements) => handleSceneChange(elements)}
@@ -300,4 +325,6 @@ export default function ExcalidrawBoard({
       </div>
     </div>
   )
-}
+})
+
+export default ExcalidrawBoard

@@ -5,10 +5,10 @@
 :root {
   color-scheme: light;
 
-  --bg: #f5f5f7;
+  --bg: #f6f6f8;
   --surface: #ffffff;
-  --surface-2: #f1f2f4;
-  --surface-3: #e6e7eb;
+  --surface-2: #f1f2f5;
+  --surface-3: #e5e7ec;
 
   --ink: #09090b;
   --ink-2: #3f3f46;
@@ -16,8 +16,8 @@
   /* 4.56:1 on white；占位符/行号从 2.56:1 修到 AA */
   --faint: #75757e;
 
-  --line: rgba(9, 9, 11, 0.07);
-  --line-2: rgba(9, 9, 11, 0.13);
+  --line: rgba(9, 9, 11, 0.075);
+  --line-2: rgba(9, 9, 11, 0.14);
 
   /* Configurable accent tokens (overridden dynamically by ConfigStore) */
   --accent: #10a37f;
@@ -43,35 +43,42 @@
   --code-size: 13px;
   --code-lh: 1.6;
 
-  /* Elevation: 极浅，仅用于把卡片从画布上抬一点点 */
-  --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.04), 0 1px 1px rgba(9, 9, 11, 0.03);
-  --shadow-pop: 0 10px 30px -12px rgba(9, 9, 11, 0.18), 0 2px 6px rgba(9, 9, 11, 0.05);
+  /* Layered elevation: 柔和立体层次，边框只做结构，阴影做抬升 */
+  --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.04);
+  --shadow-btn: 0 1px 1px rgba(9, 9, 11, 0.04);
+  --shadow-pop: 0 8px 20px -6px rgba(9, 9, 11, 0.12), 0 2px 6px -2px rgba(9, 9, 11, 0.05);
+  --shadow-dialog: 0 14px 36px -12px rgba(9, 9, 11, 0.18), 0 2px 10px -2px rgba(9, 9, 11, 0.06);
 
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #09090b;
-  --surface: #111114;
-  --surface-2: #18181d;
-  --surface-3: #222229;
+  --bg: #0a0a0c;
+  --surface: #121216;
+  --surface-2: #19191f;
+  --surface-3: #23232b;
 
   --ink: #f4f4f5;
   --ink-2: #d4d4d8;
   --muted: #9898a2;
-  --faint: #676770;
+  --faint: #6b6b76;
 
   --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.14);
+  --line-2: rgba(255, 255, 255, 0.15);
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 1px rgba(0, 0, 0, 0.24);
-  --shadow-pop: 0 18px 40px -18px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 10px 24px -8px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-dialog: 0 16px 40px -12px rgba(0, 0, 0, 0.64), 0 2px 10px rgba(0, 0, 0, 0.36);
 
   --accent: #10a37f;
   --accent-ink: #34c59c;
@@ -161,9 +168,160 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 1.5px solid color-mix(in oklab, var(--ink) 35%, transparent);
     outline-offset: 2px;
   }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Compositor-only UI motion primitives (GPU transform + opacity) */
+@keyframes fc-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fc-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes fc-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes fc-dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+@keyframes fc-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes fc-pop-out {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+@keyframes fc-tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes fc-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes fc-panel-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes fc-panel-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes fc-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fc-overlay[data-state='open'] {
+  animation: fc-fade-in 200ms var(--ease-out) both;
+}
+.fc-overlay[data-state='closed'] {
+  animation: fc-fade-out 150ms var(--ease-out) both;
+}
+.fc-dialog[data-state='open'] {
+  animation: fc-dialog-in 220ms var(--ease-out) both;
+}
+.fc-dialog[data-state='closed'] {
+  animation: fc-dialog-out 150ms var(--ease-out) both;
+}
+.fc-popover[data-state='open'] {
+  animation: fc-pop-in 180ms var(--ease-out) both;
+}
+.fc-popover[data-state='closed'] {
+  animation: fc-pop-out 120ms var(--ease-out) both;
+}
+.fc-tooltip[data-state='delayed-open'] {
+  animation: fc-tooltip-in 125ms var(--ease-out) both;
+}
+.fc-tooltip[data-state='instant-open'] {
+  animation: none;
+}
+.fc-tooltip[data-state='closed'] {
+  animation: fc-fade-out 90ms var(--ease-out) both;
+}
+.fc-view-enter {
+  animation: fc-view-in 200ms var(--ease-out) both;
+}
+.fc-panel-right {
+  animation: fc-panel-in-right 220ms var(--ease-drawer) both;
+}
+.fc-panel-left {
+  animation: fc-panel-in-left 200ms var(--ease-drawer) both;
+}
+.fc-dock-enter {
+  animation: fc-dock-in 190ms var(--ease-drawer) both;
+}
+.fc-press {
+  transition: transform 150ms var(--ease-out), background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.fc-press:not(:disabled):active {
+  transform: scale(0.96);
 }
 
 /* Theme switch guard */

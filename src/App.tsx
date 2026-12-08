@@ -50,12 +50,14 @@ function AppRuntimeSync() {
     document.title = titles[matched ?? '/']
     window.scrollTo(0, 0)
     document.querySelector('main')?.scrollTo({ top: 0 })
+  }, [pathname, config.brandName])
 
-    // 空闲预取
+  // 空闲预取只需在应用挂载时触发一次，不要在每次切路由时重复执行
+  useEffect(() => {
     const ric =
       typeof window !== 'undefined' && 'requestIdleCallback' in window
         ? window.requestIdleCallback
-        : (cb: () => void) => window.setTimeout(cb, 200)
+        : (cb: () => void) => window.setTimeout(cb, 240)
     let cancelled = false
     const handle = ric(() => {
       if (cancelled) return
@@ -67,7 +69,7 @@ function AppRuntimeSync() {
         window.cancelIdleCallback(handle)
       }
     }
-  }, [pathname, config.brandName])
+  }, [])
 
   return null
 }
@@ -111,8 +113,9 @@ export default function App() {
           <Route path="/templates" element={<NotesApp initialTab="templates" />} />
           <Route path="/playground" element={<PlaygroundApp />} />
           <Route path="/stats" element={<StatsPage />} />
-          <Route path="/stats/review" element={<StatsPage />} />
-          <Route path="/stats/history" element={<StatsPage />} />
+          <Route path="/stats/records" element={<StatsPage />} />
+          <Route path="/stats/review" element={<Navigate to="/stats/records" replace />} />
+          <Route path="/stats/history" element={<Navigate to="/stats/records" replace />} />
           <Route path="/stats/skills" element={<Navigate to="/stats" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
           {/* Legacy redirects */}

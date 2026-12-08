@@ -33,21 +33,22 @@ export function Select({
       <SelectPrimitive.Trigger
         aria-label={ariaLabel}
         className={cn(
-          'inline-flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:border-[var(--line-2)] focus:border-[var(--accent)] focus:outline-none cursor-pointer whitespace-nowrap',
-          size === 'xs' ? 'h-7 px-2 text-xs' : 'h-8 px-2.5 text-[13px]',
+          'fc-press inline-flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--line-2)] hover:bg-[var(--surface-2)]/50 focus:border-[var(--muted)] focus:outline-none cursor-pointer whitespace-nowrap',
+          size === 'xs' ? 'h-7 px-2 text-xs' : 'h-8 px-2.5 text-[12.5px]',
           className,
         )}
       >
         {triggerContent ?? <SelectPrimitive.Value placeholder={placeholder} />}
         <SelectPrimitive.Icon>
-          <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+          <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)] transition-transform duration-150" />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-md"
+          style={{ transformOrigin: 'var(--radix-select-content-transform-origin)' }}
+          className="fc-popover z-50 max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-[var(--shadow-pop)]"
         >
           <SelectPrimitive.Viewport>
             {items.map((item) => (

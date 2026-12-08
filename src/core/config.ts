@@ -50,6 +50,7 @@ export interface AppConfig {
   showLineNumbers: boolean
   codeFolding: boolean
   sidebarCollapsed: boolean
+  sidebarWidth: number
   autoSave: boolean
   dailyGoalMinutes: number
   weeklyGoalMinutes: number
@@ -87,6 +88,7 @@ export function getDefaultAppConfig(): AppConfig {
     showLineNumbers: true,
     codeFolding: true,
     sidebarCollapsed: false,
+    sidebarWidth: 216,
     autoSave: true,
     dailyGoalMinutes: 120,
     weeklyGoalMinutes: 600,

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FileCode, Folder, GitCompare, Plus, Save, Trash2, X } from 'lucide-react'
+import { FileCode, FilePlus, Folder, FolderPlus, GitCompare, Save, Trash2, X } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import { CodeDiffViewer, CodeEditor } from '../components/CodeEditor'
 import ModuleGuard from '../components/ModuleGuard'
@@ -81,19 +81,7 @@ export default function PlaygroundApp() {
             <>
               <Button
                 size="sm"
-                variant="outline"
-                onClick={() => {
-                  setCreating('file')
-                  setDraftName('draft.cpp')
-                  setDraftFolder('')
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>新建文件</span>
-              </Button>
-              <Button
-                size="sm"
-                variant={compareOn ? 'primary' : 'outline'}
+                variant={compareOn ? 'secondary' : 'outline'}
                 disabled={playgroundFiles.length < 2}
                 onClick={() => {
                   setCompareOn((v) => !v)
@@ -103,9 +91,9 @@ export default function PlaygroundApp() {
                 }}
               >
                 <GitCompare className="h-3.5 w-3.5" />
-                <span>{compareOn ? '退出 Diff' : '对照 Diff'}</span>
+                <span>{compareOn ? '退出 Diff' : 'Diff'}</span>
               </Button>
-              <Button size="sm" variant="secondary" onClick={saveSnap}>
+              <Button size="sm" variant="primary" onClick={saveSnap}>
                 <Save className="h-3.5 w-3.5" />
                 <span>{savedNotice || `保存快照 (${playgroundVersions.length})`}</span>
               </Button>
@@ -113,22 +101,38 @@ export default function PlaygroundApp() {
           }
         />
 
-        <div className="grid min-h-[560px] grid-cols-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] lg:grid-cols-[230px_minmax(0,1fr)]">
-          {/* Left File Tree */}
+        <div className="grid min-h-[560px] grid-cols-1 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)] lg:grid-cols-[230px_minmax(0,1fr)]">
+          {/* Left File Tree — New File & New Folder live right next to the tree */}
           <aside className="border-b border-[var(--line)] p-3 lg:border-b-0 lg:border-r">
-            <div className="mb-2 flex items-center justify-between text-[12px] font-medium text-[var(--muted)]">
-              <span>演草文件</span>
-              <button
-                type="button"
-                aria-label="新建分组"
-                onClick={() => {
-                  setCreating('folder')
-                  setDraftName('新分组')
-                }}
-                className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
+            <div className="mb-2.5 flex items-center justify-between text-[12px] font-medium text-[var(--muted)]">
+              <span>文件</span>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  aria-label="新建文件"
+                  title="新建文件"
+                  onClick={() => {
+                    setCreating('file')
+                    setDraftName('draft.cpp')
+                    setDraftFolder('')
+                  }}
+                  className="fc-press flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <FilePlus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="新建分组"
+                  title="新建分组"
+                  onClick={() => {
+                    setCreating('folder')
+                    setDraftName('新分组')
+                  }}
+                  className="fc-press flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             {creating && (

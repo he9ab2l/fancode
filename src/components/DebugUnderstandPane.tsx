@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -10,10 +10,9 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
-  Sparkles,
   StepForward,
-  Terminal,
   Trash2,
+  X,
 } from 'lucide-react'
 import type { DebugBreakpoint, DebugFrame, ProblemEntry } from '../lib/data'
 import { cn } from '../lib/utils'
@@ -21,9 +20,9 @@ import { runAiAssist } from '../services/ai'
 import type { AiAssistResponse, AiTaskKind } from '../services/types'
 import { useConfigStore } from '../stores/useConfigStore'
 import MarkdownView from './MarkdownView'
-import { Badge, Button, Input, SegmentedControl, Switch } from './ui'
+import { Badge, Button, Input, SegmentedControl, Switch, useSlidingIndicator } from './ui'
 
-export default function DebugUnderstandPane({
+const DebugUnderstandPane = memo(function DebugUnderstandPane({
   problem,
   activeCode,
   selectedLine,
@@ -35,6 +34,7 @@ export default function DebugUnderstandPane({
   showAiTab,
   expanded,
   onToggleExpand,
+  onClose,
   onFrameChange,
   onToggleBreakpointEnabled,
   onUpdateBreakpointCondition,
@@ -50,6 +50,7 @@ export default function DebugUnderstandPane({
   showAiTab: boolean
   expanded?: boolean
   onToggleExpand?: () => void
+  onClose?: () => void
   onFrameChange: (index: number) => void
   onToggleBreakpointEnabled: (line: number) => void
   onUpdateBreakpointCondition: (line: number, condition: string) => void
@@ -65,6 +66,16 @@ export default function DebugUnderstandPane({
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [debugSubTab, setDebugSubTab] = useState('vars')
+  const { containerRef: primaryTabsRef, style: primaryTabBarStyle } = useSlidingIndicator('horizontal', [
+    primaryTab,
+    showDebugTab,
+    showAiTab,
+  ])
+  const { containerRef: subTabsRef, style: subTabBarStyle } = useSlidingIndicator('horizontal', [
+    debugSubTab,
+    primaryTab,
+    breakpoints.length,
+  ])
   const [watchInput, setWatchInput] = useState('')
   const [watches, setWatches] = useState<string[]>([])
   const [openVars, setOpenVars] = useState<string[]>(['seen', 'nums'])
@@ -151,54 +162,69 @@ export default function DebugUnderstandPane({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--surface)]">
-      {/* Top Bar: fixed h-9 (36px) to align across all workspace columns */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--line)] px-2.5 text-[12px]">
-        <div className="flex items-center gap-1">
+      {/* Unified h-11 Header Bar — clean tabs with smooth horizontal glide */}
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--line)] px-3 text-[12.5px]">
+        <div ref={primaryTabsRef as React.RefObject<HTMLDivElement>} className="relative flex h-full items-center gap-4">
           {showDebugTab && (
             <button
               type="button"
+              data-active={primaryTab === 'debug' ? 'true' : undefined}
               onClick={() => setPrimaryTab('debug')}
               className={cn(
-                'relative flex h-9 items-center gap-1.5 px-2.5 font-medium transition-colors cursor-pointer',
-                primaryTab === 'debug'
-                  ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
-                  : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                'relative flex h-full items-center font-medium transition-colors cursor-pointer',
+                primaryTab === 'debug' ? 'text-[var(--ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]',
               )}
             >
-              <Terminal className="h-3.5 w-3.5" />
-              <span>调试与变量</span>
+              调试
             </button>
           )}
           {showAiTab && (
             <button
               type="button"
+              data-active={primaryTab === 'ai' ? 'true' : undefined}
               onClick={() => {
                 setPrimaryTab('ai')
                 if (!aiResult && aiMode !== 'hints') void runAnalysis(aiMode)
               }}
               className={cn(
-                'relative flex h-9 items-center gap-1.5 px-2.5 font-medium transition-colors cursor-pointer',
-                primaryTab === 'ai'
-                  ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
-                  : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                'relative flex h-full items-center font-medium transition-colors cursor-pointer',
+                primaryTab === 'ai' ? 'text-[var(--ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]',
               )}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>AI 走查</span>
+              AI 走查
             </button>
           )}
+          <span
+            aria-hidden="true"
+            style={primaryTabBarStyle}
+            className="pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-[var(--ink)]"
+          />
         </div>
 
-        {onToggleExpand && (
-          <Button
-            size="icon-sm"
-            variant={expanded ? 'secondary' : 'ghost'}
-            aria-label={expanded ? '还原面板' : '放大面板'}
-            onClick={onToggleExpand}
-          >
-            {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          </Button>
-        )}
+        <div className="flex items-center gap-0.5">
+          {onToggleExpand && (
+            <Button
+              size="icon-sm"
+              variant={expanded ? 'secondary' : 'ghost'}
+              aria-label={expanded ? '还原面板' : '放大面板'}
+              title={expanded ? '还原' : '全屏'}
+              onClick={onToggleExpand}
+            >
+              {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </Button>
+          )}
+          {onClose && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="关闭面板"
+              title="关闭"
+              onClick={onClose}
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Tab 1: Debug Playback & Variable Inspection */}
@@ -210,9 +236,9 @@ export default function DebugUnderstandPane({
             </div>
           ) : (
             <>
-              <div className="space-y-2.5 border-b border-[var(--line)] p-3">
+              <div className="space-y-2.5 border-b border-[var(--line)] px-3.5 pt-2.5 pb-0">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1" role="group" aria-label="调试控制">
+                  <div className="flex items-center gap-0.5" role="group" aria-label="调试控制">
                     <Button
                       size="icon-sm"
                       variant="secondary"
@@ -258,17 +284,17 @@ export default function DebugUnderstandPane({
                     </Button>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2 font-mono text-[11.5px] num">
                     <button
                       type="button"
                       onClick={() => setSpeed((v) => (v === 0.5 ? 1 : v === 1 ? 2 : v === 2 ? 4 : 0.5))}
-                      className="rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                      className="fc-press rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 py-0.5 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
                     >
                       {speed}×
                     </button>
-                    <Badge tone="neutral" className="font-mono num">
+                    <span className="text-[var(--muted)]">
                       L{frame.line} · {safeIdx + 1}/{frames.length}
-                    </Badge>
+                    </span>
                   </div>
                 </div>
 
@@ -292,23 +318,37 @@ export default function DebugUnderstandPane({
                   <p className="mt-0.5 text-[12px] text-[var(--muted)]">{frame.detail}</p>
                 </div>
 
-                <SegmentedControl
-                  aria-label="调试详情视角"
-                  value={debugSubTab}
-                  onValueChange={setDebugSubTab}
-                  items={[
-                    { value: 'vars', label: '变量' },
-                    { value: 'stack', label: '调用栈' },
-                    { value: 'bps', label: `断点 (${breakpoints.length})` },
-                  ]}
-                  className="w-full justify-between"
-                />
+                <div ref={subTabsRef as React.RefObject<HTMLDivElement>} className="relative flex items-center gap-4 pt-1 text-[12px]">
+                  {([
+                    ['vars', '变量'],
+                    ['stack', '调用栈'],
+                    ['bps', `断点 (${breakpoints.length})`],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      data-active={debugSubTab === key ? 'true' : undefined}
+                      onClick={() => setDebugSubTab(key)}
+                      className={cn(
+                        'relative pb-2 font-medium transition-colors cursor-pointer',
+                        debugSubTab === key ? 'text-[var(--ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <span
+                    aria-hidden="true"
+                    style={subTabBarStyle}
+                    className="pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-[var(--ink)]"
+                  />
+                </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-3 text-[12.5px]">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 text-[12.5px]">
                 {debugSubTab === 'vars' && (
                   <div className="space-y-4">
-                    <div className="divide-y divide-[var(--line)] rounded-[var(--radius-md)] border border-[var(--line)]">
+                    <div className="divide-y divide-[var(--line)]">
                       {frame.vars.map((v) => {
                         const hasKids = Array.isArray(v.children)
                         const isOpen = openVars.includes(v.name)
@@ -361,12 +401,11 @@ export default function DebugUnderstandPane({
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="text-[11px] font-medium text-[var(--faint)]">监视</div>
                       <div className="flex gap-1.5">
                         <Input
                           value={watchInput}
                           onChange={(e) => setWatchInput(e.target.value)}
-                          placeholder="表达式…"
+                          placeholder="添加监视表达式…"
                           className="h-7 font-mono text-xs"
                           onKeyDown={(e) => e.key === 'Enter' && addWatch()}
                         />
@@ -529,4 +568,6 @@ export default function DebugUnderstandPane({
       )}
     </div>
   )
-}
+})
+
+export default DebugUnderstandPane

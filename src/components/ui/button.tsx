@@ -5,25 +5,25 @@ import { Loader2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,border-color,color,transform,filter,opacity] duration-150 ease-[var(--ease-out)] enabled:active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 cursor-pointer select-none',
   {
     variants: {
       variant: {
         primary:
-          'bg-[var(--accent)] text-[var(--on-accent)] border border-transparent hover:brightness-105',
+          'bg-[var(--accent)] text-[var(--on-accent)] border border-transparent shadow-[var(--shadow-btn)] hover:brightness-106',
         secondary:
           'bg-[var(--surface-2)] text-[var(--ink)] border border-[var(--line)] hover:bg-[var(--surface-3)] hover:border-[var(--line-2)]',
         outline:
-          'bg-transparent text-[var(--ink-2)] border border-[var(--line)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] hover:border-[var(--line-2)]',
+          'bg-[var(--surface)] text-[var(--ink-2)] border border-[var(--line)] shadow-[0_1px_1px_rgba(9,9,11,0.025)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] hover:border-[var(--line-2)]',
         ghost:
           'bg-transparent text-[var(--ink-2)] border border-transparent hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
         danger:
           'bg-[var(--bad-soft)] text-[var(--bad)] border border-transparent hover:bg-[var(--bad)] hover:text-white',
       },
       size: {
-        xs: 'h-7 px-2 text-xs rounded-[var(--radius-sm)]',
-        sm: 'h-8 px-2.5 text-xs rounded-[var(--radius-md)]',
-        md: 'h-9 px-3.5 text-[13px] rounded-[var(--radius-md)]',
+        xs: 'h-7 px-2.5 text-xs rounded-[var(--radius-sm)]',
+        sm: 'h-8 px-3 text-[12.5px] rounded-[var(--radius-md)]',
+        md: 'h-9 px-4 text-[13px] rounded-[var(--radius-md)]',
         icon: 'h-8 w-8 rounded-[var(--radius-md)] p-0',
         'icon-sm': 'h-7 w-7 rounded-[var(--radius-sm)] p-0',
       },

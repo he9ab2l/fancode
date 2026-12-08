@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { getOrderedNavModules, isModuleEnabled } from '../core/config'
 import { useStore } from '../lib/store'
+import { formatShortcut } from '../lib/utils'
 import { useConfigStore } from '../stores/useConfigStore'
 import { Dialog, DialogContent, DialogTitle } from './ui'
 
@@ -31,6 +32,19 @@ interface SearchEntry {
 }
 
 export default function CommandPalette({
+  open,
+  onOpenChange,
+  onCapture,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCapture: () => void
+}) {
+  if (!open) return null
+  return <CommandPaletteInner open={open} onOpenChange={onOpenChange} onCapture={onCapture} />
+}
+
+function CommandPaletteInner({
   open,
   onOpenChange,
   onCapture,
@@ -88,8 +102,8 @@ export default function CommandPalette({
       {
         id: 'act-run',
         group: '编码台',
-        title: `运行 #${activeProblem.id} ${activeProblem.title}`,
-        hint: '⌘Enter',
+        title: `运行 ${activeProblem.id}. ${activeProblem.title}`,
+        hint: formatShortcut('Enter'),
         keywords: ['run', 'execute', '编译'],
         kind: 'action',
         run: () => {
@@ -159,7 +173,7 @@ export default function CommandPalette({
         id: 'act-capture',
         group: '编码台',
         title: '快速新建笔记 / 任务 / 文件',
-        hint: '⌘J',
+        hint: formatShortcut('J'),
         keywords: ['new', 'create', 'capture'],
         kind: 'action',
         run: () => {
@@ -172,7 +186,7 @@ export default function CommandPalette({
     const problemEntries: SearchEntry[] = problems.map((p) => ({
       id: `prob-${p.id}`,
       group: '题目',
-      title: `#${p.id} ${p.title}`,
+      title: `${p.id}. ${p.title}`,
       hint: `${p.difficulty} · ${p.status}`,
       keywords: [p.slug, p.source, ...p.tags],
       kind: p.starred ? 'star' : 'problem',
@@ -211,15 +225,20 @@ export default function CommandPalette({
     runProblemWithBackend,
   ])
 
+  const fuse = useMemo(
+    () =>
+      new Fuse(entries, {
+        keys: ['title', 'hint', 'keywords'],
+        threshold: 0.38,
+      }),
+    [entries],
+  )
+
   const filtered = useMemo(() => {
     const q = query.trim()
     if (!q) return entries.slice(0, 14)
-    const fuse = new Fuse(entries, {
-      keys: ['title', 'hint', 'keywords'],
-      threshold: 0.38,
-    })
     return fuse.search(q).map((r) => r.item).slice(0, 16)
-  }, [entries, query])
+  }, [entries, fuse, query])
 
   const groups = useMemo(() => {
     const map = new Map<SearchEntry['group'], SearchEntry[]>()

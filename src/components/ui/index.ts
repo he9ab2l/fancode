@@ -1,6 +1,7 @@
 export * from './button'
 export * from './input'
 export * from './badge'
+export * from './sliding-indicator'
 export * from './switch'
 export * from './select'
 export * from './tabs'

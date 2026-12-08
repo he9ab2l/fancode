@@ -17,6 +17,7 @@ interface ConfigStoreState {
   updateAi: (patch: Partial<AppConfig['ai']>) => void
   toggleModule: (id: ModuleId, enabled?: boolean) => void
   moveNavModule: (id: ModuleId, direction: 'up' | 'down') => void
+  reorderNavModule: (fromId: ModuleId, toId: ModuleId) => void
   resetConfig: () => void
   importConfigJson: (raw: string) => boolean
   exportConfigJson: () => string
@@ -123,6 +124,25 @@ export const useConfigStore = create<ConfigStoreState>()(
           const nextMovable = [...movable]
           const [picked] = nextMovable.splice(idx, 1)
           nextMovable.splice(targetIdx, 0, picked)
+          return {
+            config: {
+              ...state.config,
+              navOrder: [...nextMovable, 'settings'],
+            },
+          }
+        })
+      },
+
+      reorderNavModule: (fromId, toId) => {
+        if (fromId === 'settings' || toId === 'settings' || fromId === toId) return
+        set((state) => {
+          const movable: ModuleId[] = state.config.navOrder.filter((item) => item !== 'settings')
+          const fromIdx = movable.indexOf(fromId)
+          const toIdx = movable.indexOf(toId)
+          if (fromIdx === -1 || toIdx === -1) return state
+          const nextMovable = [...movable]
+          const [picked] = nextMovable.splice(fromIdx, 1)
+          nextMovable.splice(toIdx, 0, picked)
           return {
             config: {
               ...state.config,

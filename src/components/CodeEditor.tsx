@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Editor, { DiffEditor, loader, type OnMount } from '@monaco-editor/react'
 import type * as MonacoNS from 'monaco-editor'
 import { useConfigStore } from '../stores/useConfigStore'
@@ -79,7 +79,7 @@ function mapMonacoLanguage(lang: 'cpp' | 'h' | 'md' | 'txt'): string {
   return 'cpp'
 }
 
-export function CodeEditor({
+export const CodeEditor = memo(function CodeEditor({
   value,
   onChange,
   language = 'cpp',
@@ -110,15 +110,68 @@ export function CodeEditor({
 }) {
   const { config, resolvedTheme } = useConfigStore()
   const [monacoReady, setMonacoReady] = useState(false)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const monacoRef = useRef<typeof MonacoNS | null>(null)
   const editorRef = useRef<MonacoNS.editor.IStandaloneCodeEditor | null>(null)
   const decorationsRef = useRef<MonacoNS.editor.IEditorDecorationsCollection | null>(null)
+  const cursorLineRef = useRef(onCursorLineChange)
   const toggleBpRef = useRef(onToggleBreakpoint)
   const saveRef = useRef(onSaveShortcut)
   const runRef = useRef(onRunShortcut)
+  cursorLineRef.current = onCursorLineChange
   toggleBpRef.current = onToggleBreakpoint
   saveRef.current = onSaveShortcut
   runRef.current = onRunShortcut
+
+  const hasToggleBreakpoint = Boolean(onToggleBreakpoint)
+  const editorOptions = useMemo<MonacoNS.editor.IStandaloneEditorConstructionOptions>(
+    () => ({
+      readOnly,
+      fontSize: config.codeFontSize,
+      lineHeight: Math.round(config.codeFontSize * config.codeLineHeight),
+      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
+      lineNumbers: config.showLineNumbers ? 'on' : 'off',
+      folding: config.codeFolding,
+      glyphMargin: hasToggleBreakpoint,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      smoothScrolling: !prefersReducedMotion(),
+      tabSize: 2,
+      insertSpaces: true,
+      padding: { top: 12, bottom: 12 },
+      renderLineHighlight: 'line',
+      overviewRulerBorder: false,
+      automaticLayout: false,
+    }),
+    [readOnly, config.codeFontSize, config.codeLineHeight, config.showLineNumbers, config.codeFolding, hasToggleBreakpoint],
+  )
+
+  const handleMount: OnMount = useCallback((editor, monacoInstance) => {
+    editorRef.current = editor
+    monacoRef.current = monacoInstance
+    decorationsRef.current = editor.createDecorationsCollection([])
+    editor.layout()
+
+    editor.onDidChangeCursorPosition((e) => {
+      cursorLineRef.current?.(e.position.lineNumber)
+    })
+
+    editor.onMouseDown((e) => {
+      if (
+        e.target.type === monacoInstance.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
+        e.target.position?.lineNumber
+      ) {
+        toggleBpRef.current?.(e.target.position.lineNumber)
+      }
+    })
+
+    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyS, () => {
+      saveRef.current?.()
+    })
+    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter, () => {
+      runRef.current?.()
+    })
+  }, [])
 
   useEffect(() => {
     if (isTestEnv) return
@@ -187,6 +240,50 @@ export function CodeEditor({
     monaco.editor.setModelMarkers(model, 'fancode-lint', markers)
   }, [diagnostics, value, monacoReady])
 
+  // 自定义 ResizeObserver：拖栏或侧栏过渡期间合并布局，避免 Monaco 每帧同步 editor.layout() 掉帧
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || isTestEnv || typeof ResizeObserver === 'undefined') return
+    let settleTimer: number | null = null
+    let rafId: number | null = null
+    let lastLayout = 0
+
+    const runLayout = () => {
+      const ed = editorRef.current
+      if (!ed) return
+      lastLayout = performance.now()
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (w > 0 && h > 0) ed.layout({ width: w, height: h })
+    }
+
+    const ro = new ResizeObserver(() => {
+      if (settleTimer !== null) window.clearTimeout(settleTimer)
+      const now = performance.now()
+      // 距离上次 layout 超过 160ms 时在 rAF 中跟进一帧，其余高频帧全部合并到静止后 65ms 一次落位
+      if (now - lastLayout >= 160 && rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null
+          runLayout()
+        })
+      }
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId)
+          rafId = null
+        }
+        runLayout()
+      }, 65)
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      if (settleTimer !== null) window.clearTimeout(settleTimer)
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+    }
+  }, [monacoReady])
+
   if (isTestEnv) {
     return (
       <textarea
@@ -210,34 +307,8 @@ export function CodeEditor({
     )
   }
 
-  const handleMount: OnMount = (editor, monacoInstance) => {
-    editorRef.current = editor
-    monacoRef.current = monacoInstance
-    decorationsRef.current = editor.createDecorationsCollection([])
-
-    editor.onDidChangeCursorPosition((e) => {
-      onCursorLineChange?.(e.position.lineNumber)
-    })
-
-    editor.onMouseDown((e) => {
-      if (
-        e.target.type === monacoInstance.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
-        e.target.position?.lineNumber
-      ) {
-        toggleBpRef.current?.(e.target.position.lineNumber)
-      }
-    })
-
-    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyS, () => {
-      saveRef.current?.()
-    })
-    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter, () => {
-      runRef.current?.()
-    })
-  }
-
   return (
-    <div className={cn('h-full w-full overflow-hidden', className)}>
+    <div ref={containerRef} className={cn('h-full w-full overflow-hidden [contain:layout_size_style]', className)}>
       <Editor
         height="100%"
         language={mapMonacoLanguage(language)}
@@ -250,30 +321,13 @@ export function CodeEditor({
             加载编辑器…
           </div>
         }
-        options={{
-          readOnly,
-          fontSize: config.codeFontSize,
-          lineHeight: Math.round(config.codeFontSize * config.codeLineHeight),
-          fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
-          lineNumbers: config.showLineNumbers ? 'on' : 'off',
-          folding: config.codeFolding,
-          glyphMargin: Boolean(onToggleBreakpoint),
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          smoothScrolling: !prefersReducedMotion(),
-          tabSize: 2,
-          insertSpaces: true,
-          padding: { top: 10, bottom: 10 },
-          renderLineHighlight: 'line',
-          overviewRulerBorder: false,
-          automaticLayout: true,
-        }}
+        options={editorOptions}
       />
     </div>
   )
-}
+})
 
-export function CodeDiffViewer({
+export const CodeDiffViewer = memo(function CodeDiffViewer({
   original,
   modified,
   language = 'cpp',
@@ -286,6 +340,20 @@ export function CodeDiffViewer({
 }) {
   const { config, resolvedTheme } = useConfigStore()
   const [monacoReady, setMonacoReady] = useState(false)
+
+  const diffOptions = useMemo<MonacoNS.editor.IDiffEditorConstructionOptions>(
+    () => ({
+      readOnly: true,
+      renderSideBySide: true,
+      fontSize: config.codeFontSize,
+      lineHeight: Math.round(config.codeFontSize * config.codeLineHeight),
+      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+    }),
+    [config.codeFontSize, config.codeLineHeight],
+  )
 
   useEffect(() => {
     if (isTestEnv) return
@@ -323,17 +391,8 @@ export function CodeDiffViewer({
         theme={resolvedTheme === 'dark' ? 'fancode-dark' : 'fancode-light'}
         original={original}
         modified={modified}
-        options={{
-          readOnly: true,
-          renderSideBySide: true,
-          fontSize: config.codeFontSize,
-          lineHeight: Math.round(config.codeFontSize * config.codeLineHeight),
-          fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          automaticLayout: true,
-        }}
+        options={diffOptions}
       />
     </div>
   )
-}
+})

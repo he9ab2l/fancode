@@ -1,3 +1,5 @@
+import { formatShortcut } from '../lib/utils'
+
 export type ModuleId =
   | 'overview'
   | 'workspace'
@@ -130,7 +132,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   },
   {
     id: 'util-palette',
-    label: '命令面板 (⌘K)',
+    label: `命令面板 (${formatShortcut('K')})`,
     description: '全局模糊搜索页面、题目、笔记与快捷指令',
     category: 'utility',
     defaultEnabled: true,
@@ -138,7 +140,7 @@ export const MODULE_REGISTRY: ModuleDefinition[] = [
   },
   {
     id: 'util-capture',
-    label: '快速新建 (⌘J)',
+    label: `快速新建 (${formatShortcut('J')})`,
     description: '随手创建笔记、学习任务、代码文件或画板',
     category: 'utility',
     defaultEnabled: true,

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import Fuse from 'fuse.js'
-import { ArrowRight, Code2, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowRight, Plus, Star, Trash2 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import PageHeader from '../components/PageHeader'
 import {
@@ -18,10 +18,8 @@ import {
   SegmentedControl,
   Select,
 } from '../components/ui'
-import { isModuleEnabled } from '../core/config'
 import type { Difficulty, ProblemEntry } from '../lib/data'
 import { useStore } from '../lib/store'
-import { useConfigStore } from '../stores/useConfigStore'
 
 type Filter = 'all' | 'starred' | 'review'
 type SortKey = 'difficulty' | 'id' | 'name' | 'runs'
@@ -30,7 +28,6 @@ const difficultyOrder: Record<Difficulty, number> = { 简单: 0, 中等: 1, 困�
 
 export default function WorkspaceListPage() {
   const { problems, activeProblem, addProblem, deleteProblem, toggleProblemStar, selectProblem } = useStore()
-  const config = useConfigStore((s) => s.config)
   const navigate = useNavigate()
 
   const [query, setQuery] = useState('')
@@ -87,13 +84,8 @@ export default function WorkspaceListPage() {
         title="工作空间"
         actions={
           <>
-            {isModuleEnabled(config, 'playground') && (
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/playground">自由演草室</Link>
-              </Button>
-            )}
             <Button variant="outline" size="sm" onClick={() => navigate(`/workspace/${activeProblem.id}`)}>
-              <span>继续 #{activeProblem.id}</span>
+              <span>继续 {activeProblem.id}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
             <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
@@ -111,7 +103,7 @@ export default function WorkspaceListPage() {
             value={query}
             onValueChange={setQuery}
             placeholder="搜索题号、标题或标签…"
-            className="w-64"
+            className="w-full sm:w-64"
           />
           <SegmentedControl
             aria-label="筛选工作空间"
@@ -139,7 +131,7 @@ export default function WorkspaceListPage() {
       </div>
 
       {/* Linear-style Hairline Table */}
-      <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
+      <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
         <table className="w-full border-collapse text-left text-[13px]">
           <caption className="sr-only">全部工作空间：编号、名称、难度、状态、通过用例与最近编辑时间</caption>
           <thead>
@@ -161,15 +153,14 @@ export default function WorkspaceListPage() {
                   key={p.id}
                   className="group transition-colors hover:bg-[var(--surface-2)]/60"
                 >
-                  <td className="px-3.5 py-2.5 font-mono text-[12px] text-[var(--muted)] num">#{p.id}</td>
+                  <td className="px-3.5 py-2.5 font-mono text-[12px] text-[var(--muted)] num">{p.id}</td>
                   <td className="px-3.5 py-2.5">
                     <button
                       type="button"
                       onClick={() => openProblem(p)}
-                      className="flex items-center gap-2 font-medium text-[var(--ink)] hover:text-[var(--accent-ink)] cursor-pointer text-left"
+                      className="font-medium text-[var(--ink)] hover:text-[var(--accent-ink)] cursor-pointer text-left"
                     >
-                      <Code2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                      <span>{p.title}</span>
+                      {p.title}
                     </button>
                   </td>
                   <td className="px-3.5 py-2.5">

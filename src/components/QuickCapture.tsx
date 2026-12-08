@@ -41,6 +41,19 @@ export default function QuickCapture({
   onOpenChange: (open: boolean) => void
   initialMode?: CaptureMode
 }) {
+  if (!open) return null
+  return <QuickCaptureInner open={open} onOpenChange={onOpenChange} initialMode={initialMode} />
+}
+
+function QuickCaptureInner({
+  open,
+  onOpenChange,
+  initialMode = 'note',
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initialMode?: CaptureMode
+}) {
   const navigate = useNavigate()
   const config = useConfigStore((s) => s.config)
   const { activeProblem, activeBoard, addNote, addTask, createFile, createBoard, setShowCanvas } = useStore()
@@ -204,7 +217,7 @@ export default function QuickCapture({
                   value={body}
                   onChange={(e) => { setBody(e.target.value); setError('') }}
                   placeholder="支持 Markdown 与 LaTeX 公式（如 $O(n \\log n)$）"
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:outline-none"
+                  className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:border-[var(--muted)] focus:outline-none"
                 />
               ) : (
                 <Input value={body} onChange={(e) => setBody(e.target.value)} placeholder="今天 / 明晚" />

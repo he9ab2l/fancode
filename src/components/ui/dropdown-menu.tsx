@@ -13,8 +13,9 @@ export const DropdownMenuContent = React.forwardRef<
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
+      style={{ transformOrigin: 'var(--radix-dropdown-menu-content-transform-origin)' }}
       className={cn(
-        'z-50 min-w-[160px] overflow-hidden overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-md',
+        'fc-popover z-50 min-w-[164px] overflow-hidden overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-[var(--shadow-pop)]',
         className,
       )}
       {...props}
