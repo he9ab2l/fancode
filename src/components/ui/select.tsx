@@ -1,5 +1,6 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 
 export interface SelectOption {
@@ -15,6 +16,7 @@ export function Select({
   className,
   'aria-label': ariaLabel,
   size = 'sm',
+  triggerContent,
 }: {
   value: string
   onValueChange: (val: string) => void
@@ -23,6 +25,8 @@ export function Select({
   className?: string
   'aria-label'?: string
   size?: 'xs' | 'sm'
+  /** 自定义触发器内容（例如双行标题），传入后替代默认的单行 Value */
+  triggerContent?: ReactNode
 }) {
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
@@ -34,7 +38,7 @@ export function Select({
           className,
         )}
       >
-        <SelectPrimitive.Value placeholder={placeholder} />
+        {triggerContent ?? <SelectPrimitive.Value placeholder={placeholder} />}
         <SelectPrimitive.Icon>
           <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
         </SelectPrimitive.Icon>

@@ -36,7 +36,8 @@ beforeEach(() => {
 
 test('概览可渲染', async () => {
   const { host, root } = await renderAt('/overview')
-  await waitForText(host, '概览')
+  // 等页面自身内容（侧栏导航文案在任何路由都会立即出现，不能当作就绪信号）
+  await waitForText(host, '学习计划')
   expect(host.textContent).toContain('学习计划')
   act(() => root.unmount())
   host.remove()
@@ -51,7 +52,8 @@ test('工作空间列表与编码台可渲染', async () => {
 
   const ws = await renderAt('/workspace/001')
   await waitForText(ws.host, '运行')
-  expect(ws.host.textContent).toContain('用例')
+  // 用例计数现在以 "N/N" 紧凑显示在编辑器工具栏，aria-label 保持语义
+  expect(ws.host.querySelector('[aria-label="用例与输出面板"]'), '编码台应有用例面板入口').toBeTruthy()
   act(() => ws.root.unmount())
   ws.host.remove()
 })

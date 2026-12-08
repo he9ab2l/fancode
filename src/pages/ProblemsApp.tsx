@@ -287,62 +287,74 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
 
         {/* Tab 1: All Problems + Split Detail */}
         {viewTab === 'all' && (
-          <div className="space-y-4">
-            {/* Compact Filter Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:items-start">
+            {/* Left: 搜索 + 筛选 + 列表，收成一张卡 */}
+            <section
+              aria-label="题目列表"
+              className="flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
+            >
+              <div className="space-y-2.5 border-b border-[var(--line)] p-3">
                 <SearchInput
                   value={query}
                   onValueChange={setQuery}
                   placeholder="搜索题号、标题、题面或标签…"
-                  className="w-64"
+                  className="w-full"
                 />
-                <Select
-                  aria-label="按题单筛选"
-                  value={collectionFilter}
-                  onValueChange={setCollectionFilter}
-                  items={[
-                    { value: '全部', label: '全部题单' },
-                    ...collections.map((c) => ({ value: c, label: c })),
-                  ]}
-                />
-                <Select
-                  aria-label="按状态筛选"
-                  value={statusFilter}
-                  onValueChange={setStatusFilter}
-                  items={[
-                    { value: '全部', label: '全部状态' },
-                    ...statusOptions.map((s) => ({ value: s, label: s })),
-                  ]}
-                />
-                <Select
-                  aria-label="按难度筛选"
-                  value={diffFilter}
-                  onValueChange={setDiffFilter}
-                  items={[
-                    { value: 'all', label: '全部难度' },
-                    { value: '简单', label: '简单' },
-                    { value: '中等', label: '中等' },
-                    { value: '困难', label: '困难' },
-                  ]}
-                />
+                <div className="grid grid-cols-3 gap-1.5">
+                  <Select
+                    aria-label="按题单筛选"
+                    size="xs"
+                    value={collectionFilter}
+                    onValueChange={setCollectionFilter}
+                    items={[
+                      { value: '全部', label: '全部题单' },
+                      ...collections.map((c) => ({ value: c, label: c })),
+                    ]}
+                  />
+                  <Select
+                    aria-label="按状态筛选"
+                    size="xs"
+                    value={statusFilter}
+                    onValueChange={setStatusFilter}
+                    items={[
+                      { value: '全部', label: '全部状态' },
+                      ...statusOptions.map((s) => ({ value: s, label: s })),
+                    ]}
+                  />
+                  <Select
+                    aria-label="按难度筛选"
+                    size="xs"
+                    value={diffFilter}
+                    onValueChange={setDiffFilter}
+                    items={[
+                      { value: 'all', label: '全部难度' },
+                      { value: '简单', label: '简单' },
+                      { value: '中等', label: '中等' },
+                      { value: '困难', label: '困难' },
+                    ]}
+                  />
+                </div>
               </div>
-              <span className="font-mono text-[12px] text-[var(--muted)] num">命中 {filtered.length} 题</span>
-            </div>
 
-            {/* Split List & Detail */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(320px,0.88fr)_minmax(0,1.2fr)]">
-              {/* List */}
-              <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
-                <div className="space-y-0.5">
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
+                  题目
+                </span>
+                <span className="font-mono text-[11.5px] text-[var(--muted)] num">
+                  命中 {filtered.length} 题
+                </span>
+              </div>
+
+              <div className="max-h-[calc(100dvh-330px)] min-h-[240px] overflow-y-auto px-2 pb-2">
+                <div className="space-y-px">
                   {filtered.map((p) => {
                     const active = p.id === selected.id
                     return (
                       <div
                         key={p.id}
                         className={cn(
-                          'relative flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5 transition-colors',
-                          active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
+                          'relative flex items-start justify-between gap-2 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors',
+                          active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/60',
                         )}
                       >
                         <button
@@ -356,25 +368,52 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                           className="absolute inset-0 cursor-pointer rounded-[var(--radius-md)]"
                         />
                         <div className="pointer-events-none relative min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[11.5px] text-[var(--muted)] num">#{p.id}</span>
-                            <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">{p.title}</span>
+                          <div className="flex items-baseline gap-1.5">
+                            <span
+                              className={cn(
+                                'shrink-0 font-mono text-[11px] num',
+                                active ? 'text-[var(--accent-ink)]' : 'text-[var(--faint)]',
+                              )}
+                            >
+                              {p.id}
+                            </span>
+                            <span className="truncate text-[13px] font-medium leading-snug text-[var(--ink)]">
+                              {p.title}
+                            </span>
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted)]">
-                            <span>{p.source}</span>
-                            <span>·</span>
-                            <span>{p.status}</span>
-                            {p.tags.slice(0, 3).map((t) => (
-                              <Badge key={t} tone="outline" className="text-[11px]">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--muted)]">
+                            <span className="truncate">{p.source}</span>
+                            <span className="text-[var(--line-2)]">·</span>
+                            <span
+                              className={cn(
+                                p.status === '已完成' && 'text-[var(--ok)]',
+                                p.status === '进行中' && 'text-[var(--info)]',
+                                (p.status === '需复习' || p.status === '错题') && 'text-[var(--warn)]',
+                              )}
+                            >
+                              {p.status}
+                            </span>
+                            {p.tags.slice(0, 2).map((t) => (
+                              <span
+                                key={t}
+                                className="rounded-[var(--radius-sm)] bg-[var(--surface-3)]/60 px-1 py-px text-[10.5px] text-[var(--muted)]"
+                              >
                                 {t}
-                              </Badge>
+                              </span>
                             ))}
                           </div>
                         </div>
-                        <div className="pointer-events-none relative flex shrink-0 items-center gap-2">
-                          <Badge tone={p.difficulty === '简单' ? 'ok' : p.difficulty === '中等' ? 'warn' : 'bad'}>
+                        <div className="pointer-events-none relative flex shrink-0 items-center gap-1.5 pt-0.5">
+                          <span
+                            className={cn(
+                              'text-[11px] font-medium',
+                              p.difficulty === '简单' && 'text-[var(--ok)]',
+                              p.difficulty === '中等' && 'text-[var(--warn)]',
+                              p.difficulty === '困难' && 'text-[var(--bad)]',
+                            )}
+                          >
                             {p.difficulty}
-                          </Badge>
+                          </span>
                           <button
                             type="button"
                             aria-label={p.starred ? `取消收藏 ${p.title}` : `收藏 ${p.title}`}
@@ -382,114 +421,158 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                               e.stopPropagation()
                               toggleProblemStar(p.id)
                             }}
-                            className="text-[var(--muted)] hover:text-[var(--warn)] cursor-pointer"
+                            className="-m-0.5 p-0.5 text-[var(--faint)] hover:text-[var(--warn)] cursor-pointer"
                           >
-                            <Star className={cn('h-3.5 w-3.5', p.starred && 'fill-[var(--warn)] text-[var(--warn)]')} />
+                            <Star
+                              className={cn(
+                                'h-3 w-3',
+                                p.starred && 'fill-[var(--warn)] text-[var(--warn)]',
+                              )}
+                            />
                           </button>
                         </div>
                       </div>
                     )
                   })}
                   {filtered.length === 0 && (
-                    <div className="py-10 text-center text-[13px] text-[var(--muted)]">没有匹配的题目</div>
+                    <div className="px-3 py-12 text-center text-[12.5px] text-[var(--muted)]">
+                      没有匹配的题目
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Detail Panel */}
+            <section
+              aria-label="题目详情"
+              className="min-w-0 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--muted)]">
+                    <span className="font-mono text-[var(--faint)]">#{selected.id}</span>
+                    <span>{selected.source}</span>
+                    <Badge tone={selected.difficulty === '简单' ? 'ok' : selected.difficulty === '中等' ? 'warn' : 'bad'}>
+                      {selected.difficulty}
+                    </Badge>
+                    <Badge tone="outline">{selected.status}</Badge>
+                  </div>
+                  <h2 className="mt-1.5 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
+                    {selected.title}
+                  </h2>
+                  {selected.tags.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {selected.tags.map((t) => (
+                        <span
+                          key={t}
+                          className="rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 py-0.5 text-[10.5px] text-[var(--muted)]"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Select
+                    aria-label="修改题目状态"
+                    size="xs"
+                    value={selected.status}
+                    onValueChange={(v) => updateProblemStatus(selected.id, v as ProblemStatus)}
+                    items={statusOptions.map((s) => ({ value: s, label: s }))}
+                  />
+                  <Button size="icon-sm" variant="ghost" aria-label="编辑题目" onClick={openEdit}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  {problems.length > 1 && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="删除题目"
+                      onClick={() =>
+                        setPendingDelete({
+                          ids: [selected.id],
+                          label: `#${selected.id} ${selected.title}`,
+                        })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
+                    </Button>
                   )}
                 </div>
               </div>
 
-              {/* Detail Panel */}
-              <section className="min-w-0 space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--line)] pb-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
-                      <span className="font-mono">#{selected.id}</span>
-                      <span>·</span>
-                      <span>{selected.source}</span>
-                      <Badge tone={selected.difficulty === '简单' ? 'ok' : selected.difficulty === '中等' ? 'warn' : 'bad'}>
-                        {selected.difficulty}
-                      </Badge>
-                    </div>
-                    <h2 className="mt-1 text-[17px] font-semibold text-[var(--ink)]">{selected.title}</h2>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <Select
-                      aria-label="修改题目状态"
-                      size="xs"
-                      value={selected.status}
-                      onValueChange={(v) => updateProblemStatus(selected.id, v as ProblemStatus)}
-                      items={statusOptions.map((s) => ({ value: s, label: s }))}
-                    />
-                    <Button size="icon-sm" variant="ghost" aria-label="编辑题目" onClick={openEdit}>
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    {problems.length > 1 && (
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="删除题目"
-                        onClick={() =>
-                          setPendingDelete({
-                            ids: [selected.id],
-                            label: `#${selected.id} ${selected.title}`,
-                          })
-                        }
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] bg-[var(--bg)]/40 px-5 py-2.5">
+                <Button
+                  size="xs"
+                  variant="primary"
+                  onClick={() => {
+                    selectProblem(selected.id)
+                    navigate(`/workspace/${selected.id}`)
+                  }}
+                >
+                  <Code2 className="h-3.5 w-3.5" />
+                  <span>在编码台打开</span>
+                </Button>
+                {selected.boards[0] && (
                   <Button
-                    size="sm"
-                    variant="primary"
+                    size="xs"
+                    variant="outline"
                     onClick={() => {
                       selectProblem(selected.id)
+                      setActiveBoard(selected.id, selected.boards[0].id)
+                      setShowCanvas(true)
                       navigate(`/workspace/${selected.id}`)
                     }}
                   >
-                    <Code2 className="h-3.5 w-3.5" />
-                    <span>在编码台打开</span>
+                    <PenTool className="h-3.5 w-3.5" />
+                    <span>打开画板</span>
                   </Button>
-                  {selected.boards[0] && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        selectProblem(selected.id)
-                        setActiveBoard(selected.id, selected.boards[0].id)
-                        setShowCanvas(true)
-                        navigate(`/workspace/${selected.id}`)
-                      }}
-                    >
-                      <PenTool className="h-3.5 w-3.5" />
-                      <span>打开画板</span>
-                    </Button>
-                  )}
-                </div>
+                )}
+              </div>
 
-                <div className="space-y-1.5">
-                  <h3 className="text-[12px] font-medium text-[var(--muted)]">题面描述</h3>
+              <div className="divide-y divide-[var(--line)]">
+                <section className="space-y-2 px-5 py-4">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
+                    题面描述
+                  </h3>
                   <MarkdownView content={selected.statement} />
                   <p className="text-[12px] text-[var(--muted)]">{selected.ioSpec}</p>
-                </div>
+                </section>
 
                 {selected.samples.length > 0 && (
-                  <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
-                    <h3 className="text-[12px] font-medium text-[var(--muted)]">样例</h3>
-                    {selected.samples.map((s, i) => (
-                      <div key={i} className="rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 font-mono text-[12px]">
-                        <div>输入: {s.input}</div>
-                        <div>输出: {s.output}</div>
-                      </div>
-                    ))}
-                  </div>
+                  <section className="space-y-2 px-5 py-4">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
+                      样例
+                    </h3>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {selected.samples.map((s, i) => (
+                        <div
+                          key={i}
+                          className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] font-mono text-[12px] leading-relaxed"
+                        >
+                          <div className="border-b border-[var(--line)] px-2.5 py-1 text-[10.5px] text-[var(--faint)]">
+                            样例 #{i + 1}
+                          </div>
+                          <div className="space-y-0.5 px-2.5 py-2">
+                            <div className="text-[var(--muted)]">
+                              in <span className="text-[var(--ink)]">{s.input}</span>
+                            </div>
+                            <div className="text-[var(--muted)]">
+                              out <span className="text-[var(--ink)]">{s.output}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
                 )}
 
-                <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                <section className="space-y-3 px-5 py-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[12px] font-medium text-[var(--muted)]">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
                       多解法存档 ({selected.solutions.length})
                     </h3>
                     <Button size="xs" variant="ghost" onClick={() => setAddingSol(true)}>
@@ -498,26 +581,30 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     </Button>
                   </div>
                   {selected.solutions.length > 0 ? (
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap gap-1">
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap gap-1.5">
                         {selected.solutions.map((sol, idx) => (
                           <button
                             key={sol.id}
                             type="button"
+                            aria-pressed={solutionIdx === idx}
                             onClick={() => setSolutionIdx(idx)}
                             className={cn(
-                              'rounded-[var(--radius-sm)] border px-2 py-1 text-[11.5px] cursor-pointer',
+                              'rounded-[var(--radius-md)] border px-2.5 py-1 text-[11.5px] transition-colors cursor-pointer',
                               solutionIdx === idx
                                 ? 'border-[var(--ink)] bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                                : 'border-[var(--line)] text-[var(--muted)]',
+                                : 'border-[var(--line)] text-[var(--muted)] hover:border-[var(--line-2)] hover:text-[var(--ink)]',
                             )}
                           >
-                            {sol.title} ({sol.time})
+                            {sol.title}
+                            <span className="ml-1 font-mono text-[10.5px] text-[var(--faint)] num">
+                              {sol.time}
+                            </span>
                           </button>
                         ))}
                       </div>
                       {selected.solutions[solutionIdx] && (
-                        <pre className="max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-3 font-mono text-[12px] text-[var(--ink-2)]">
+                        <pre className="max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--ink-2)]">
                           {selected.solutions[solutionIdx].code}
                         </pre>
                       )}
@@ -525,28 +612,30 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   ) : (
                     <p className="text-[12px] text-[var(--faint)]">暂无解法存档。</p>
                   )}
-                </div>
+                </section>
 
                 {linkedNotes.length > 0 && (
-                  <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
-                    <h3 className="text-[12px] font-medium text-[var(--muted)]">关联笔记</h3>
+                  <section className="space-y-2 px-5 py-4">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--faint)]">
+                      关联笔记
+                    </h3>
                     <div className="space-y-1">
                       {linkedNotes.map((n) => (
                         <button
                           key={n.id}
                           type="button"
                           onClick={() => navigate(`/notes/${n.id}`)}
-                          className="flex w-full items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] px-2.5 py-1.5 text-[12px] text-left hover:bg-[var(--surface-2)] cursor-pointer"
+                          className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-[var(--surface-2)] cursor-pointer"
                         >
-                          <span>{n.title}</span>
+                          <span className="truncate">{n.title}</span>
                           <Badge tone="outline">{n.category}</Badge>
                         </button>
                       ))}
                     </div>
-                  </div>
+                  </section>
                 )}
-              </section>
-            </div>
+              </div>
+            </section>
           </div>
         )}
 

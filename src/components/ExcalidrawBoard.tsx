@@ -141,7 +141,7 @@ export default function ExcalidrawBoard({
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--surface)]">
       {/* Compact Header Toolbar: h-9 (36px) to align across all workspace columns */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-1.5 border-b border-[var(--line)] px-2.5">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-[var(--line)] px-2.5">
         <div className="flex items-center gap-1.5">
           <Select
             aria-label="选择画板"

@@ -5,8 +5,11 @@ import { isModuleEnabled } from '../core/config'
 import { getModuleDef, type ModuleId } from '../core/modules'
 import { useConfigStore } from '../stores/useConfigStore'
 import { Button } from './ui'
-import AppShell from './AppShell'
 
+/**
+ * 模块开关守卫：外壳已由路由布局提供，这里只负责“停用态”的占位内容，
+ * 避免路由切换时重复挂载 AppShell 造成整页闪烁。
+ */
 export default function ModuleGuard({
   moduleId,
   children,
@@ -21,26 +24,24 @@ export default function ModuleGuard({
 
   const def = getModuleDef(moduleId)
   return (
-    <AppShell>
-      <div className="mx-auto mt-16 max-w-md rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
-        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--muted)]">
-          <SlidersHorizontal className="h-4 w-4" />
-        </div>
-        <h2 className="text-[15px] font-semibold text-[var(--ink)]">
-          「{def?.label ?? moduleId}」模块已停用
-        </h2>
-        <p className="mt-1.5 text-[13px] text-[var(--muted)]">
-          你已在设置中关闭该功能模块。可随时前往「设置 → 功能模块」重新启用。
-        </p>
-        <div className="mt-4 flex justify-center gap-2">
-          <Button variant="primary" size="sm" asChild>
-            <Link to="/settings">前往设置开启</Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/workspace">返回编码台</Link>
-          </Button>
-        </div>
+    <div className="mx-auto mt-16 max-w-md rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+      <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-2)] text-[var(--muted)]">
+        <SlidersHorizontal className="h-4 w-4" />
       </div>
-    </AppShell>
+      <h2 className="text-[15px] font-semibold text-[var(--ink)]">
+        「{def?.label ?? moduleId}」模块已停用
+      </h2>
+      <p className="mt-1.5 text-[13px] text-[var(--muted)]">
+        你已在设置中关闭该功能模块。可随时前往「设置 → 功能模块」重新启用。
+      </p>
+      <div className="mt-4 flex justify-center gap-2">
+        <Button variant="primary" size="sm" asChild>
+          <Link to="/settings">前往设置开启</Link>
+        </Button>
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/workspace">返回编码台</Link>
+        </Button>
+      </div>
+    </div>
   )
 }

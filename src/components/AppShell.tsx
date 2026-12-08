@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   BarChart3,
@@ -52,7 +52,27 @@ const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   'util-capture': null,
 }
 
+const ShellDepthContext = createContext(false)
+
 export default function AppShell({
+  children,
+  flush = false,
+}: {
+  children: ReactNode
+  flush?: boolean
+}) {
+  // 路由布局已经提供外壳时，页面内再包一层就只渲染内容，避免重复挂载导致切页闪烁
+  const nested = useContext(ShellDepthContext)
+  if (nested) return <>{children}</>
+
+  return (
+    <ShellDepthContext.Provider value={true}>
+      <AppShellFrame flush={flush}>{children}</AppShellFrame>
+    </ShellDepthContext.Provider>
+  )
+}
+
+function AppShellFrame({
   children,
   flush = false,
 }: {
@@ -110,14 +130,14 @@ export default function AppShell({
         {/* Desktop Sidebar Rail — sits softly on outer shell canvas without hard seam */}
         <aside
           className={cn(
-            'hidden shrink-0 flex-col bg-transparent lg:flex',
-            collapsed ? 'w-[56px]' : 'w-[212px]',
+            'hidden shrink-0 flex-col bg-transparent pb-2 lg:flex',
+            collapsed ? 'w-[60px]' : 'w-[220px]',
           )}
         >
           <div
             className={cn(
-              'flex h-11 shrink-0 items-center',
-              collapsed ? 'justify-center px-0' : 'justify-between px-3',
+              'flex h-14 shrink-0 items-center gap-2',
+              collapsed ? 'justify-center px-0' : 'justify-between px-3.5',
             )}
           >
             {!collapsed && (
@@ -126,7 +146,7 @@ export default function AppShell({
                 className="flex min-w-0 items-center gap-2 text-[var(--ink)] no-underline"
                 title={config.brandName}
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--ink)] text-[var(--bg)]">
                   <Code2 className="h-3.5 w-3.5" />
                 </span>
                 <span className="truncate text-[13.5px] font-semibold leading-tight tracking-[-0.01em]">
@@ -146,45 +166,45 @@ export default function AppShell({
           </div>
 
           {(paletteEnabled || captureEnabled) && (
-            <div className={cn('flex flex-col gap-1 px-2 py-1.5', collapsed && 'items-center')}>
-              {paletteEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setPaletteOpen(true)}
-                  aria-label="打开命令面板"
-                  className={cn(
-                    'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
-                    collapsed && 'w-9 justify-center px-0',
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <Search className="h-3.5 w-3.5 shrink-0" />
-                    {!collapsed && <span>搜索与命令</span>}
-                  </span>
-                  {!collapsed && <kbd className="font-mono text-[11px] text-[var(--faint)]">⌘K</kbd>}
-                </button>
-              )}
+            <div className={cn('flex flex-col gap-1.5 px-2 pb-2', collapsed && 'items-center')}>
               {captureEnabled && (
                 <button
                   type="button"
                   onClick={() => setCaptureOpen(true)}
                   aria-label="快速新建"
                   className={cn(
-                    'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--ink-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
-                    collapsed && 'w-9 justify-center px-0',
+                    'flex h-8 items-center gap-2 rounded-[var(--radius-md)] bg-[var(--accent)] px-2.5 text-[12.5px] font-medium text-[var(--on-accent)] transition-[filter,transform] duration-150 hover:brightness-105 motion-safe:active:scale-[0.99] cursor-pointer',
+                    collapsed && 'w-8 justify-center px-0',
                   )}
                 >
-                  <span className="flex items-center gap-2">
-                    <Plus className="h-3.5 w-3.5 shrink-0" />
-                    {!collapsed && <span>快速新建</span>}
-                  </span>
-                  {!collapsed && <kbd className="font-mono text-[11px] text-[var(--faint)]">⌘J</kbd>}
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  {!collapsed && <span className="flex-1 text-left">快速新建</span>}
+                  {!collapsed && (
+                    <kbd className="font-mono text-[10.5px] font-normal opacity-70">⌘J</kbd>
+                  )}
+                </button>
+              )}
+              {paletteEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  aria-label="打开命令面板"
+                  className={cn(
+                    'flex h-8 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[12.5px] text-[var(--muted)] transition-colors hover:border-[var(--line-2)] hover:text-[var(--ink)] cursor-pointer',
+                    collapsed && 'w-8 justify-center border-transparent px-0',
+                  )}
+                >
+                  <Search className="h-3.5 w-3.5 shrink-0" />
+                  {!collapsed && <span className="flex-1 text-left">搜索与命令</span>}
+                  {!collapsed && (
+                    <kbd className="font-mono text-[10.5px] text-[var(--faint)]">⌘K</kbd>
+                  )}
                 </button>
               )}
             </div>
           )}
 
-          <nav aria-label="主导航" className="flex-1 space-y-0.5 overflow-y-auto p-2">
+          <nav aria-label="主导航" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-1">
             {navModules.map((mod) => {
               const route = mod.route ?? '/overview'
               const active = isRouteActive(route)
@@ -194,7 +214,7 @@ export default function AppShell({
                   to={getModuleHref(mod.id, route)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex h-8 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[13px] transition-colors no-underline',
+                    'flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[13px] transition-colors no-underline',
                     collapsed && 'justify-center px-0',
                     active
                       ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
@@ -216,14 +236,14 @@ export default function AppShell({
             })}
           </nav>
 
-          <div className={cn('p-2 space-y-0.5', collapsed && 'flex flex-col items-center')}>
+          <div className={cn('space-y-0.5 border-t border-[var(--line)] p-2', collapsed && 'flex flex-col items-center')}>
             <button
               type="button"
               onClick={cycleTheme}
               aria-label="切换主题模式"
               title={`外观：${config.themeMode === 'system' ? '跟随系统' : resolvedTheme === 'dark' ? '深色' : '浅色'}`}
               className={cn(
-                'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                'flex h-9 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
                 collapsed && 'w-9 justify-center px-0',
               )}
             >
@@ -245,7 +265,7 @@ export default function AppShell({
               to="/settings"
               aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
               className={cn(
-                'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] transition-colors no-underline',
+                'flex h-9 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] transition-colors no-underline',
                 collapsed && 'w-9 justify-center px-0',
                 pathname.startsWith('/settings')
                   ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
@@ -284,10 +304,14 @@ export default function AppShell({
               'min-w-0 flex-1',
               flush
                 ? 'flex flex-col overflow-hidden'
-                : 'overflow-y-auto bg-[var(--surface)] p-[var(--density-pad)] pb-[max(var(--density-pad),env(safe-area-inset-bottom))] md:px-[calc(var(--density-pad)+16px)] lg:my-2 lg:mr-2 lg:rounded-[12px] lg:border lg:border-[var(--line)]',
+                : 'overflow-y-auto bg-[var(--surface)] px-[var(--density-pad)] pb-[max(var(--density-pad),env(safe-area-inset-bottom))] pt-[calc(var(--density-pad)-2px)] lg:my-2 lg:mr-2 lg:rounded-[14px] lg:border lg:border-[var(--line)] lg:px-[calc(var(--density-pad)+10px)] lg:pt-[calc(var(--density-pad)+2px)]',
             )}
           >
-            {flush ? children : <div className="mx-auto w-full max-w-[1120px]">{children}</div>}
+            {flush ? (
+              children
+            ) : (
+              <div className="mx-auto w-full max-w-[1440px] pb-6">{children}</div>
+            )}
           </main>
         </div>
 

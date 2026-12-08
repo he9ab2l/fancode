@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import AppShell from './components/AppShell'
 import { ErrorBoundary, RouteLoading } from './components/ErrorBoundary'
 import LandingApp from './pages/LandingApp'
 import { StoreProvider } from './lib/store'
@@ -13,6 +14,18 @@ const NotesApp = lazy(() => import('./pages/NotesApp'))
 const PlaygroundApp = lazy(() => import('./pages/PlaygroundApp'))
 const StatsPage = lazy(() => import('./pages/StatsPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+
+/** 首次渲染后空闲时预取其余页面 chunk，避免首次点导航时再出现加载空窗 */
+const PREFETCH = [
+  () => import('./pages/OverviewApp'),
+  () => import('./pages/WorkspaceApp'),
+  () => import('./pages/WorkspaceListPage'),
+  () => import('./pages/ProblemsApp'),
+  () => import('./pages/NotesApp'),
+  () => import('./pages/PlaygroundApp'),
+  () => import('./pages/StatsPage'),
+  () => import('./pages/SettingsPage'),
+]
 
 function AppRuntimeSync() {
   const { pathname } = useLocation()
@@ -37,18 +50,54 @@ function AppRuntimeSync() {
     document.title = titles[matched ?? '/']
     window.scrollTo(0, 0)
     document.querySelector('main')?.scrollTo({ top: 0 })
+
+    // 空闲预取
+    const ric =
+      typeof window !== 'undefined' && 'requestIdleCallback' in window
+        ? window.requestIdleCallback
+        : (cb: () => void) => window.setTimeout(cb, 200)
+    let cancelled = false
+    const handle = ric(() => {
+      if (cancelled) return
+      PREFETCH.forEach((load) => void load().catch(() => {}))
+    })
+    return () => {
+      cancelled = true
+      if ('cancelIdleCallback' in window && typeof handle === 'number') {
+        window.cancelIdleCallback(handle)
+      }
+    }
   }, [pathname, config.brandName])
 
   return null
 }
 
-function RoutedContent() {
+/**
+ * 持久外壳：侧栏与主容器在路由切换时不再卸载重建，只替换内容区。
+ * 工作台走 flush 布局（贴边三栏），其余页面走带内边距的文档布局。
+ */
+function ShellLayout() {
   const { pathname } = useLocation()
+  const flush = pathname.startsWith('/workspace/')
+
   return (
-    <ErrorBoundary resetKey={pathname}>
-      <Suspense fallback={<RouteLoading />}>
-        <Routes>
-          <Route path="/" element={<LandingApp />} />
+    <AppShell flush={flush}>
+      <ErrorBoundary resetKey={pathname}>
+        <Suspense fallback={<RouteLoading />}>
+          <Outlet />
+        </Suspense>
+      </ErrorBoundary>
+    </AppShell>
+  )
+}
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <AppRuntimeSync />
+      <Routes>
+        <Route path="/" element={<LandingApp />} />
+        <Route element={<ShellLayout />}>
           <Route path="/overview" element={<OverviewApp />} />
           <Route path="/workspace" element={<WorkspaceListPage />} />
           <Route path="/workspace/:id" element={<WorkspaceApp />} />
@@ -72,17 +121,8 @@ function RoutedContent() {
           <Route path="/canvas" element={<Navigate to="/workspace" replace />} />
           <Route path="/knowledge" element={<Navigate to="/notes" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    </ErrorBoundary>
-  )
-}
-
-export default function App() {
-  return (
-    <StoreProvider>
-      <AppRuntimeSync />
-      <RoutedContent />
+        </Route>
+      </Routes>
     </StoreProvider>
   )
 }
