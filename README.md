@@ -23,7 +23,7 @@
 | 编码与对比 | `monaco-editor` + `@monaco-editor/react` | 本地 Worker、按需加载 `cpp`/`markdown`、`DiffEditor` |
 | 思维画板 | `@excalidraw/excalidraw` | 点击时懒加载、按画板 `revision` 恢复快照、卸载自动刷盘 |
 | 笔记与检索 | `react-markdown` · `remark-gfm` · `remark-math` · `rehype-katex` · `cmdk` · `fuse.js` | KaTeX 样式按需随笔记加载；命令面板打开时懒挂载 |
-| 图表与测试 | `recharts` · Vitest 2 · jsdom · `fast-check` | 11 个测试文件、52 条用例覆盖状态机、服务层与全部 9 个页面 |
+| 图表与测试 | `recharts` · Vitest 2 · jsdom · `fast-check` | 12 个测试文件、57 条用例覆盖状态机、服务层、全部 9 个页面与端到端交互 |
 
 ## 文档导航
 
@@ -33,6 +33,7 @@
 | [架构与接口契约](docs/ARCHITECTURE.md) | 目录分层、Zustand 状态引擎、持久化修复、`executeCode` / `runAiAssist` 契约 |
 | [视觉、排版与动效规范](docs/UI.md) | 表面色彩、Cuvii 排版字阶与行宽、密度 Token、`taste-skill` 动效与文案守则 |
 | [开发、测试与扩展指南](docs/DEVELOPMENT.md) | 常用脚本、分包与性能优化、Vitest 测试清单、模块与后端扩展方式 |
+| [功能开发路线](docs/ROADMAP.md) | 尚未开发或待闭环的功能清单、分阶段方案设计与交付验收标准 |
 | [协作守则](AGENTS.md) | 供开发者与 AI 代理共同遵循的 UI、文案、架构与验收清单 |
 
 ## 快速开始
