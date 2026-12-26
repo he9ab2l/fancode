@@ -174,7 +174,7 @@ export default function StatsPage() {
               <section className="space-y-3">
                 <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">难度分布</h2>
                 <div className="h-[250px] w-full rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-3">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 420, height: 226 }}>
                     <BarChart data={stats.byDifficulty} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                       <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
@@ -202,7 +202,7 @@ export default function StatsPage() {
                   <EmptyState title="暂无标签数据" className="h-[250px] rounded-[var(--radius-lg)] bg-[var(--bg)]/60" />
                 ) : (
                   <div className="h-[250px] w-full rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-3">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 420, height: 226 }}>
                       <BarChart data={stats.byTag} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                         <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />

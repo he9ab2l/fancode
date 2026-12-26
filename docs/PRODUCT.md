@@ -1,61 +1,59 @@
 # 产品功能与边界说明
 
-本文档定义 **fancode** 当前已落地的完整产品范围、模块清单、页面职责以及相比早期原型所做的明确取舍，作为需求核对与后续迭代的单一事实依据。
+本文档记录 **fancode** 当前实际落地的产品范围、13 个可配置模块、页面路由与功能边界，与当前代码实现保持一致。
 
 ## 1. 模块清单（13 个可配置模块）
 
-所有模块统一登记在 `src/core/modules.ts` 的 `MODULE_REGISTRY` 中，可在 `/settings`「功能模块」中独立开关或调整顺序（其中 `settings` 为锁定模块，始终保持可用以防止配置锁死）。
+所有模块统一定义在 `src/core/modules.ts` 的 `MODULE_REGISTRY` 中，可在 `/settings`「功能模块」中开关与排序。其中 **`workspace`（编码台）** 与 **`settings`（设置）** 为必选锁定模块，不允许停用，以防核心工作区与配置入口被锁死。
 
 ### 1.1 主导航模块（`category: 'nav'`）
 
-| 模块 ID | 名称 | 路由 | 核心能力 | 对应文件 |
+| 模块 ID | 名称 | 路由 | 核心能力 | 实现位置 |
 | --- | --- | --- | --- | --- |
-| `overview` | 概览 | `/overview` | 继续上次练习、真实指标条、学习计划与任务筛选、今日备注、待复习队列、最近练习 | `src/pages/OverviewApp.tsx` |
-| `workspace` | 编码台 | `/workspace`<br>`/workspace/:id` | 工作空间索引列表与三栏可折叠 IDE；支持 Monaco 编码、版本对比、底部按需运行抽屉 | `src/pages/WorkspaceListPage.tsx`<br>`src/pages/WorkspaceApp.tsx` |
-| `problems` | 题库 | `/problems`<br>`/problems/:slug`<br>`/lists` / `/lists/:name`<br>`/manage` | 全文与多条件筛选、详情阅览、多解法存档、题单集合管理、批量操作、手动/Markdown/智能拆解录入 | `src/pages/ProblemsApp.tsx` |
-| `playground` | 演草室 | `/playground` | 脱离题库的自由 C/C++ 草稿区：分组、多文件新建/删除、Monaco 编辑、行级 `DiffEditor` 与快照 | `src/pages/PlaygroundApp.tsx` |
-| `notes` | 知识库 | `/notes`<br>`/notes/:id`<br>`/templates` | Markdown + KaTeX 笔记检索、分栏实时预览与编辑、代码片段插入编码台、4 份常用算法模板 | `src/pages/NotesApp.tsx` |
-| `stats` | 统计 | `/stats`<br>`/stats/review`<br>`/stats/history` | 完成度/通过率指标条、Recharts 难度与状态柱状图、复习队列与真实运行历史时间线 | `src/pages/StatsPage.tsx` |
-| `settings` | 设置（锁定） | `/settings` | 外观实时调节、模块开关与导航排序、编辑器参数、后端执行与 AI 接口配置、JSON 备份与重置 | `src/pages/SettingsPage.tsx` |
+| `overview` | 概览 | `/overview` | 继续上次编码、练习指标、学习计划管理、今日备注、待复习队列、最近练习 | `src/pages/OverviewApp.tsx` |
+| `workspace` | 编码台（锁定） | `/workspace`<br>`/workspace/:id` | 工作空间索引列表与三栏可折叠 IDE；支持源码管理、Monaco 编码、断点高亮、版本 Diff 与可调高底部运行抽屉 | `src/pages/WorkspaceListPage.tsx`<br>`src/pages/WorkspaceApp.tsx` |
+| `problems` | 题库 | `/problems`<br>`/problems/:slug`<br>`/lists` / `/lists/:name`<br>`/manage` | 模糊搜索与多条件筛选、题面阅览、多解法存档、题单管理、批量改状态/删除、手动/Markdown/文本拆解录入 | `src/pages/ProblemsApp.tsx`<br>`src/components/problems/ProblemModals.tsx` |
+| `playground` | 演草室 | `/playground` | 独立于题库的自由草稿 IDE：分组与多文件管理、双文件并排对比、可查看/对比/恢复/删除的历史快照 | `src/pages/PlaygroundApp.tsx` |
+| `notes` | 知识库 | `/notes`<br>`/notes/:id`<br>`/templates` | Markdown + KaTeX 笔记检索、分栏实时编辑预览、代码片段一键插入编码台、常用 C++ 算法模板 | `src/pages/NotesApp.tsx` |
+| `stats` | 统计 | `/stats`<br>`/stats/review`<br>`/stats/history` | 完成度与验证通过率指标、带图例的难度与高频标签分布图、复习队列、按时间倒序的可点击运行与操作记录 | `src/pages/StatsPage.tsx` |
+| `settings` | 设置（锁定） | `/settings` | 外观实时调节、模块开关与导航排序、编辑器参数、编译后端与 AI 接口配置、全量 JSON 导入导出与重置 | `src/pages/SettingsPage.tsx` |
 
 ### 1.2 工作台工具模块（`category: 'workspace'`）
 
-| 模块 ID | 名称 | 核心能力 | 对应文件 |
+| 模块 ID | 名称 | 核心能力 | 实现位置 |
 | --- | --- | --- | --- |
-| `tool-canvas` | Excalidraw 画板 | 按题目绑定多画板、新建/复制/删除、场景 JSON 持久化、节点快照保存与回滚、全屏扩展 | `src/components/ExcalidrawBoard.tsx` |
-| `tool-debug` | 调试与代码理解 | 基于题目的执行帧回放（播放/暂停/倍速/进度条/单步）、作用域变量、调用栈、断点条件与手写 Watch 表达式 | `src/components/DebugUnderstandPane.tsx` |
-| `tool-ai` | AI 副驾驶 | 内嵌于辅助面板的「AI 走查与诊断」标签，含 4 个克制分段视角：`走查`、`诊断`、`优化`、`提示` | `src/components/DebugUnderstandPane.tsx`<br>`src/services/ai.ts` |
-| `tool-templates` | 快速代码模板 | 在 `/notes` 模板标签页及快速操作中提供可一键插入/复制的标准算法片段（快读、并查集、二分、BFS） | `src/lib/data.ts`<br>`src/pages/NotesApp.tsx` |
+| `tool-canvas` | Excalidraw 画板 | 按题目绑定多画板、新建/复制/删除确认、场景持久化、卸载自动刷盘、快照保存与回滚、全屏扩展 | `src/components/ExcalidrawBoard.tsx` |
+| `tool-debug` | 调试与代码理解 | 基于题目的执行帧回放（播放/暂停/倍速/进度条/单步）、作用域变量、调用栈、中文化事件记录、断点条件与监视表达式 | `src/components/DebugUnderstandPane.tsx` |
+| `tool-ai` | AI 副驾驶 | 内嵌于辅助面板的「AI 走查」标签：走查、诊断、优化三类结构化分析与按教学顺序展开的三级提示 | `src/components/DebugUnderstandPane.tsx`<br>`src/services/ai.ts` |
+| `tool-templates` | 快速代码模板 | 控制编码台文件侧栏「插入常用模板」以及知识库「代码模板」标签页的显示 | `src/lib/templates.ts`<br>`src/pages/NotesApp.tsx` |
 
 ### 1.3 全局辅助模块（`category: 'utility'`）
 
-| 模块 ID | 名称 | 触发方式 | 核心能力 | 对应文件 |
+| 模块 ID | 名称 | 触发方式 | 核心能力 | 实现位置 |
 | --- | --- | --- | --- | --- |
-| `util-palette` | 命令面板 | `⌘ / Ctrl + K` 或侧栏点击 | 基于 `cmdk` 搜索页面、命令、题目与笔记直达 | `src/components/CommandPalette.tsx` |
-| `util-capture` | 快速新建 | `⌘ / Ctrl + J` 或侧栏按钮 | 四合一快速弹窗：记笔记、加学习任务、新建工作区文件、新建推演画板 | `src/components/QuickCapture.tsx` |
+| `util-palette` | 命令面板 | `⌘ / Ctrl + K` 或顶栏/侧栏按钮 | 打开时懒加载，基于 `cmdk` + 缓存 `Fuse` 模糊检索页面、命令、题目与笔记 | `src/components/CommandPalette.tsx` |
+| `util-capture` | 快速新建 | `⌘ / Ctrl + J` 或顶栏/侧栏按钮 | 打开时懒加载，快速创建笔记、学习任务、题目源码文件或推演画板（自动适配已停用模块） | `src/components/QuickCapture.tsx` |
 
-## 2. 路由与重定向前置入口
+## 2. 路由与兜底规则
 
-- **落地页 `/`**：展示产品定位、主工作台直达入口及当前原型能力边界（`src/pages/LandingApp.tsx`）。
-- **模块停用兜底**：停用任一导航模块后，访问对应路由由 `ModuleGuard` 拦截并显示“模块已停用”与直达设置的恢复链接，不会出现空白页或崩溃。
-- **兼容重定向**：`/ide`、`/debug`、`/canvas` 重定向至 `/workspace`；`/knowledge` 重定向至 `/notes`；`/stats/skills` 重定向至 `/stats`；其余未知路径回到 `/`。
+- **落地页 `/`**：直接展示产品定位与可交互的本地题目源码/思路预览舞台，方便立即进入当前工作区（`src/pages/LandingApp.tsx`）。
+- **模块停用拦截**：关闭任一可停用导航模块后，访问对应路径由 `ModuleGuard` 给出清晰提示与恢复入口；关闭 `tool-canvas` / `tool-templates` / `notes` 时，相关页面内的关联按钮与标签页同步隐藏。
+- **兼容重定向**：`/ide`、`/debug`、`/canvas` → `/workspace`；`/knowledge` → `/notes`；`/stats/skills` → `/stats`；未知路径 → `/`。
+- **异常边界**：全站外层与编辑器、画板等重组件均包有 `ErrorBoundary`，局部异常时保留本地数据并支持一键重试。
 
-## 3. 内置示例数据（开箱即用种子）
+## 3. 内置初始题目与模板
 
-首次进入（`localStorage` 为空或需要修复时）载入 6 道典型算法题工作区、6 篇关联笔记与 4 份代码模板：
+首次打开（或重置本地数据后）载入 6 道典型算法题、6 篇关联笔记与 4 份代码模板：
 
 - 题目：`#001 两数之和`、`#003 无重复字符的最长子串`、`#206 反转链表`、`#094 二叉树的中序遍历`、`#1143 最长公共子序列`、`#200 岛屿数量`。
-- 模板：`tpl-fastio`（快速输入输出）、`tpl-dsu`（并查集）、`tpl-bsearch`（整数二分）、`tpl-bfs`（网格 BFS）。
+- 模板：`快速输入输出`、`并查集 · 路径压缩`、`整数二分查找`、`BFS 队列遍历`。
 
-## 4. 明确裁减与原型边界
+## 4. 明确边界与取舍
 
-为了避免功能堆砌与伪数据误导，以下方向已明确从核心范围中移除或保持清晰边界：
-
-| 类别 | 处理结论 | 原因说明 |
+| 类别 | 当前决策 | 说明 |
 | --- | --- | --- |
-| 9 类抽象数据结构自定义画图（`DataStructViz`） | **已删除** | 交互维护重且难以覆盖任意 C++ 代码语义，改由 Excalidraw 自由推演画板承担图解需求 |
-| 虚构活跃度热力图与假趋势曲线（`Math.sin` 生成） | **已删除** | 统计页只展示基于当前题目与真实 `runHistory` 汇总出的进度、难度分布与运行记录 |
-| 开放式 AI 聊天面板 | **不做聊天室** | 仅保留面向当前源码与报错的「走查 / 诊断 / 优化 / 渐进提示」结构化输出 |
-| 多用户体系 / 账号登录 / 云端同步 | **暂不引入** | 定位单人本地工作台，通过 JSON 全量导入导出解决备份与迁移 |
-| CMake 多文件复杂工程链接 | **暂不引入** | 编码台虽支持多文件与头文件整理，但运行契约面向单题单可执行目标设计 |
-| 无后端时的编译运行 | **诚实预检兜底** | 在未启用 `api-server` 时只运行静态语法检查：用例一律标记为「未验证」，不伪造通过数、不计入通过率、不推进题目完成状态 |
+| 无后端时的代码运行 | **诚实静态预检** | 本地模式仅做词法感知的 C/C++ 语法检查，用例一律标为 `skipped`，不计入通过率、不改题目完成状态 |
+| 统计图表数据来源 | **仅真实汇总** | 删除所有静态/合成趋势曲线，只展示基于当前题库与 `runHistory` 实时计算的分布与记录 |
+| AI 交互形态 | **结构化工具而非聊天室** | 仅保留面向当前源码与报错的走查 / 诊断 / 优化 / 渐进提示与题面拆解 |
+| 账号与云同步 | **单人本地优先** | 通过本地 `localStorage` + JSON 全量备份恢复解决数据留存与迁移 |
+| 复杂多目标构建系统 | **单题单可执行契约** | 支持多文件与头文件整理，后端执行契约面向单题单目标编译对拍 |

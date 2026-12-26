@@ -1,11 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { initialProblems } from '../lib/data'
-import { executeCode } from './execution'
+import { checkBackendHealth, executeCode, resolveCompilerCommand } from './execution'
 
-describe('execution service (local-preview)', () => {
+describe('execution service', () => {
   const sample = initialProblems[0]
 
-  it('空源码与语法标记会真实判为编译失败', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('编译器命令归一化不会产出 gcc++ 或 g++++', () => {
+    expect(resolveCompilerCommand('GCC 14', 'C++20', '-O2')).toBe('g++ -std=c++20 -O2 main.cpp')
+    expect(resolveCompilerCommand('Clang 19', 'C++17', '-O2 -Wall')).toBe('clang++ -std=c++17 -O2 -Wall main.cpp')
+    expect(resolveCompilerCommand('g++', 'C++20', '')).toBe('g++ -std=c++20 main.cpp')
+    expect(resolveCompilerCommand('clang++', 'C++20', '-O2')).toBe('clang++ -std=c++20 -O2 main.cpp')
+  })
+
+  it('空源码与语法错误会真实判为预检失败', async () => {
     const emptyRes = await executeCode(
       {
         problemId: sample.id,
@@ -65,7 +76,7 @@ describe('execution service (local-preview)', () => {
     expect(res.notice).toContain('未执行任何用例')
   })
 
-  it('不指定 singleCaseId 时只覆盖全部用例，且一条都不判通过', async () => {
+  it('不指定 singleCaseId 时覆盖全部用例，且一条都不判通过', async () => {
     const res = await executeCode(
       {
         problemId: sample.id,
@@ -83,5 +94,57 @@ describe('execution service (local-preview)', () => {
     expect(res.passed).toBe(0)
     expect(res.caseResults).toHaveLength(sample.cases.length)
     expect(res.caseResults.every((c) => c.status === 'skipped')).toBe(true)
+  })
+
+  it('api-server 模式与健康检查正确处理正常响应与异常', async () => {
+    const localHealth = await checkBackendHealth({ mode: 'local-browser', apiBaseUrl: '' })
+    expect(localHealth.ok).toBe(true)
+
+    const emptyUrlHealth = await checkBackendHealth({ mode: 'api-server', apiBaseUrl: '   ' })
+    expect(emptyUrlHealth.ok).toBe(false)
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, statusText: 'clang++ ready', compilers: ['clang++'] }), { status: 200 }),
+    )
+    const remoteHealth = await checkBackendHealth({ mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456/' })
+    expect(remoteHealth.ok).toBe(true)
+    expect(remoteHealth.compilers).toEqual(['clang++'])
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          mode: 'api-server',
+          compileOk: true,
+          compileCommand: 'clang++ -std=c++20 -O2 main.cpp',
+          diagnostics: [],
+          stdout: '[0, 1]',
+          stderr: '',
+          passed: 1,
+          total: 1,
+          ms: 4,
+          mem: '2.1 MB',
+          caseResults: [{ caseId: sample.cases[0].id, status: 'pass', actual: '[0, 1]', ms: 4, mem: '2.1 MB' }],
+          notice: '',
+        }),
+        { status: 200 },
+      ),
+    )
+
+    const apiRes = await executeCode(
+      {
+        problemId: sample.id,
+        code: sample.files[0].content,
+        language: sample.standard,
+        compiler: 'Clang 19',
+        flags: '-O2',
+        timeLimitMs: 1000,
+        memLimitMb: 256,
+        cases: [sample.cases[0]],
+      },
+      { mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456' },
+    )
+    expect(apiRes.verified).toBe(true)
+    expect(apiRes.passed).toBe(1)
+    expect(apiRes.caseResults[0].status).toBe('pass')
   })
 })
