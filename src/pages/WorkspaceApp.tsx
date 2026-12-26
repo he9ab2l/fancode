@@ -1,54 +1,46 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import {
-  Bug,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  FileCode,
-  Folder,
-  List,
-  MoreHorizontal,
-  PanelLeft,
-  PenTool,
-  Play,
-  Plus,
-  Save,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Bug, FileCode, List, MoreHorizontal, PanelLeft, PenTool, Play, Save, Sparkles, X } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import AppShell from '../components/AppShell'
 import { CodeDiffViewer, CodeEditor } from '../components/CodeEditor'
 import DebugUnderstandPane from '../components/DebugUnderstandPane'
+import ErrorBoundary from '../components/ErrorBoundary'
 import ExcalidrawBoard from '../components/ExcalidrawBoard'
-import MarkdownView from '../components/MarkdownView'
+import WorkspaceBottomDock, { type WorkspaceDockTab } from '../components/workspace/WorkspaceBottomDock'
+import WorkspaceLeftRail from '../components/workspace/WorkspaceLeftRail'
 import {
-  Badge,
   Button,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Input,
-  SearchInput,
   Select,
 } from '../components/ui'
 import { isModuleEnabled } from '../core/config'
-import { codeTemplates } from '../lib/data'
-import { useStore } from '../lib/store'
+import { selectActiveBoard, selectActiveProblem, useStoreShallow } from '../lib/store'
 import { cn } from '../lib/utils'
+import { checkCppSyntax } from '../services/syntax'
 import { useConfigStore } from '../stores/useConfigStore'
 
 export default function WorkspaceApp() {
   const { id: routeProblemId } = useParams()
   const navigate = useNavigate()
-  const config = useConfigStore((s) => s.config)
+
+  const { backend, canvasEnabled, debugEnabled, aiEnabled, templatesEnabled } = useConfigStore(
+    useShallow((s) => ({
+      backend: s.config.backend,
+      canvasEnabled: isModuleEnabled(s.config, 'tool-canvas'),
+      debugEnabled: isModuleEnabled(s.config, 'tool-debug'),
+      aiEnabled: isModuleEnabled(s.config, 'tool-ai'),
+      templatesEnabled: isModuleEnabled(s.config, 'tool-templates'),
+    })),
+  )
 
   const {
     problems,
@@ -88,12 +80,46 @@ export default function WorkspaceApp() {
     updateProblem,
     lastRun,
     saving,
-  } = useStore()
+  } = useStoreShallow((s) => ({
+    problems: s.problems,
+    activeProblem: selectActiveProblem(s),
+    activeBoard: selectActiveBoard(s),
+    activeFileId: s.activeFileId,
+    setActiveFileId: s.setActiveFileId,
+    selectProblem: s.selectProblem,
+    showCanvas: s.showCanvas,
+    showDebug: s.showDebug,
+    showAi: s.showAi,
+    setShowCanvas: s.setShowCanvas,
+    setShowDebug: s.setShowDebug,
+    setShowAi: s.setShowAi,
+    updateFileContent: s.updateFileContent,
+    createFile: s.createFile,
+    renameFile: s.renameFile,
+    deleteFile: s.deleteFile,
+    createFolder: s.createFolder,
+    saveVersionSnapshot: s.saveVersionSnapshot,
+    restoreVersion: s.restoreVersion,
+    toggleBreakpoint: s.toggleBreakpoint,
+    toggleBreakpointEnabled: s.toggleBreakpointEnabled,
+    updateBreakpointCondition: s.updateBreakpointCondition,
+    updateCompilerConfig: s.updateCompilerConfig,
+    updateStdin: s.updateStdin,
+    runProblemWithBackend: s.runProblemWithBackend,
+    addTestCase: s.addTestCase,
+    deleteTestCase: s.deleteTestCase,
+    setActiveBoard: s.setActiveBoard,
+    createBoard: s.createBoard,
+    duplicateBoard: s.duplicateBoard,
+    deleteBoard: s.deleteBoard,
+    saveBoardSnapshot: s.saveBoardSnapshot,
+    restoreBoardSnapshot: s.restoreBoardSnapshot,
+    updateBoardContent: s.updateBoardContent,
+    updateProblem: s.updateProblem,
+    lastRun: s.lastRun,
+    saving: s.saving,
+  }))
 
-  const canvasEnabled = isModuleEnabled(config, 'tool-canvas')
-  const debugEnabled = isModuleEnabled(config, 'tool-debug')
-  const aiEnabled = isModuleEnabled(config, 'tool-ai')
-  const templatesEnabled = isModuleEnabled(config, 'tool-templates')
   const debugGroupEnabled = debugEnabled || aiEnabled
 
   useEffect(() => {
@@ -108,31 +134,18 @@ export default function WorkspaceApp() {
   }, [routeProblemId, activeProblem.id, problems, selectProblem, navigate])
 
   const [railOpen, setRailOpen] = useState(true)
-  const [railTab, setRailTab] = useState<'problem' | 'files' | 'history'>('problem')
-  const [treeQuery, setTreeQuery] = useState('')
-  const [collapsedFolders, setCollapsedFolders] = useState<string[]>([])
   const [openFileIds, setOpenFileIds] = useState<string[]>([])
   const [selectedLine, setSelectedLine] = useState(1)
-  const [addingFile, setAddingFile] = useState(false)
-  const [newFileName, setNewFileName] = useState('')
-  const [renamingFileId, setRenamingFileId] = useState<string | null>(null)
-  const [renameDraft, setRenameDraft] = useState('')
-  const [snapNote, setSnapNote] = useState('')
   const [diffVersionCode, setDiffVersionCode] = useState<{ title: string; code: string } | null>(null)
 
   const [dockOpen, setDockOpen] = useState(false)
-  const [dockTab, setDockTab] = useState<'cases' | 'output' | 'problems' | 'stdin' | 'config'>('cases')
-  const [dockHeight, setDockHeight] = useState(196)
-  const dockDrag = useRef<{ y: number; height: number } | null>(null)
+  const [dockTab, setDockTab] = useState<WorkspaceDockTab>('cases')
+  const [dockHeight, setDockHeight] = useState(204)
 
   const [frameIndex, setFrameIndex] = useState(0)
   const [running, setRunning] = useState(false)
   const [companionExpanded, setCompanionExpanded] = useState(false)
   const [mobilePane, setMobilePane] = useState<'code' | 'rail' | 'companion'>('code')
-
-  const [addingCase, setAddingCase] = useState(false)
-  const [caseInput, setCaseInput] = useState('')
-  const [caseExpect, setCaseExpect] = useState('')
   const importCodeRef = useRef<HTMLInputElement>(null)
 
   const activeFile = useMemo(
@@ -143,6 +156,7 @@ export default function WorkspaceApp() {
   useEffect(() => {
     setOpenFileIds(activeProblem.files.map((f) => f.id))
     setFrameIndex(0)
+    setSelectedLine(1)
   }, [activeProblem.id])
 
   useEffect(() => {
@@ -153,58 +167,90 @@ export default function WorkspaceApp() {
     })
   }, [activeProblem.files, activeFile])
 
-  const triggerRun = async (singleCaseId?: string) => {
-    setRunning(true)
-    setDockOpen(true)
-    setDockTab('output')
-    try {
-      await runProblemWithBackend(config.backend, singleCaseId)
-    } finally {
-      setRunning(false)
-    }
+  const triggerRun = useCallback(
+    async (singleCaseId?: string) => {
+      setRunning(true)
+      setDockOpen(true)
+      setDockTab('output')
+      try {
+        await runProblemWithBackend(backend, singleCaseId)
+      } finally {
+        setRunning(false)
+      }
+    },
+    [backend, runProblemWithBackend],
+  )
+
+  const shortcutStateRef = useRef({
+    problemId: activeProblem.id,
+    fileId: activeFile?.id,
+    triggerRun,
+    saveVersionSnapshot,
+  })
+  shortcutStateRef.current = {
+    problemId: activeProblem.id,
+    fileId: activeFile?.id,
+    triggerRun,
+    saveVersionSnapshot,
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey
-      if (meta && e.key.toLowerCase() === 'b') {
+      if (!meta) return
+      const key = e.key.toLowerCase()
+      if (key === 'b') {
         e.preventDefault()
         setRailOpen((v) => !v)
+        return
       }
-      if (meta && e.key.toLowerCase() === 's') {
+      // Monaco 内部已接管 ⌘S / ⌘Enter，避免在编辑器获得焦点时重复触发
+      const target = e.target as HTMLElement | null
+      if (target?.closest('.monaco-editor')) return
+
+      if (key === 's') {
         e.preventDefault()
-        if (activeFile) saveVersionSnapshot(activeProblem.id, activeFile.id, '快捷键保存')
-      }
-      if (meta && e.key === 'Enter') {
+        const { problemId, fileId, saveVersionSnapshot: saveSnap } = shortcutStateRef.current
+        if (fileId) saveSnap(problemId, fileId, '快捷键快照')
+      } else if (e.key === 'Enter') {
         e.preventDefault()
-        void triggerRun()
+        void shortcutStateRef.current.triggerRun()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
-  const lines = (activeFile?.content ?? '').split('\n')
   const diagnostics = useMemo(() => {
-    const out: { line: number; level: 'error' | 'warn'; text: string }[] = []
-    lines.forEach((ln, idx) => {
-      if (ln.includes('SYNTAX_ERROR')) {
-        out.push({ line: idx + 1, level: 'error', text: '存在语法错误占位标记 SYNTAX_ERROR' })
-      }
-      if (ln.includes('.size()') && !ln.includes('(int)')) {
-        out.push({ line: idx + 1, level: 'warn', text: '无符号 size_t 与 int 比较建议强转 (int)' })
-      }
-    })
-    return out
-  }, [lines])
+    if (!activeFile || (activeFile.lang !== 'cpp' && activeFile.lang !== 'h')) return []
+    return checkCppSyntax(activeFile.content)
+  }, [activeFile])
 
-  const passedCount = activeProblem.cases.filter((c) => c.status === 'pass').length
+  const breakpointLines = useMemo(() => activeProblem.breakpoints.map((b) => b.line), [activeProblem.breakpoints])
+  const disabledBreakpointLines = useMemo(
+    () => activeProblem.breakpoints.filter((b) => !b.enabled).map((b) => b.line),
+    [activeProblem.breakpoints],
+  )
+
+  const passedCount = useMemo(
+    () => activeProblem.cases.filter((c) => c.status === 'pass').length,
+    [activeProblem.cases],
+  )
+  const problemSelectItems = useMemo(
+    () => problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` })),
+    [problems],
+  )
+
   const showCanvasPane = showCanvas && canvasEnabled
   const showDebugPane = (showDebug || showAi) && debugGroupEnabled && !showCanvasPane
   const hasCompanion = showCanvasPane || showDebugPane
-
   const activeDebugLine = showDebugPane && debugEnabled ? activeProblem.debugFrames[frameIndex]?.line : undefined
-  const openTabs = activeProblem.files.filter((f) => openFileIds.includes(f.id))
+  const openTabs = useMemo(
+    () => activeProblem.files.filter((f) => openFileIds.includes(f.id)),
+    [activeProblem.files, openFileIds],
+  )
+
+  const scopedLastStderr = lastRun && lastRun.problemId === activeProblem.id ? lastRun.stderr : undefined
 
   const closeTab = (fid: string) => {
     if (openTabs.length <= 1) return
@@ -226,7 +272,7 @@ export default function WorkspaceApp() {
         setMobilePane('code')
       } else {
         setMobilePane('companion')
-        if (typeof window !== 'undefined' && window.innerWidth < 1600) setRailOpen(false)
+        if (typeof window !== 'undefined' && window.innerWidth < 1560) setRailOpen(false)
       }
       return
     }
@@ -239,7 +285,7 @@ export default function WorkspaceApp() {
       setMobilePane('code')
     } else {
       setMobilePane('companion')
-      if (typeof window !== 'undefined' && window.innerWidth < 1500) setRailOpen(false)
+      if (typeof window !== 'undefined' && window.innerWidth < 1480) setRailOpen(false)
     }
   }
 
@@ -277,14 +323,9 @@ export default function WorkspaceApp() {
     e.target.value = ''
   }
 
-  const filteredFiles = useMemo(() => {
-    const q = treeQuery.trim().toLowerCase()
-    return activeProblem.files.filter((f) => !q || f.name.toLowerCase().includes(q))
-  }, [activeProblem.files, treeQuery])
-
   return (
     <AppShell flush>
-      {/* Minimal Borderless Top Bar */}
+      {/* Borderless Top Action Bar */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 bg-transparent px-3 lg:pl-0 lg:pr-2">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <Button
@@ -306,8 +347,8 @@ export default function WorkspaceApp() {
               selectProblem(id)
               navigate(`/workspace/${id}`)
             }}
-            items={problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` }))}
-            className="max-w-[155px] border-transparent bg-transparent hover:bg-[var(--surface)] sm:max-w-[230px]"
+            items={problemSelectItems}
+            className="max-w-[165px] border-transparent bg-transparent hover:bg-[var(--surface)] sm:max-w-[230px]"
           />
 
           <span className="hidden font-mono text-[11px] text-[var(--faint)] md:inline">{activeProblem.standard}</span>
@@ -320,18 +361,12 @@ export default function WorkspaceApp() {
         </div>
 
         <div className="flex items-center gap-1">
-          {saving && (
-            <span className="hidden text-[11px] text-[var(--faint)] sm:inline mr-1">
-              保存中…
-            </span>
-          )}
+          {saving && <span className="mr-1 hidden text-[11.5px] text-[var(--faint)] sm:inline">已保存</span>}
 
-          <Button
-            size="xs"
-            variant={dockOpen ? 'secondary' : 'ghost'}
-            onClick={() => setDockOpen((v) => !v)}
-          >
-            <span className="num">用例 {passedCount}/{activeProblem.cases.length}</span>
+          <Button size="xs" variant={dockOpen ? 'secondary' : 'ghost'} onClick={() => setDockOpen((v) => !v)}>
+            <span className="num">
+              用例 {passedCount}/{activeProblem.cases.length}
+            </span>
           </Button>
 
           {canvasEnabled && (
@@ -374,17 +409,19 @@ export default function WorkspaceApp() {
 
       {/* Narrow-screen view switcher (< lg) */}
       <div className="flex items-center gap-1 px-3 pb-1.5 text-[12px] lg:hidden">
-        {([
-          ['code', '代码'],
-          ['rail', '题面与文件'],
-          ...(hasCompanion ? [['companion', showCanvasPane ? '画板' : '调试 / AI']] : []),
-        ] as const).map(([k, label]) => (
+        {(
+          [
+            ['code', '代码'],
+            ['rail', '题面与文件'],
+            ...(hasCompanion ? [['companion', showCanvasPane ? '画板' : '调试 / AI']] : []),
+          ] as const
+        ).map(([k, label]) => (
           <button
             key={k}
             type="button"
             onClick={() => setMobilePane(k as 'code' | 'rail' | 'companion')}
             className={cn(
-              'rounded-[var(--radius-sm)] px-2.5 py-1 font-medium cursor-pointer',
+              'rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
               mobilePane === k ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--muted)]',
             )}
           >
@@ -393,396 +430,40 @@ export default function WorkspaceApp() {
         ))}
       </div>
 
-      {/* Main Split Floating Cards */}
+      {/* Main Floating Split Panes */}
       <div className="flex min-h-0 flex-1 gap-2 overflow-hidden px-2 pb-2 lg:pl-0">
-        {/* Left Explorer / Problem Rail */}
         {(railOpen || mobilePane === 'rail') && !companionExpanded && (
-          <aside
-            aria-label="题面与文件栏"
-            className={cn(
-              'w-full shrink-0 flex-col overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] lg:w-[264px]',
-              mobilePane === 'rail' ? 'flex lg:flex' : 'hidden',
-              railOpen && 'lg:flex',
-            )}
-          >
-            <div className="flex h-9 shrink-0 items-center border-b border-[var(--line)] px-2 text-[12px]">
-              {([
-                ['problem', '题面'],
-                ['files', '文件'],
-                ['history', '版本'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setRailTab(key)}
-                  className={cn(
-                    'relative flex h-9 items-center px-2.5 font-medium transition-colors cursor-pointer',
-                    railTab === key
-                      ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 text-[13px]">
-              {railTab === 'problem' && (
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-[var(--muted)]">#{activeProblem.id} · {activeProblem.source}</span>
-                      <Badge tone={activeProblem.difficulty === '简单' ? 'ok' : activeProblem.difficulty === '中等' ? 'warn' : 'bad'}>
-                        {activeProblem.difficulty}
-                      </Badge>
-                    </div>
-                    <h2 className="text-[15px] font-semibold text-[var(--ink)]">{activeProblem.title}</h2>
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {activeProblem.tags.map((t) => (
-                        <Badge key={t} tone="outline">
-                          {t}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <h3 className="text-[11.5px] font-medium text-[var(--muted)]">描述</h3>
-                    <MarkdownView content={activeProblem.statement} />
-                  </div>
-
-                  <div className="space-y-1">
-                    <h3 className="text-[11.5px] font-medium text-[var(--muted)]">输入输出</h3>
-                    <p className="text-[12.5px] text-[var(--ink-2)]">{activeProblem.ioSpec}</p>
-                    <p className="text-[12px] text-[var(--muted)]">{activeProblem.constraintNote}</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <h3 className="text-[11.5px] font-medium text-[var(--muted)]">样例</h3>
-                    {activeProblem.samples.map((s, idx) => (
-                      <div key={idx} className="border-l-2 border-[var(--line-2)] pl-2.5 text-[12px] space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-[11px] text-[var(--faint)]">#{idx + 1}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              updateStdin(activeProblem.id, s.input)
-                              setDockOpen(true)
-                              setDockTab('stdin')
-                            }}
-                            className="text-[11px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
-                          >
-                            填入输入
-                          </button>
-                        </div>
-                        <div className="font-mono text-[11.5px] space-y-0.5">
-                          <div className="text-[var(--muted)]">in: <span className="text-[var(--ink)]">{s.input}</span></div>
-                          <div className="text-[var(--muted)]">out: <span className="text-[var(--ink)]">{s.output}</span></div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-[11.5px] font-medium text-[var(--muted)]">笔记</h3>
-                      <span className="font-mono text-[11px] text-[var(--faint)]">
-                        {activeProblem.timeComplexity} · {activeProblem.spaceComplexity}
-                      </span>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={activeProblem.ideaNote}
-                      onChange={(e) => updateProblem(activeProblem.id, { ideaNote: e.target.value })}
-                      placeholder="思路与易错点…"
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-transparent p-2 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {railTab === 'files' && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1.5">
-                    <SearchInput
-                      value={treeQuery}
-                      onValueChange={setTreeQuery}
-                      placeholder="筛选文件"
-                      className="flex-1"
-                    />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="icon" variant="outline" aria-label="新建或导入文件">
-                          <Plus className="h-3.5 w-3.5" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => setAddingFile(true)}>新建文件</DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => createFolder(activeProblem.id, `dir_${activeProblem.folders.length + 1}`)}
-                        >
-                          新建目录
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => importCodeRef.current?.click()}>导入本地源码</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  {addingFile && (
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={newFileName}
-                        onChange={(e) => setNewFileName(e.target.value)}
-                        placeholder="helper.cpp"
-                        className="h-7 text-xs"
-                        autoFocus
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            createFile(activeProblem.id, newFileName, activeProblem.folders[0] ?? 'src')
-                            setNewFileName('')
-                            setAddingFile(false)
-                          }
-                          if (e.key === 'Escape') setAddingFile(false)
-                        }}
-                      />
-                      <Button
-                        size="xs"
-                        variant="primary"
-                        onClick={() => {
-                          createFile(activeProblem.id, newFileName, activeProblem.folders[0] ?? 'src')
-                          setNewFileName('')
-                          setAddingFile(false)
-                        }}
-                      >
-                        创建
-                      </Button>
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5">
-                    {activeProblem.folders.map((folder) => {
-                      const collapsed = collapsedFolders.includes(folder)
-                      const files = filteredFiles.filter((f) => f.folder === folder)
-                      return (
-                        <div key={folder}>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCollapsedFolders((prev) =>
-                                prev.includes(folder) ? prev.filter((x) => x !== folder) : [...prev, folder],
-                              )
-                            }
-                            className="flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 py-1 text-[12px] font-medium text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
-                          >
-                            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                            <Folder className="h-3.5 w-3.5" />
-                            <span>{folder}</span>
-                            <span className="ml-auto font-mono text-[11px] text-[var(--faint)]">{files.length}</span>
-                          </button>
-                          {!collapsed &&
-                            files.map((file) => (
-                              <div
-                                key={file.id}
-                                className={cn(
-                                  'group ml-3 flex items-center justify-between rounded-[var(--radius-sm)] px-2 py-1 text-[12.5px]',
-                                  file.id === activeFile?.id
-                                    ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                                    : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/60',
-                                )}
-                              >
-                                {renamingFileId === file.id ? (
-                                  <Input
-                                    value={renameDraft}
-                                    onChange={(e) => setRenameDraft(e.target.value)}
-                                    onBlur={() => {
-                                      renameFile(activeProblem.id, file.id, renameDraft)
-                                      setRenamingFileId(null)
-                                    }}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        renameFile(activeProblem.id, file.id, renameDraft)
-                                        setRenamingFileId(null)
-                                      }
-                                    }}
-                                    autoFocus
-                                    className="h-6 text-xs"
-                                  />
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setActiveFileId(file.id)
-                                        if (!openFileIds.includes(file.id)) setOpenFileIds((p) => [...p, file.id])
-                                      }}
-                                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
-                                    >
-                                      <FileCode className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                                      <span className="truncate">{file.name}</span>
-                                    </button>
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger asChild>
-                                        <button
-                                          type="button"
-                                          aria-label={`${file.name} 操作`}
-                                          className="opacity-0 group-hover:opacity-100 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
-                                        >
-                                          <MoreHorizontal className="h-3.5 w-3.5" />
-                                        </button>
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end">
-                                        <DropdownMenuItem
-                                          onSelect={() => {
-                                            setRenamingFileId(file.id)
-                                            setRenameDraft(file.name)
-                                          }}
-                                        >
-                                          重命名
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          destructive
-                                          disabled={activeProblem.files.length <= 1}
-                                          onSelect={() => deleteFile(activeProblem.id, file.id)}
-                                        >
-                                          删除文件
-                                        </DropdownMenuItem>
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  </>
-                                )}
-                              </div>
-                            ))}
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  {templatesEnabled && activeFile && (
-                    <div className="border-t border-[var(--line)] pt-3 space-y-1.5">
-                      <div className="text-[11px] font-medium text-[var(--faint)]">快速插入代码模板</div>
-                      <div className="space-y-1">
-                        {codeTemplates.map((tpl) => (
-                          <button
-                            key={tpl.id}
-                            type="button"
-                            onClick={() =>
-                              updateFileContent(
-                                activeProblem.id,
-                                activeFile.id,
-                                `${activeFile.content.trimEnd()}\n\n${tpl.snippet}\n`,
-                              )
-                            }
-                            className="flex w-full items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--ink-2)] hover:border-[var(--line-2)] hover:text-[var(--ink)] cursor-pointer"
-                          >
-                            <span>{tpl.name}</span>
-                            <Plus className="h-3 w-3 text-[var(--muted)]" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {railTab === 'history' && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <div className="text-[12px] font-medium text-[var(--muted)]">保存版本快照</div>
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={snapNote}
-                        onChange={(e) => setSnapNote(e.target.value)}
-                        placeholder="快照备注…"
-                        className="h-7 text-xs"
-                      />
-                      <Button
-                        size="xs"
-                        variant="primary"
-                        onClick={() => {
-                          if (activeFile) saveVersionSnapshot(activeProblem.id, activeFile.id, snapNote)
-                          setSnapNote('')
-                        }}
-                      >
-                        保存
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="text-[12px] font-medium text-[var(--muted)]">
-                      代码版本 ({activeProblem.versions.length})
-                    </div>
-                    {activeProblem.versions.length === 0 ? (
-                      <p className="text-[12px] text-[var(--faint)]">暂无历史快照。</p>
-                    ) : (
-                      activeProblem.versions.map((ver) => (
-                        <div
-                          key={ver.id}
-                          className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2 text-[12px]"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-mono font-medium text-[var(--ink)]">{ver.fileName}</div>
-                            <div className="truncate text-[11px] text-[var(--muted)]">
-                              {ver.note} · {ver.savedAt}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 gap-1">
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() => setDiffVersionCode({ title: `${ver.fileName} (${ver.savedAt})`, code: ver.content })}
-                            >
-                              Diff
-                            </Button>
-                            <Button size="xs" variant="outline" onClick={() => restoreVersion(activeProblem.id, ver.id)}>
-                              恢复
-                            </Button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
-                    <div className="text-[12px] font-medium text-[var(--muted)]">
-                      运行记录 ({activeProblem.runHistory.length})
-                    </div>
-                    {activeProblem.runHistory.length === 0 ? (
-                      <p className="text-[12px] text-[var(--faint)]">尚未运行过。</p>
-                    ) : (
-                      activeProblem.runHistory.map((rh) => (
-                        <div
-                          key={rh.id}
-                          className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] px-2.5 py-1.5 text-[12px]"
-                        >
-                          <span
-                            className={
-                              rh.status === 'pass'
-                                ? 'font-medium text-[var(--ok)]'
-                                : rh.status === 'fail' || rh.status === 'compile_error'
-                                  ? 'font-medium text-[var(--bad)]'
-                                  : 'font-medium text-[var(--muted)]'
-                            }
-                          >
-                            {rh.status === 'compile_error'
-                              ? '编译错误'
-                              : rh.status === 'skipped'
-                                ? `未验证 · ${rh.total} 个用例未执行`
-                                : `${rh.passed}/${rh.total} 通过`}
-                          </span>
-                          <span className="font-mono text-[11px] text-[var(--muted)] num">
-                            {rh.at} · {rh.ms} ms
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </aside>
+          <WorkspaceLeftRail
+            problem={activeProblem}
+            activeFile={activeFile}
+            openFileIds={openFileIds}
+            templatesEnabled={templatesEnabled}
+            onSelectFile={(fid) => {
+              setActiveFileId(fid)
+              if (!openFileIds.includes(fid)) setOpenFileIds((p) => [...p, fid])
+            }}
+            onCreateFile={(name, folder) => createFile(activeProblem.id, name, folder)}
+            onRenameFile={(fid, name) => renameFile(activeProblem.id, fid, name)}
+            onDeleteFile={(fid) => deleteFile(activeProblem.id, fid)}
+            onCreateFolder={(name) => createFolder(activeProblem.id, name)}
+            onRequestImportCode={() => importCodeRef.current?.click()}
+            onInsertSnippet={(snippet) => {
+              if (!activeFile) return
+              updateFileContent(activeProblem.id, activeFile.id, `${activeFile.content.trimEnd()}\n\n${snippet}\n`)
+            }}
+            onUpdateIdeaNote={(ideaNote) => updateProblem(activeProblem.id, { ideaNote })}
+            onFillStdin={(input) => {
+              updateStdin(activeProblem.id, input)
+              setDockOpen(true)
+              setDockTab('stdin')
+            }}
+            onSaveSnapshot={(note) => {
+              if (activeFile) saveVersionSnapshot(activeProblem.id, activeFile.id, note)
+            }}
+            onRestoreVersion={(vid) => restoreVersion(activeProblem.id, vid)}
+            onOpenDiff={setDiffVersionCode}
+            className={cn(mobilePane === 'rail' ? 'flex lg:flex' : 'hidden', railOpen && 'lg:flex')}
+          />
         )}
 
         {/* Center Monaco Editor + Bottom Dock */}
@@ -803,7 +484,7 @@ export default function WorkspaceApp() {
                     <div
                       key={file.id}
                       className={cn(
-                        'flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[12px]',
+                        'flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[12px] transition-colors duration-[var(--m-in)]',
                         active
                           ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
                           : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/50 hover:text-[var(--ink)]',
@@ -838,7 +519,7 @@ export default function WorkspaceApp() {
                   variant="ghost"
                   aria-label="保存快照"
                   title="保存快照 (⌘S)"
-                  onClick={() => activeFile && saveVersionSnapshot(activeProblem.id, activeFile.id, '手动保存')}
+                  onClick={() => activeFile && saveVersionSnapshot(activeProblem.id, activeFile.id, '手动快照')}
                 >
                   <Save className="h-3.5 w-3.5" />
                 </Button>
@@ -849,7 +530,7 @@ export default function WorkspaceApp() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={formatCode}>格式化代码</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={formatCode}>格式化缩进</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => importCodeRef.current?.click()}>导入本地文件</DropdownMenuItem>
                     <DropdownMenuItem onSelect={exportFile}>导出当前文件</DropdownMenuItem>
                   </DropdownMenuContent>
@@ -859,290 +540,59 @@ export default function WorkspaceApp() {
 
             {/* Monaco Surface */}
             <div className="min-h-0 flex-1 bg-[var(--surface)]">
-              {activeFile && (
-                <CodeEditor
-                  value={activeFile.content}
-                  language={activeFile.lang}
-                  onChange={(val) => updateFileContent(activeProblem.id, activeFile.id, val)}
-                  breakpoints={activeProblem.breakpoints.map((b) => b.line)}
-                  disabledBreakpoints={activeProblem.breakpoints.filter((b) => !b.enabled).map((b) => b.line)}
-                  activeDebugLine={activeDebugLine}
-                  diagnostics={diagnostics}
-                  onToggleBreakpoint={(ln) => toggleBreakpoint(activeProblem.id, ln)}
-                  onCursorLineChange={setSelectedLine}
-                  onSaveShortcut={() => saveVersionSnapshot(activeProblem.id, activeFile.id, '快捷键保存')}
-                  onRunShortcut={() => void triggerRun()}
-                />
-              )}
+              <ErrorBoundary compact title="编辑器异常" description="你可以重试加载当前编辑器视图。">
+                {activeFile && (
+                  <CodeEditor
+                    value={activeFile.content}
+                    language={activeFile.lang}
+                    onChange={(val) => updateFileContent(activeProblem.id, activeFile.id, val)}
+                    breakpoints={breakpointLines}
+                    disabledBreakpoints={disabledBreakpointLines}
+                    activeDebugLine={activeDebugLine}
+                    diagnostics={diagnostics}
+                    onToggleBreakpoint={(ln) => toggleBreakpoint(activeProblem.id, ln)}
+                    onCursorLineChange={setSelectedLine}
+                    onSaveShortcut={() => saveVersionSnapshot(activeProblem.id, activeFile.id, '快捷键快照')}
+                    onRunShortcut={() => void triggerRun()}
+                  />
+                )}
+              </ErrorBoundary>
             </div>
 
-            {/* Bottom Drawer (only shown when open via topbar toggle or Run) */}
+            {/* Bottom Drawer */}
             {dockOpen && (
-              <div
-                className="flex shrink-0 flex-col border-t border-[var(--line)] bg-[var(--surface)]"
-                style={{ height: dockHeight }}
-              >
-                <div
-                  role="separator"
-                  aria-label="拖动调整底部面板高度"
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId)
-                    dockDrag.current = { y: e.clientY, height: dockHeight }
-                  }}
-                  onPointerMove={(e) => {
-                    if (!dockDrag.current) return
-                    const next = dockDrag.current.height + (dockDrag.current.y - e.clientY)
-                    setDockHeight(Math.max(120, Math.min(440, next)))
-                  }}
-                  onPointerUp={() => { dockDrag.current = null }}
-                  className="h-1 w-full cursor-row-resize hover:bg-[var(--accent)]/40"
-                />
-
-                <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-3 text-[12px]">
-                  <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
-                    {([
-                      ['cases', `用例 (${passedCount}/${activeProblem.cases.length})`],
-                      ['output', '输出'],
-                      ['problems', `诊断 (${diagnostics.length})`],
-                      ['stdin', '输入'],
-                      ['config', '配置'],
-                    ] as const).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setDockTab(key)}
-                        className={cn(
-                          'rounded-[var(--radius-sm)] px-2 py-1 font-medium transition-colors cursor-pointer',
-                          dockTab === key
-                            ? 'bg-[var(--surface-2)] text-[var(--ink)]'
-                            : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="收起底部面板"
-                    onClick={() => setDockOpen(false)}
-                    className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)] cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="min-h-0 flex-1 overflow-y-auto p-3 text-[12.5px]">
-                  {dockTab === 'cases' && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-end">
-                        <Button size="xs" variant="outline" onClick={() => setAddingCase((v) => !v)}>
-                          <Plus className="h-3 w-3" />
-                          <span>新增用例</span>
-                        </Button>
-                      </div>
-
-                      {addingCase && (
-                        <div className="flex flex-wrap items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2">
-                          <Input
-                            value={caseInput}
-                            onChange={(e) => setCaseInput(e.target.value)}
-                            placeholder="输入样例…"
-                            className="h-7 flex-1 font-mono text-xs"
-                          />
-                          <Input
-                            value={caseExpect}
-                            onChange={(e) => setCaseExpect(e.target.value)}
-                            placeholder="期望输出…"
-                            className="h-7 flex-1 font-mono text-xs"
-                          />
-                          <Button
-                            size="xs"
-                            variant="primary"
-                            onClick={() => {
-                              if (!caseInput.trim() && !caseExpect.trim()) return
-                              addTestCase(activeProblem.id, `用例 ${activeProblem.cases.length + 1}`, caseInput, caseExpect)
-                              setCaseInput('')
-                              setCaseExpect('')
-                              setAddingCase(false)
-                            }}
-                          >
-                            保存
-                          </Button>
-                        </div>
-                      )}
-
-                      <div className="divide-y divide-[var(--line)] rounded-[var(--radius-md)] border border-[var(--line)]">
-                        {activeProblem.cases.map((c) => (
-                          <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span
-                                className={cn(
-                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px]',
-                                  c.status === 'pass'
-                                    ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
-                                    : c.status === 'fail'
-                                      ? 'bg-[var(--bad-soft)] text-[var(--bad)]'
-                                      : 'bg-[var(--surface-2)] text-[var(--muted)]',
-                                )}
-                              >
-                                {c.status === 'pass' ? <Check className="h-2.5 w-2.5" /> : c.status === 'fail' ? '!' : '·'}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="font-medium text-[var(--ink)]">{c.label}</div>
-                                <div className="truncate font-mono text-[11.5px] text-[var(--muted)]">
-                                  输入: {c.input} · 期望: {c.expect}
-                                  {c.actual !== '—' && ` · 实际: ${c.actual}`}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {c.ms > 0 && (
-                                <span className="font-mono text-[11px] text-[var(--faint)] num">{c.ms} ms</span>
-                              )}
-                              <Button size="xs" variant="ghost" onClick={() => void triggerRun(c.id)}>
-                                单跑
-                              </Button>
-                              {activeProblem.cases.length > 1 && (
-                                <button
-                                  type="button"
-                                  aria-label={`删除 ${c.label}`}
-                                  onClick={() => deleteTestCase(activeProblem.id, c.id)}
-                                  className="text-[var(--faint)] hover:text-[var(--bad)] cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {dockTab === 'output' && (
-                    <div className="space-y-2">
-                      {!lastRun || lastRun.problemId !== activeProblem.id ? (
-                        <p className="py-4 text-center text-[12px] text-[var(--muted)]">
-                          按 ⌘Enter 或点击右上角「运行」查看编译与执行结果。
-                        </p>
-                      ) : (
-                        <>
-                          {lastRun.notice && (
-                            <div className="rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11.5px] text-[var(--muted)]">
-                              {lastRun.notice}
-                            </div>
-                          )}
-                          <div className="space-y-1 font-mono text-[12px]">
-                            {lastRun.logs.map((log, idx) => (
-                              <div key={idx} className="flex items-start gap-2">
-                                <span className="w-12 shrink-0 text-[var(--faint)]">[{log.tag}]</span>
-                                <span
-                                  className={cn(
-                                    'whitespace-pre-wrap break-all',
-                                    log.tone === 'err' && 'text-[var(--bad)]',
-                                    log.tone === 'ok' && 'text-[var(--ok)]',
-                                    log.tone === 'out' && 'text-[var(--ink)] font-medium',
-                                    (log.tone === 'cmd' || log.tone === 'meta') && 'text-[var(--muted)]',
-                                  )}
-                                >
-                                  {log.text}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {dockTab === 'problems' && (
-                    <div className="space-y-1.5">
-                      {diagnostics.length === 0 ? (
-                        <p className="py-4 text-center text-[12px] text-[var(--muted)]">当前代码无静态检查告警。</p>
-                      ) : (
-                        diagnostics.map((d, i) => (
-                          <div
-                            key={i}
-                            className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--line)] px-2.5 py-1.5"
-                          >
-                            <Badge tone={d.level === 'error' ? 'bad' : 'warn'}>L{d.line}</Badge>
-                            <span className="text-[var(--ink-2)]">{d.text}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-
-                  {dockTab === 'stdin' && (
-                    <textarea
-                      rows={4}
-                      aria-label="标准输入"
-                      value={activeProblem.stdin}
-                      onChange={(e) => updateStdin(activeProblem.id, e.target.value)}
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  )}
-
-                  {dockTab === 'config' && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="space-y-1">
-                        <label className="text-[11.5px] text-[var(--muted)]">语言标准</label>
-                        <Select
-                          aria-label="语言标准"
-                          value={activeProblem.standard}
-                          onValueChange={(v) => updateCompilerConfig(activeProblem.id, { standard: v })}
-                          items={[
-                            { value: 'C++20', label: 'C++20' },
-                            { value: 'C++17', label: 'C++17' },
-                            { value: 'C17', label: 'C17' },
-                            { value: 'C11', label: 'C11' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11.5px] text-[var(--muted)]">编译器</label>
-                        <Select
-                          aria-label="编译器"
-                          value={activeProblem.compiler}
-                          onValueChange={(v) => updateCompilerConfig(activeProblem.id, { compiler: v })}
-                          items={[
-                            { value: 'Clang 19', label: 'Clang 19' },
-                            { value: 'Clang 18', label: 'Clang 18' },
-                            { value: 'GCC 14', label: 'GCC 14' },
-                          ]}
-                          className="w-full"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11.5px] text-[var(--muted)]">编译参数</label>
-                        <Input
-                          value={activeProblem.flags}
-                          onChange={(e) => updateCompilerConfig(activeProblem.id, { flags: e.target.value })}
-                          className="font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <WorkspaceBottomDock
+                problem={activeProblem}
+                passedCount={passedCount}
+                dockTab={dockTab}
+                dockHeight={dockHeight}
+                lastRun={lastRun}
+                diagnostics={diagnostics}
+                onDockTabChange={setDockTab}
+                onDockHeightChange={setDockHeight}
+                onClose={() => setDockOpen(false)}
+                onRunSingleCase={(cid) => void triggerRun(cid)}
+                onAddCase={(label, input, expect) => addTestCase(activeProblem.id, label, input, expect)}
+                onDeleteCase={(cid) => deleteTestCase(activeProblem.id, cid)}
+                onUpdateStdin={(val) => updateStdin(activeProblem.id, val)}
+                onUpdateCompilerConfig={(patch) => updateCompilerConfig(activeProblem.id, patch)}
+              />
             )}
           </section>
         )}
 
-        {/* Right Companion Pane: Excalidraw OR Debug & AI Understanding */}
+        {/* Right Companion Pane */}
         {hasCompanion && (
           <aside
-            aria-label="右侧辅助推演与调试面板"
+            aria-label="辅助推演与调试面板"
             className={cn(
               'min-h-0 flex-col overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] lg:flex',
               mobilePane === 'companion' ? 'flex w-full' : 'hidden',
               companionExpanded
                 ? 'flex-1'
                 : showCanvasPane
-                  ? 'w-full lg:w-[460px] xl:w-[520px] shrink-0'
-                  : 'w-full lg:w-[390px] xl:w-[430px] shrink-0',
+                  ? 'w-full shrink-0 lg:w-[460px] xl:w-[520px]'
+                  : 'w-full shrink-0 lg:w-[390px] xl:w-[430px]',
             )}
           >
             {showCanvasPane && (
@@ -1166,12 +616,13 @@ export default function WorkspaceApp() {
                 problem={activeProblem}
                 activeCode={activeFile?.content ?? ''}
                 selectedLine={selectedLine}
-                lastStderr={lastRun?.stderr}
+                lastStderr={scopedLastStderr}
                 frames={activeProblem.debugFrames}
                 breakpoints={activeProblem.breakpoints}
                 frameIndex={frameIndex}
                 showDebugTab={debugEnabled}
                 showAiTab={aiEnabled}
+                preferAiTab={showAi && !showDebug}
                 expanded={companionExpanded}
                 onToggleExpand={() => setCompanionExpanded((v) => !v)}
                 onFrameChange={setFrameIndex}
@@ -1183,13 +634,14 @@ export default function WorkspaceApp() {
         )}
       </div>
 
-      {/* Snapshot Diff Dialog (Monaco DiffEditor) */}
+      {/* Snapshot Diff Dialog */}
       <Dialog open={Boolean(diffVersionCode)} onOpenChange={(open) => !open && setDiffVersionCode(null)}>
         <DialogContent size="lg" className="h-[72vh]">
           <DialogHeader>
-            <DialogTitle>版本对照：{diffVersionCode?.title} ↔ 当前代码</DialogTitle>
+            <DialogTitle>版本对比：{diffVersionCode?.title} ↔ 当前代码</DialogTitle>
+            <DialogDescription>左侧为历史快照，右侧为当前编辑器内容。</DialogDescription>
           </DialogHeader>
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1 border-t border-[var(--line)]">
             {diffVersionCode && activeFile && (
               <CodeDiffViewer
                 original={diffVersionCode.code}

@@ -1,105 +1,237 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Code2, Monitor, Moon, Sun } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import { Button } from '../components/ui'
-import { useStore } from '../lib/store'
+import { selectActiveProblem, useStoreShallow } from '../lib/store'
+import { nextThemeMode } from '../lib/theme'
+import { cn } from '../lib/utils'
 import { useConfigStore } from '../stores/useConfigStore'
 
-const modulesSummary = [
-  { label: '编码台', value: 'Monaco · C/C++ · DiffEditor' },
-  { label: '思维画板', value: 'Excalidraw · 题目关联快照' },
-  { label: '调试理解', value: '步进变量 · AI 逻辑走查' },
-  { label: '可调定制', value: '模块开关 · 配色 · 密度 · API' },
+const CAPABILITIES = [
+  {
+    name: '编码与版本对比',
+    detail: '内置 C / C++20 语法高亮、断点槽位、快捷键快照与并排 Diff 对比。',
+    to: '/workspace',
+    action: '打开编码台',
+  },
+  {
+    name: '手绘推演画板',
+    detail: '每道题独立绑定 Excalidraw 画板，随题目保存状态快照并按需回滚。',
+    to: '/workspace',
+    action: '进入画板',
+  },
+  {
+    name: '单步轨迹与走查',
+    detail: '沿执行帧观察变量与调用栈变化，可接入 OpenAI 兼容模型做逐行分析。',
+    to: '/problems',
+    action: '浏览题库',
+  },
+  {
+    name: '笔记与本地统计',
+    detail: '支持 Markdown 与 KaTeX 数学公式，所有练习记录以 JSON 留在本地浏览器。',
+    to: '/notes',
+    action: '查看知识库',
+  },
 ]
 
 export default function LandingApp() {
-  const { activeProblem } = useStore()
-  const { config, resolvedTheme, updateConfig } = useConfigStore()
+  const { problems, activeProblem, selectProblem } = useStoreShallow((s) => ({
+    problems: s.problems,
+    activeProblem: selectActiveProblem(s),
+    selectProblem: s.selectProblem,
+  }))
+  const { brandName, defaultRoute, themeMode, resolvedTheme, updateConfig } = useConfigStore(
+    useShallow((s) => ({
+      brandName: s.config.brandName,
+      defaultRoute: s.config.defaultRoute,
+      themeMode: s.config.themeMode,
+      resolvedTheme: s.resolvedTheme,
+      updateConfig: s.updateConfig,
+    })),
+  )
+
+  const featuredProblems = problems.slice(0, 4)
+  const [previewId, setPreviewId] = useState(activeProblem.id)
+  const previewProblem = featuredProblems.find((p) => p.id === previewId) ?? activeProblem
+  const previewFile = previewProblem.files[0]
+  const previewLines = (previewFile?.content ?? '').split('\n').slice(0, 14)
 
   const primaryEntry =
-    config.defaultRoute === '/workspace' ? `/workspace/${activeProblem.id}` : config.defaultRoute
+    defaultRoute === '/workspace' ? `/workspace/${activeProblem.id}` : defaultRoute
 
   const cycleTheme = () => {
-    const next = config.themeMode === 'light' ? 'dark' : config.themeMode === 'dark' ? 'system' : 'light'
-    updateConfig({ themeMode: next })
+    updateConfig({ themeMode: nextThemeMode(themeMode) })
   }
 
   return (
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)]">
-      <header className="border-b border-[var(--line)] bg-[var(--surface)]">
-        <div className="mx-auto flex h-13 max-w-[1000px] items-center justify-between px-5">
-          <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
-              <Code2 className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-[14px] font-semibold tracking-[-0.01em]">{config.brandName}</span>
-          </div>
+      {/* Seamless borderless navigation bar */}
+      <header className="mx-auto flex h-14 max-w-[1040px] items-center justify-between px-5 sm:px-8">
+        <Link to="/" className="flex items-center gap-2.5 text-[var(--ink)] no-underline">
+          <span className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
+            <Code2 className="h-4 w-4" />
+          </span>
+          <span className="text-[15.5px] font-semibold tracking-[-0.025em]">{brandName}</span>
+        </Link>
 
-          <div className="flex items-center gap-1.5">
-            <Button size="icon-sm" variant="ghost" aria-label="切换主题" onClick={cycleTheme}>
-              {config.themeMode === 'system' ? (
-                <Monitor className="h-4 w-4" />
-              ) : resolvedTheme === 'dark' ? (
-                <Moon className="h-4 w-4" />
-              ) : (
-                <Sun className="h-4 w-4" />
-              )}
-            </Button>
-            <Button size="sm" variant="ghost" asChild>
-              <Link to="/settings">设置</Link>
-            </Button>
-            <Button size="sm" variant="primary" asChild>
-              <Link to={primaryEntry}>
-                <span>打开工作台</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </Button>
-          </div>
-        </div>
+        <nav aria-label="快捷入口" className="flex items-center gap-1 sm:gap-2">
+          <Link
+            to="/overview"
+            className="hidden rounded-[var(--radius-md)] px-2.5 py-1.5 text-[13.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline sm:inline-block"
+          >
+            概览
+          </Link>
+          <Link
+            to="/problems"
+            className="hidden rounded-[var(--radius-md)] px-2.5 py-1.5 text-[13.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline sm:inline-block"
+          >
+            题库
+          </Link>
+          <Link
+            to="/settings"
+            className="rounded-[var(--radius-md)] px-2.5 py-1.5 text-[13.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline"
+          >
+            设置
+          </Link>
+          <Button size="icon-sm" variant="ghost" aria-label="切换主题" onClick={cycleTheme}>
+            {themeMode === 'system' ? (
+              <Monitor className="h-4 w-4" />
+            ) : resolvedTheme === 'dark' ? (
+              <Moon className="h-4 w-4" />
+            ) : (
+              <Sun className="h-4 w-4" />
+            )}
+          </Button>
+          <Button size="sm" variant="primary" asChild className="ml-1">
+            <Link to={primaryEntry}>进入工作台</Link>
+          </Button>
+        </nav>
       </header>
 
-      <main className="mx-auto max-w-[1000px] px-5 py-12 md:py-16">
-        <section className="max-w-xl space-y-4">
-          <h1 className="text-[30px] font-semibold leading-[1.18] tracking-[-0.025em] text-[var(--ink)] md:text-[36px]">
-            算法编码与推演工作台
+      <main className="fc-page-enter mx-auto max-w-[1040px] px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
+        {/* Direct, plain-language opening */}
+        <section className="max-w-[640px]">
+          <h1 className="text-[30px] font-semibold leading-[1.15] tracking-[-0.03em] text-[var(--ink)] sm:text-[42px]">
+            面向 C / C++ 的个人算法工作台
           </h1>
-          <p className="text-[14px] text-[var(--muted)]">
-            读题、编码、画板、调试走查与笔记统计。
+          <p className="mt-4 text-[15px] leading-[1.68] text-[var(--muted)]">
+            在同一界面里读题、编码、手绘推演、回放调试轨迹与整理公式笔记。所有数据默认保存在本地浏览器，可按需接入后端编译服务或兼容模型接口。
           </p>
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="mt-7 flex flex-wrap items-center gap-4">
             <Button size="md" variant="primary" asChild>
               <Link to={`/workspace/${activeProblem.id}`}>
-                <span>进入编码台 (#{activeProblem.id})</span>
+                <span>继续练习 #{activeProblem.id}</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
-            <Button size="md" variant="outline" asChild>
-              <Link to="/overview">概览</Link>
-            </Button>
-            <Button size="md" variant="ghost" asChild>
-              <Link to="/problems">题库</Link>
-            </Button>
-          </div>
-        </section>
-
-        <section className="mt-10 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2 text-[12px]">
-            <span className="font-mono text-[var(--ink)]">
-              #{activeProblem.id} {activeProblem.title} · {activeProblem.standard}
-            </span>
-            <Link to={`/workspace/${activeProblem.id}`} className="text-[12px] text-[var(--accent-ink)] no-underline hover:underline">
-              打开 →
+            <Link
+              to="/overview"
+              className="text-[13.5px] font-medium text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline"
+            >
+              前往学习概览
             </Link>
           </div>
-          <pre className="overflow-x-auto bg-[var(--bg)] p-4 font-mono text-[12.5px] leading-6 text-[var(--ink-2)]">
-            {activeProblem.files[0]?.content.split('\n').slice(0, 14).join('\n')}
-          </pre>
         </section>
 
-        <section className="mt-8 grid grid-cols-1 divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-          {modulesSummary.map((item, idx) => (
-            <div key={item.label} className={`flex items-center justify-between px-4 py-3 text-[13px] ${idx >= 2 ? 'sm:border-t sm:border-[var(--line)]' : ''}`}>
-              <span className="font-medium text-[var(--ink)]">{item.label}</span>
-              <span className="text-[12px] text-[var(--muted)]">{item.value}</span>
+        {/* Interactive live workspace stage */}
+        <section aria-label="题库源码预览" className="mt-12 overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-xs)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+            <div role="tablist" aria-label="切换预览题目" className="flex items-center gap-1 overflow-x-auto">
+              {featuredProblems.map((p) => {
+                const selected = p.id === previewProblem.id
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setPreviewId(p.id)}
+                    className={cn(
+                      'shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-[12.5px] transition-colors duration-[var(--m-in)] cursor-pointer',
+                      selected
+                        ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                    )}
+                  >
+                    <span className="mr-1.5 font-mono text-[11.5px] text-[var(--faint)] num">#{p.id}</span>
+                    <span>{p.title}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <Link
+              to={`/workspace/${previewProblem.id}`}
+              onClick={() => selectProblem(previewProblem.id)}
+              className="text-[12.5px] font-medium text-[var(--accent-ink)] no-underline hover:underline"
+            >
+              在编码台打开
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="overflow-x-auto bg-[var(--surface)] px-5 py-4">
+              <div className="mb-2.5 flex items-center justify-between font-mono text-[11.5px] text-[var(--faint)]">
+                <span>{previewFile ? (previewFile.folder ? `${previewFile.folder}/${previewFile.name}` : previewFile.name) : 'main.cpp'}</span>
+                <span>{previewProblem.standard} · {previewProblem.compiler}</span>
+              </div>
+              <pre className="m-0 font-mono text-[12.5px] leading-[1.68] text-[var(--ink-2)]">
+                {previewLines.map((line, i) => (
+                  <div key={i} className="flex gap-4">
+                    <span className="w-5 shrink-0 select-none text-right text-[11.5px] text-[var(--faint)] num">
+                      {i + 1}
+                    </span>
+                    <span className="whitespace-pre">{line || ' '}</span>
+                  </div>
+                ))}
+              </pre>
+            </div>
+
+            <div className="flex flex-col justify-between gap-5 border-t border-[var(--line)] bg-[var(--bg)]/55 p-5 lg:border-l lg:border-t-0">
+              <div className="space-y-3">
+                <div className="text-[12px] text-[var(--muted)]">
+                  {previewProblem.source} · {previewProblem.difficulty} · {previewProblem.status}
+                </div>
+                <p className="text-[13.5px] leading-[1.65] text-[var(--ink-2)]">
+                  {previewProblem.ideaNote || previewProblem.statement}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 font-mono text-[12px] text-[var(--muted)] num">
+                <div className="flex justify-between">
+                  <span>时间复杂度</span>
+                  <span className="text-[var(--ink)]">{previewProblem.timeComplexity}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>空间复杂度</span>
+                  <span className="text-[var(--ink)]">{previewProblem.spaceComplexity}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>画板 / 调试帧</span>
+                  <span className="text-[var(--ink)]">
+                    {previewProblem.boards.length} 块 / {previewProblem.debugFrames.length} 帧
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Proximity-grouped capability overview (no boxed card cages or hard grid dividers) */}
+        <section aria-label="核心能力" className="mt-16 grid grid-cols-1 gap-x-12 gap-y-8 sm:grid-cols-2">
+          {CAPABILITIES.map((item) => (
+            <div key={item.name} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">{item.name}</h2>
+                <Link
+                  to={item.to}
+                  className="text-[12.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline"
+                >
+                  {item.action}
+                </Link>
+              </div>
+              <p className="text-[13.5px] leading-[1.65] text-[var(--muted)]">{item.detail}</p>
             </div>
           ))}
         </section>
