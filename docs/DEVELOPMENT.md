@@ -32,7 +32,7 @@ npm run preview             # http://127.0.0.1:5181/ 本地预览 dist/ 构建�
 
 基于 **Vitest 2 + jsdom + fast-check**（入口配置在 `src/test-setup.ts`；测试环境下 Monaco 与 Excalidraw 自动降级为可测轻量控件）。
 
-现有 **11 个测试文件，共 52 条测试用例**：
+现有 **12 个测试文件，共 57 条测试用例**：
 
 | 测试文件 | 验证重点 |
 | --- | --- |
@@ -47,6 +47,7 @@ npm run preview             # http://127.0.0.1:5181/ 本地预览 dist/ 构建�
 | `src/services/execution.test.ts` (5) | 编译器命令归一化（防 `gcc++`/`g++++`）、本地预检不伪造通过、`api-server` 与健康检查 |
 | `src/services/ai.test.ts` (3) | `parseRawProblemText` 题面解析、离线 4 类任务与在线 `openai-compatible` 响应 |
 | `src/App.test.tsx` (7) | 全部 9 个页面路由、子标签页、模块开关与 `ModuleGuard` 拦截、旧路由重定向 |
+| `src/App.interactions.test.tsx` (5) | 端到端交互流：落地页预览切换、概览任务 CRUD、命令面板与快速新建懒挂载、编码台预检/画板/AI 渐进提示、知识库与演草室选择器及快照、设置页深色对比度同步 |
 
 > 修改代码后请按顺序执行 `npx tsc -b`、`npm test` 与 `npm run build`（`tsconfig.json` 开启了 `strict`、`noUnusedLocals` 与 `noUnusedParameters`）。
 

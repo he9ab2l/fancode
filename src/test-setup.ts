@@ -66,6 +66,9 @@ if (!globalThis.ResizeObserver) {
   }
   globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver
 }
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {}
+}
 // jsdom 没有 2D 画布实现；画板与图表在测试里需要一个不抛错的最小桩。
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = (() =>

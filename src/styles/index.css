@@ -209,6 +209,12 @@ html.theme-switching *::after {
   padding: var(--density-shell-py) var(--density-shell-px);
 }
 
+@media (max-width: 639px) {
+  .fc-shell-main {
+    padding: 16px;
+  }
+}
+
 .fc-section-stack {
   display: flex;
   flex-direction: column;

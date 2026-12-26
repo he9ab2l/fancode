@@ -246,14 +246,7 @@ export default function SettingsPage() {
                       )}
                       style={{ background: swatch }}
                     >
-                      {active && (
-                        <Check
-                          className={cn(
-                            'h-3 w-3',
-                            resolvedTheme === 'dark' && preset.id === 'graphite' ? 'text-black' : 'text-white',
-                          )}
-                        />
-                      )}
+                      {active && <Check className="h-3 w-3 text-[var(--on-accent)]" />}
                     </button>
                   )
                 })}
