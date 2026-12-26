@@ -1,28 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { isModuleEnabled } from '../core/config'
-import type { NoteEntry, StudyTask } from '../lib/data'
-import { useStore } from '../lib/store'
+import { selectActiveBoard, selectActiveProblem, useStoreShallow } from '../lib/store'
 import { useConfigStore } from '../stores/useConfigStore'
+import type { NoteCategory, StudyTask } from '../types/domain'
 import {
   Button,
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   Input,
+  SegmentedControl,
   Select,
   Switch,
-  Tabs,
-  TabsList,
-  TabsTrigger,
+  Textarea,
 } from './ui'
 
 type CaptureMode = 'note' | 'task' | 'file' | 'board'
 
-const noteCategories: NoteEntry['category'][] = [
+const NOTE_CATEGORIES: NoteCategory[] = [
   '算法笔记',
   '数据结构',
   '数学笔记',
@@ -42,14 +43,42 @@ export default function QuickCapture({
   initialMode?: CaptureMode
 }) {
   const navigate = useNavigate()
-  const config = useConfigStore((s) => s.config)
-  const { activeProblem, activeBoard, addNote, addTask, createFile, createBoard, setShowCanvas } = useStore()
+  const { canvasEnabled, notesEnabled } = useConfigStore(
+    useShallow((s) => ({
+      canvasEnabled: isModuleEnabled(s.config, 'tool-canvas'),
+      notesEnabled: isModuleEnabled(s.config, 'notes'),
+    })),
+  )
 
-  const canvasEnabled = isModuleEnabled(config, 'tool-canvas')
-  const notesEnabled = isModuleEnabled(config, 'notes')
+  const { activeProblem, activeBoard, addNote, addTask, createFile, createBoard, setShowCanvas } = useStoreShallow(
+    (s) => ({
+      activeProblem: selectActiveProblem(s),
+      activeBoard: selectActiveBoard(s),
+      addNote: s.addNote,
+      addTask: s.addTask,
+      createFile: s.createFile,
+      createBoard: s.createBoard,
+      setShowCanvas: s.setShowCanvas,
+    }),
+  )
 
-  const [mode, setMode] = useState<CaptureMode>(initialMode)
-  const [noteCategory, setNoteCategory] = useState<NoteEntry['category']>('算法笔记')
+  const availableModes = useMemo(() => {
+    const items: { value: CaptureMode; label: string }[] = []
+    if (notesEnabled) items.push({ value: 'note', label: '笔记' })
+    items.push({ value: 'task', label: '任务' })
+    items.push({ value: 'file', label: '代码文件' })
+    if (canvasEnabled) items.push({ value: 'board', label: '画板' })
+    return items
+  }, [notesEnabled, canvasEnabled])
+
+  const resolveSafeMode = (wanted: CaptureMode): CaptureMode => {
+    if (wanted === 'note' && !notesEnabled) return 'task'
+    if (wanted === 'board' && !canvasEnabled) return 'file'
+    return wanted
+  }
+
+  const [mode, setMode] = useState<CaptureMode>(() => resolveSafeMode(initialMode))
+  const [noteCategory, setNoteCategory] = useState<NoteCategory>('算法笔记')
   const [taskKind, setTaskKind] = useState<StudyTask['kind']>('计划')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -59,7 +88,7 @@ export default function QuickCapture({
 
   useEffect(() => {
     if (open) {
-      setMode(initialMode === 'board' && !canvasEnabled ? 'file' : initialMode)
+      setMode(resolveSafeMode(initialMode))
       setTitle('')
       setBody('')
       setError('')
@@ -68,16 +97,17 @@ export default function QuickCapture({
       setFolder('src')
       setLinkProblem(true)
     }
-  }, [open, initialMode, canvasEnabled])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialMode, canvasEnabled, notesEnabled])
 
   const submit = () => {
     if (mode === 'note') {
       if (!body.trim()) {
-        setError('请输入笔记或片段内容')
+        setError('请输入笔记内容')
         return
       }
       addNote({
-        title: title.trim() || `${activeProblem.title} · 随手记`,
+        title: title.trim() || `${activeProblem.title} · 笔记`,
         category: noteCategory,
         body: body.trim(),
         tags: activeProblem.tags.slice(0, 2),
@@ -92,7 +122,7 @@ export default function QuickCapture({
 
     if (mode === 'task') {
       if (!title.trim()) {
-        setError('请输入学习任务或复习内容')
+        setError('请输入任务内容')
         return
       }
       addTask(title.trim(), taskKind, body.trim() || '今天')
@@ -120,42 +150,58 @@ export default function QuickCapture({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>新建与记录</DialogTitle>
+          <DialogTitle>快速新建</DialogTitle>
+          <DialogDescription>创建笔记、学习任务、题目源码文件或推演画板。</DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="space-y-3">
-          <Tabs value={mode} onValueChange={(v) => { setMode(v as CaptureMode); setError('') }}>
-            <TabsList className="w-full">
-              {notesEnabled && <TabsTrigger value="note">笔记</TabsTrigger>}
-              <TabsTrigger value="task">任务</TabsTrigger>
-              <TabsTrigger value="file">代码文件</TabsTrigger>
-              {canvasEnabled && <TabsTrigger value="board">画板</TabsTrigger>}
-            </TabsList>
-          </Tabs>
+        <DialogBody className="space-y-3.5">
+          <SegmentedControl
+            aria-label="选择新建类型"
+            value={mode}
+            onValueChange={(v) => {
+              setMode(v as CaptureMode)
+              setError('')
+            }}
+            fullWidth
+            items={availableModes}
+          />
 
           {mode === 'note' && (
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="text-[12px] text-[var(--muted)]">分类</label>
+              <div className="space-y-1.5">
+                <label htmlFor="qc-note-cat" className="block text-[12px] text-[var(--muted)]">
+                  分类
+                </label>
                 <Select
+                  id="qc-note-cat"
                   aria-label="笔记分类"
                   value={noteCategory}
-                  onValueChange={(v) => setNoteCategory(v as NoteEntry['category'])}
-                  items={noteCategories.map((c) => ({ value: c, label: c }))}
+                  onValueChange={(v) => setNoteCategory(v as NoteCategory)}
+                  items={NOTE_CATEGORIES.map((c) => ({ value: c, label: c }))}
                   className="w-full"
                 />
               </div>
               <div className="flex items-end justify-between rounded-[var(--radius-md)] border border-[var(--line)] px-2.5 py-1.5">
-                <span className="text-[12px] text-[var(--ink-2)]">关联当前题目</span>
-                <Switch aria-label="关联当前题目" checked={linkProblem} onCheckedChange={setLinkProblem} />
+                <label htmlFor="qc-link-prob" className="text-[12px] text-[var(--ink-2)] cursor-pointer">
+                  关联当前题目
+                </label>
+                <Switch
+                  id="qc-link-prob"
+                  aria-label="关联当前题目"
+                  checked={linkProblem}
+                  onCheckedChange={setLinkProblem}
+                />
               </div>
             </div>
           )}
 
           {mode === 'task' && (
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--muted)]">任务类型</label>
+            <div className="space-y-1.5">
+              <label htmlFor="qc-task-kind" className="block text-[12px] text-[var(--muted)]">
+                任务类型
+              </label>
               <Select
+                id="qc-task-kind"
                 aria-label="任务类型"
                 value={taskKind}
                 onValueChange={(v) => setTaskKind(v as StudyTask['kind'])}
@@ -170,19 +216,30 @@ export default function QuickCapture({
           )}
 
           {mode === 'file' && (
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--muted)]">目标目录</label>
-              <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="src / tests" />
+            <div className="space-y-1.5">
+              <label htmlFor="qc-file-folder" className="block text-[12px] text-[var(--muted)]">
+                目标目录
+              </label>
+              <Input
+                id="qc-file-folder"
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+                placeholder="src / tests"
+              />
             </div>
           )}
 
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--muted)]">
+          <div className="space-y-1.5">
+            <label htmlFor="qc-title" className="block text-[12px] text-[var(--muted)]">
               {mode === 'note' ? '标题（可选）' : mode === 'task' ? '任务内容' : mode === 'file' ? '文件名' : '画板名称'}
             </label>
             <Input
+              id="qc-title"
               value={title}
-              onChange={(e) => { setTitle(e.target.value); setError('') }}
+              onChange={(e) => {
+                setTitle(e.target.value)
+                setError('')
+              }}
               placeholder={
                 mode === 'note'
                   ? '例如：边界处理技巧'
@@ -196,23 +253,32 @@ export default function QuickCapture({
           </div>
 
           {(mode === 'note' || mode === 'task') && (
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--muted)]">{mode === 'note' ? '正文内容' : '截止时间（可选）'}</label>
+            <div className="space-y-1.5">
+              <label htmlFor="qc-body" className="block text-[12px] text-[var(--muted)]">
+                {mode === 'note' ? '正文内容' : '截止时间（可选）'}
+              </label>
               {mode === 'note' ? (
-                <textarea
+                <Textarea
+                  id="qc-body"
                   rows={4}
                   value={body}
-                  onChange={(e) => { setBody(e.target.value); setError('') }}
+                  onChange={(e) => {
+                    setBody(e.target.value)
+                    setError('')
+                  }}
                   placeholder="支持 Markdown 与 LaTeX 公式（如 $O(n \\log n)$）"
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:border-[var(--accent)] focus:outline-none"
                 />
               ) : (
-                <Input value={body} onChange={(e) => setBody(e.target.value)} placeholder="今天 / 明晚" />
+                <Input id="qc-body" value={body} onChange={(e) => setBody(e.target.value)} placeholder="今天 / 明晚" />
               )}
             </div>
           )}
 
-          {error && <p className="text-[12px] text-[var(--bad)]">{error}</p>}
+          {error && (
+            <p role="alert" className="text-[12px] text-[var(--bad)]">
+              {error}
+            </p>
+          )}
         </DialogBody>
 
         <DialogFooter>

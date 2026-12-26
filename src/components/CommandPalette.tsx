@@ -16,9 +16,9 @@ import {
   Star,
 } from 'lucide-react'
 import { getOrderedNavModules, isModuleEnabled } from '../core/config'
-import { useStore } from '../lib/store'
+import { selectActiveProblem, useStoreShallow } from '../lib/store'
 import { useConfigStore } from '../stores/useConfigStore'
-import { Dialog, DialogContent, DialogTitle } from './ui'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui'
 
 interface SearchEntry {
   id: string
@@ -50,7 +50,16 @@ export default function CommandPalette({
     setShowDebug,
     setShowAi,
     runProblemWithBackend,
-  } = useStore()
+  } = useStoreShallow((s) => ({
+    problems: s.problems,
+    notes: s.notes,
+    activeProblem: selectActiveProblem(s),
+    selectProblem: s.selectProblem,
+    setShowCanvas: s.setShowCanvas,
+    setShowDebug: s.setShowDebug,
+    setShowAi: s.setShowAi,
+    runProblemWithBackend: s.runProblemWithBackend,
+  }))
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -76,9 +85,9 @@ export default function CommandPalette({
       {
         id: 'nav-settings',
         group: '导航',
-        title: '设置与模块定制',
+        title: '设置',
         hint: '/settings',
-        keywords: ['config', 'theme', 'module', '开关'],
+        keywords: ['config', 'theme', 'module', '外观', '开关'],
         kind: 'nav',
         run: go('/settings'),
       },
@@ -104,9 +113,9 @@ export default function CommandPalette({
       actionEntries.push({
         id: 'act-canvas',
         group: '编码台',
-        title: '打开 Excalidraw 思维画板',
-        hint: '画板',
-        keywords: ['excalidraw', 'canvas', 'draw'],
+        title: '打开推演画板',
+        hint: 'Excalidraw',
+        keywords: ['excalidraw', 'canvas', 'draw', '画板'],
         kind: 'action',
         run: () => {
           setShowCanvas(true)
@@ -122,7 +131,7 @@ export default function CommandPalette({
       actionEntries.push({
         id: 'act-debug',
         group: '编码台',
-        title: '打开调试与代码理解',
+        title: '打开调试轨迹',
         hint: '步进 · 变量',
         keywords: ['debug', 'trace', 'step'],
         kind: 'action',
@@ -140,8 +149,8 @@ export default function CommandPalette({
       actionEntries.push({
         id: 'act-ai',
         group: '编码台',
-        title: '打开 AI 副驾驶走查',
-        hint: '报错 · 复杂度',
+        title: '打开 AI 走查',
+        hint: '走查 · 诊断',
         keywords: ['ai', 'walkthrough', 'explain'],
         kind: 'action',
         run: () => {
@@ -158,7 +167,7 @@ export default function CommandPalette({
       actionEntries.push({
         id: 'act-capture',
         group: '编码台',
-        title: '快速新建笔记 / 任务 / 文件',
+        title: '快速新建笔记、任务或文件',
         hint: '⌘J',
         keywords: ['new', 'create', 'capture'],
         kind: 'action',
@@ -211,15 +220,20 @@ export default function CommandPalette({
     runProblemWithBackend,
   ])
 
+  const fuse = useMemo(
+    () =>
+      new Fuse(entries, {
+        keys: ['title', 'hint', 'keywords'],
+        threshold: 0.36,
+      }),
+    [entries],
+  )
+
   const filtered = useMemo(() => {
     const q = query.trim()
     if (!q) return entries.slice(0, 14)
-    const fuse = new Fuse(entries, {
-      keys: ['title', 'hint', 'keywords'],
-      threshold: 0.38,
-    })
     return fuse.search(q).map((r) => r.item).slice(0, 16)
-  }, [entries, query])
+  }, [entries, fuse, query])
 
   const groups = useMemo(() => {
     const map = new Map<SearchEntry['group'], SearchEntry[]>()
@@ -233,7 +247,7 @@ export default function CommandPalette({
 
   const renderIcon = (item: SearchEntry) => {
     if (item.id === 'nav-settings') return <Settings className="h-3.5 w-3.5 text-[var(--muted)]" />
-    if (item.id === 'act-run') return <Play className="h-3.5 w-3.5 text-[var(--accent)]" />
+    if (item.id === 'act-run') return <Play className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
     if (item.id === 'act-canvas') return <PenTool className="h-3.5 w-3.5 text-[var(--muted)]" />
     if (item.id === 'act-debug') return <Bug className="h-3.5 w-3.5 text-[var(--muted)]" />
     if (item.id === 'act-ai') return <Sparkles className="h-3.5 w-3.5 text-[var(--muted)]" />
@@ -248,6 +262,7 @@ export default function CommandPalette({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md" hideClose className="p-0">
         <DialogTitle className="sr-only">全局命令面板</DialogTitle>
+        <DialogDescription className="sr-only">搜索页面、题目、笔记或执行快捷指令</DialogDescription>
         <Command shouldFilter={false} className="flex flex-col">
           <div className="flex items-center gap-2 border-b border-[var(--line)] px-3.5 py-2.5">
             <Search className="h-4 w-4 text-[var(--muted)]" />
@@ -277,7 +292,7 @@ export default function CommandPalette({
                     key={item.id}
                     value={item.id}
                     onSelect={() => item.run()}
-                    className="flex cursor-pointer items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-[13px] text-[var(--ink-2)] outline-none data-[selected=true]:bg-[var(--surface-2)] data-[selected=true]:text-[var(--ink)]"
+                    className="flex cursor-pointer items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-[13px] text-[var(--ink-2)] outline-none transition-colors duration-[var(--m-in)] data-[selected=true]:bg-[var(--surface-2)] data-[selected=true]:text-[var(--ink)]"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       {renderIcon(item)}

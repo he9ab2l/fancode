@@ -1,16 +1,12 @@
 import { useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Download, RotateCcw, Server, Upload } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, Check, Download, RotateCcw, Server, Upload } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import AppShell from '../components/AppShell'
 import PageHeader from '../components/PageHeader'
 import {
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
   Input,
   SegmentedControl,
   Select,
@@ -23,22 +19,47 @@ import {
   type RadiusScale,
 } from '../core/config'
 import { MODULE_REGISTRY, getModuleDef, type ModuleId } from '../core/modules'
-import { useStore } from '../lib/store'
+import { useStoreShallow } from '../lib/store'
 import type { ThemeMode } from '../lib/theme'
 import { cn } from '../lib/utils'
 import { checkBackendHealth } from '../services/execution'
 import { useConfigStore } from '../stores/useConfigStore'
 
-const shortcuts = [
-  { keys: '⌘ / Ctrl + K', desc: '打开全局命令面板（搜索页面、题目、笔记）' },
-  { keys: '⌘ / Ctrl + J', desc: '快速新建笔记、学习任务、文件或画板' },
-  { keys: '⌘ / Ctrl + B', desc: '展开 / 收起编码台左侧栏' },
-  { keys: '⌘ / Ctrl + S', desc: '保存当前源码版本快照' },
+const SHORTCUTS = [
+  { keys: '⌘ / Ctrl + K', desc: '打开全局命令面板（搜索页面、题目与笔记）' },
+  { keys: '⌘ / Ctrl + J', desc: '快速新建笔记、学习任务、源码文件或画板' },
+  { keys: '⌘ / Ctrl + B', desc: '展开或收起编码台左侧栏' },
+  { keys: '⌘ / Ctrl + S', desc: '保存当前源码快照' },
   { keys: '⌘ / Ctrl + Enter', desc: '运行当前题目用例' },
 ]
 
+function SettingRow({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 py-2.5">
+      <div className="min-w-0">
+        <div className="text-[13.5px] font-medium text-[var(--ink)]">{title}</div>
+        {description && <p className="mt-1 text-[12px] text-[var(--muted)]">{description}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
+
 export default function SettingsPage() {
-  const { exportAllJson, importAllJson, resetDemo, updatePrefs } = useStore()
+  const { exportAllJson, importAllJson, resetDemo } = useStoreShallow((s) => ({
+    exportAllJson: s.exportAllJson,
+    importAllJson: s.importAllJson,
+    resetDemo: s.resetDemo,
+  }))
+
   const {
     config,
     resolvedTheme,
@@ -50,12 +71,26 @@ export default function SettingsPage() {
     resetConfig,
     exportConfigJson,
     importConfigJson,
-  } = useConfigStore()
+  } = useConfigStore(
+    useShallow((s) => ({
+      config: s.config,
+      resolvedTheme: s.resolvedTheme,
+      updateConfig: s.updateConfig,
+      updateBackend: s.updateBackend,
+      updateAi: s.updateAi,
+      toggleModule: s.toggleModule,
+      moveNavModule: s.moveNavModule,
+      resetConfig: s.resetConfig,
+      exportConfigJson: s.exportConfigJson,
+      importConfigJson: s.importConfigJson,
+    })),
+  )
 
-  const [statusMsg, setStatusMsg] = useState('')
-  const [healthText, setHealthText] = useState('')
+  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null)
+  const [health, setHealth] = useState<{ ok: boolean; text: string } | null>(null)
   const [checkingHealth, setCheckingHealth] = useState(false)
-  const [confirmReset, setConfirmReset] = useState(false)
+  const [confirmResetData, setConfirmResetData] = useState(false)
+  const [confirmResetConfig, setConfirmResetConfig] = useState(false)
   const dataFileRef = useRef<HTMLInputElement>(null)
   const cfgFileRef = useRef<HTMLInputElement>(null)
 
@@ -74,7 +109,7 @@ export default function SettingsPage() {
     a.download = `fancode-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
-    setStatusMsg('已导出工作区数据与配置备份（不含 API Key）')
+    setNotice({ text: '已导出题库数据与界面配置（不包含 API Key）', tone: 'ok' })
   }
 
   const handleImportAll = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,13 +121,21 @@ export default function SettingsPage() {
       if (parsed.data) {
         const okData = importAllJson(JSON.stringify(parsed.data))
         if (parsed.config) importConfigJson(JSON.stringify(parsed.config))
-        setStatusMsg(okData ? '已从备份恢复数据与配置' : '备份格式无效')
+        setNotice(
+          okData
+            ? { text: '已从备份恢复数据与配置', tone: 'ok' }
+            : { text: '备份文件内容无效，未做修改', tone: 'err' },
+        )
       } else {
         const ok = importAllJson(text)
-        setStatusMsg(ok ? '已从备份恢复工作区数据' : '备份格式不匹配')
+        setNotice(
+          ok
+            ? { text: '已从备份恢复工作区数据', tone: 'ok' }
+            : { text: '文件格式不匹配，请确认是 fancode 导出的 JSON', tone: 'err' },
+        )
       }
     } catch {
-      setStatusMsg('读取备份文件失败')
+      setNotice({ text: '读取备份文件失败，请确认文件为有效 JSON', tone: 'err' })
     }
     e.target.value = ''
   }
@@ -100,15 +143,23 @@ export default function SettingsPage() {
   const handleImportConfigOnly = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const ok = importConfigJson(await file.text())
-    setStatusMsg(ok ? '已导入模块化配置方案' : '配置文件格式错误')
+    try {
+      const ok = importConfigJson(await file.text())
+      setNotice(
+        ok
+          ? { text: '已导入界面与模块配置', tone: 'ok' }
+          : { text: '配置文件格式无效', tone: 'err' },
+      )
+    } catch {
+      setNotice({ text: '读取配置文件失败', tone: 'err' })
+    }
     e.target.value = ''
   }
 
   const testBackend = async () => {
     setCheckingHealth(true)
     const res = await checkBackendHealth(config.backend)
-    setHealthText(res.statusText)
+    setHealth({ ok: res.ok, text: res.statusText })
     setCheckingHealth(false)
   }
 
@@ -116,58 +167,65 @@ export default function SettingsPage() {
     <AppShell>
       <PageHeader
         title="设置"
+        description="调整外观、功能模块、编辑器参数以及本地编译与模型接口。"
         actions={
           <>
             <Button size="sm" variant="outline" onClick={handleExportAll}>
               <Download className="h-3.5 w-3.5" />
               <span>导出备份</span>
             </Button>
-            <Button size="sm" variant="ghost" onClick={resetConfig}>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmResetConfig(true)}>
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>恢复默认配置</span>
+              <span>恢复默认设置</span>
             </Button>
           </>
         }
       />
 
-      {statusMsg && (
-        <div className="mb-4 flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-[12.5px] text-[var(--ok)]">
-          <span className="flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5" />
-            {statusMsg}
+      {notice && (
+        <div
+          role={notice.tone === 'err' ? 'alert' : 'status'}
+          className={cn(
+            'mb-6 flex items-center justify-between rounded-[var(--radius-md)] px-3.5 py-2.5 text-[12.5px]',
+            notice.tone === 'ok'
+              ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
+              : 'bg-[var(--bad-soft)] text-[var(--bad)]',
+          )}
+        >
+          <span className="flex items-center gap-2">
+            {notice.tone === 'ok' ? <Check className="h-3.5 w-3.5 shrink-0" /> : <AlertCircle className="h-3.5 w-3.5 shrink-0" />}
+            <span>{notice.text}</span>
           </span>
-          <button type="button" onClick={() => setStatusMsg('')} className="text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer">
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="ml-3 text-[12px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+          >
             关闭
           </button>
         </div>
       )}
 
-      <div className="space-y-6 pb-10">
-        {/* 1. Appearance & Branding */}
-        <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">外观</h2>
-          </div>
-          <div className="divide-y divide-[var(--line)] px-4 text-[13px]">
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">主题</span>
+      {/* Proximity-spaced flat sections inside AppShell (Cuvii settings pattern: no card cages or heavy dividers) */}
+      <div className="max-w-[760px] space-y-10 pb-12">
+        {/* 1. Appearance */}
+        <section className="space-y-4">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">外观</h2>
+          <div className="space-y-3">
+            <SettingRow title="主题模式" description="可跟随系统自动切换浅色与深色外观。">
               <SegmentedControl
                 aria-label="外观主题"
                 value={config.themeMode}
-                onValueChange={(v) => {
-                  updateConfig({ themeMode: v as ThemeMode })
-                  updatePrefs({ themeMode: v as ThemeMode })
-                }}
+                onValueChange={(v) => updateConfig({ themeMode: v as ThemeMode })}
                 items={[
                   { value: 'system', label: '跟随系统' },
                   { value: 'light', label: '浅色' },
                   { value: 'dark', label: '深色' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">强调色</span>
+            <SettingRow title="强调色" description="用于主操作按钮、活动状态与焦点指示。">
               <div className="flex flex-wrap items-center gap-2">
                 {ACCENT_PRESETS.map((preset) => {
                   const active = config.accentPreset === preset.id
@@ -178,16 +236,24 @@ export default function SettingsPage() {
                       type="button"
                       title={preset.label}
                       aria-label={preset.label}
+                      aria-pressed={active}
                       onClick={() => updateConfig({ accentPreset: preset.id })}
                       className={cn(
-                        'flex h-6 w-6 items-center justify-center rounded-full border transition-transform cursor-pointer',
+                        'flex h-6 w-6 items-center justify-center rounded-full border transition-transform duration-[var(--m-in)] cursor-pointer',
                         active
-                          ? 'scale-110 border-[var(--ink)] ring-2 ring-[var(--accent)]/35'
+                          ? 'scale-110 border-[var(--ink)] ring-2 ring-[var(--accent)]/30'
                           : 'border-[var(--line-2)] hover:scale-105',
                       )}
                       style={{ background: swatch }}
                     >
-                      {active && <Check className={cn('h-3 w-3', resolvedTheme === 'dark' && preset.id === 'graphite' ? 'text-black' : 'text-white')} />}
+                      {active && (
+                        <Check
+                          className={cn(
+                            'h-3 w-3',
+                            resolvedTheme === 'dark' && preset.id === 'graphite' ? 'text-black' : 'text-white',
+                          )}
+                        />
+                      )}
                     </button>
                   )
                 })}
@@ -204,24 +270,22 @@ export default function SettingsPage() {
                   </span>
                 </label>
               </div>
-            </div>
+            </SettingRow>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">圆角</span>
+            <SettingRow title="圆角风格" description="调整按钮、输入框与弹层的圆角幅度。">
               <SegmentedControl
                 aria-label="圆角风格"
                 value={config.radius}
                 onValueChange={(v) => updateConfig({ radius: v as RadiusScale })}
                 items={[
-                  { value: 'sharp', label: '4px' },
-                  { value: 'balanced', label: '7px' },
-                  { value: 'soft', label: '10px' },
+                  { value: 'sharp', label: '锐利' },
+                  { value: 'balanced', label: '均衡' },
+                  { value: 'soft', label: '柔和' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">密度</span>
+            <SettingRow title="界面密度" description="调节页面内边距、区块节奏与列表行高。">
               <SegmentedControl
                 aria-label="信息密度"
                 value={config.density}
@@ -231,10 +295,9 @@ export default function SettingsPage() {
                   { value: 'comfortable', label: '舒适' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">名称与首页</span>
+            <SettingRow title="工作台名称与默认入口" description="点击首页「进入工作台」时打开的默认页面。">
               <div className="flex items-center gap-2">
                 <Input
                   value={config.brandName}
@@ -253,14 +316,17 @@ export default function SettingsPage() {
                   ]}
                 />
               </div>
-            </div>
+            </SettingRow>
           </div>
         </section>
 
-        {/* 2. Modular Feature Toggles & Nav Order */}
-        <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">功能模块</h2>
+        {/* 2. Modules */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">功能模块</h2>
+              <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">按需启停页面与工具，或调整侧栏导航顺序。</p>
+            </div>
             <div className="flex gap-1.5">
               <Button
                 size="xs"
@@ -270,7 +336,7 @@ export default function SettingsPage() {
                   const url = URL.createObjectURL(blob)
                   const a = document.createElement('a')
                   a.href = url
-                  a.download = 'fancode-modules-config.json'
+                  a.download = 'fancode-config.json'
                   a.click()
                   URL.revokeObjectURL(url)
                 }}
@@ -283,82 +349,91 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="divide-y divide-[var(--line)] px-4">
-            <div className="py-2 text-[11.5px] font-medium text-[var(--faint)]">导航页面</div>
-            {navOrderList.map((id, idx) => {
-              const def = getModuleDef(id)
-              if (!def) return null
-              const enabled = def.locked ? true : (config.enabledModules[id] ?? def.defaultEnabled)
-              return (
-                <div key={id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="font-medium text-[var(--ink)]">{def.label}</span>
-                    <span className="font-mono text-[11px] text-[var(--faint)]">{def.route}</span>
-                    {def.locked && <Badge tone="outline">锁定</Badge>}
+          <div className="space-y-5">
+            <div className="space-y-1">
+              <div className="mb-1.5 text-[12px] font-medium text-[var(--faint)]">导航页面</div>
+              {navOrderList.map((id, idx) => {
+                const def = getModuleDef(id)
+                if (!def) return null
+                const enabled = def.locked ? true : (config.enabledModules[id] ?? def.defaultEnabled)
+                return (
+                  <div
+                    key={id}
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/50"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13.5px] font-medium text-[var(--ink)]">{def.label}</span>
+                        <span className="font-mono text-[11px] text-[var(--faint)]">{def.route}</span>
+                        {def.locked && <Badge tone="outline">必选</Badge>}
+                      </div>
+                      <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{def.description}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`上移 ${def.label}`}
+                        disabled={idx === 0}
+                        onClick={() => moveNavModule(id, 'up')}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`下移 ${def.label}`}
+                        disabled={idx === navOrderList.length - 1}
+                        onClick={() => moveNavModule(id, 'down')}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Switch
+                        aria-label={`启用 ${def.label}`}
+                        checked={enabled}
+                        disabled={def.locked}
+                        onCheckedChange={(v) => toggleModule(id, v)}
+                      />
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`上移 ${def.label}`}
-                      disabled={idx === 0}
-                      onClick={() => moveNavModule(id, 'up')}
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`下移 ${def.label}`}
-                      disabled={idx === navOrderList.length - 1}
-                      onClick={() => moveNavModule(id, 'down')}
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </Button>
+                )
+              })}
+            </div>
+
+            <div className="space-y-1">
+              <div className="mb-1.5 text-[12px] font-medium text-[var(--faint)]">工作台与效率工具</div>
+              {toolModules.map((def) => {
+                const enabled = config.enabledModules[def.id] ?? def.defaultEnabled
+                return (
+                  <div
+                    key={def.id}
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/50"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-medium text-[var(--ink)]">{def.label}</div>
+                      <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{def.description}</p>
+                    </div>
                     <Switch
                       aria-label={`启用 ${def.label}`}
                       checked={enabled}
-                      disabled={def.locked}
-                      onCheckedChange={(v) => toggleModule(id, v)}
+                      onCheckedChange={(v) => toggleModule(def.id as ModuleId, v)}
                     />
                   </div>
-                </div>
-              )
-            })}
-
-            <div className="py-2 text-[11.5px] font-medium text-[var(--faint)]">工作台与效率工具</div>
-            {toolModules.map((def) => {
-              const enabled = config.enabledModules[def.id] ?? def.defaultEnabled
-              return (
-                <div key={def.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                  <span className="font-medium text-[var(--ink)]">{def.label}</span>
-                  <Switch
-                    aria-label={`启用 ${def.label}`}
-                    checked={enabled}
-                    onCheckedChange={(v) => toggleModule(def.id as ModuleId, v)}
-                  />
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
           </div>
         </section>
 
-        {/* 3. Monaco Editor & Goals */}
-        <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">编辑器</h2>
-          </div>
-          <div className="divide-y divide-[var(--line)] px-4 text-[13px]">
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span>代码字号</span>
+        {/* 3. Editor */}
+        <section className="space-y-4">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">编辑器</h2>
+          <div className="space-y-3">
+            <SettingRow title="代码字号" description="应用于编码台与演草室的 Monaco 编辑器。">
               <SegmentedControl
                 aria-label="代码字号"
                 value={String(config.codeFontSize)}
-                onValueChange={(v) => {
-                  const sz = Number(v) as 12 | 13 | 14 | 15
-                  updateConfig({ codeFontSize: sz })
-                  if (sz === 12 || sz === 13 || sz === 14) updatePrefs({ editorFontSize: sz })
-                }}
+                onValueChange={(v) => updateConfig({ codeFontSize: Number(v) as 12 | 13 | 14 | 15 })}
                 items={[
                   { value: '12', label: '12px' },
                   { value: '13', label: '13px' },
@@ -366,10 +441,9 @@ export default function SettingsPage() {
                   { value: '15', label: '15px' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span>代码行高</span>
+            <SettingRow title="代码行高">
               <SegmentedControl
                 aria-label="代码行高"
                 value={String(config.codeLineHeight)}
@@ -380,136 +454,169 @@ export default function SettingsPage() {
                   { value: '1.75', label: '1.75' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between py-3">
-              <span>行号</span>
+            <SettingRow title="显示行号">
               <Switch
                 aria-label="显示编辑器行号"
                 checked={config.showLineNumbers}
                 onCheckedChange={(v) => updateConfig({ showLineNumbers: v })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between py-3">
-              <span>代码折叠</span>
+            <SettingRow title="代码折叠">
               <Switch
                 aria-label="启用代码折叠"
                 checked={config.codeFolding}
                 onCheckedChange={(v) => updateConfig({ codeFolding: v })}
               />
-            </div>
+            </SettingRow>
           </div>
         </section>
 
-        {/* 4. Backend & AI Adapter Settings */}
-        <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">后端执行与 AI 接口</h2>
-          </div>
-          <div className="divide-y divide-[var(--line)] px-4 text-[13px]">
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">编译运行</span>
+        {/* 4. Backend & AI Adapter */}
+        <section className="space-y-4">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">后端执行与 AI 接口</h2>
+          <div className="space-y-4">
+            <SettingRow
+              title="编译运行模式"
+              description="本地模式仅做词法与括号预检，不执行用例；接入后端服务后支持真实编译判题。"
+            >
               <SegmentedControl
                 aria-label="编译运行模式"
                 value={config.backend.mode}
-                onValueChange={(v) => updateBackend({ mode: v as 'local-browser' | 'api-server' })}
+                onValueChange={(v) => {
+                  const next = v as 'local-browser' | 'api-server'
+                  updateBackend({ mode: next })
+                  if (next === 'local-browser') setHealth(null)
+                }}
                 items={[
                   { value: 'local-browser', label: '本地静态预检' },
                   { value: 'api-server', label: '后端 API' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
             {config.backend.mode === 'api-server' && (
-              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="text-[var(--ink-2)]">API 地址</span>
-                <div className="flex items-center gap-2">
+              <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--bg)]/70 p-3.5">
+                <label htmlFor="cfg-api-url" className="block text-[12px] font-medium text-[var(--ink-2)]">
+                  编译服务地址
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
                   <Input
+                    id="cfg-api-url"
                     value={config.backend.apiBaseUrl}
-                    onChange={(e) => updateBackend({ apiBaseUrl: e.target.value })}
+                    onChange={(e) => {
+                      updateBackend({ apiBaseUrl: e.target.value })
+                      setHealth(null)
+                    }}
                     placeholder="http://127.0.0.1:3456"
-                    className="w-60 font-mono text-xs"
+                    className="max-w-xs flex-1 font-mono text-xs"
                   />
-                  <Button size="sm" variant="outline" loading={checkingHealth} onClick={testBackend}>
+                  <Button size="sm" variant="outline" loading={checkingHealth} onClick={() => void testBackend()}>
                     <Server className="h-3.5 w-3.5" />
-                    <span>测试</span>
+                    <span>检测连接</span>
                   </Button>
                 </div>
+                {health && (
+                  <p className={cn('text-[12px]', health.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]')}>
+                    {health.text}
+                  </p>
+                )}
               </div>
             )}
-            {healthText && <div className="py-2 text-[12px] text-[var(--muted)]">{healthText}</div>}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="font-medium text-[var(--ink)]">AI 接口</span>
+            <SettingRow
+              title="AI 代码分析"
+              description="配置 OpenAI 兼容接口后启用在线逐行走查；未配置 API Key 时使用本地规则分析。"
+            >
               <SegmentedControl
                 aria-label="AI 模式"
                 value={config.ai.provider}
                 onValueChange={(v) => updateAi({ provider: v as 'offline-heuristic' | 'openai-compatible' })}
                 items={[
-                  { value: 'offline-heuristic', label: '离线规则' },
+                  { value: 'offline-heuristic', label: '本地规则' },
                   { value: 'openai-compatible', label: 'OpenAI 兼容' },
                 ]}
               />
-            </div>
+            </SettingRow>
 
             {config.ai.provider === 'openai-compatible' && (
-              <div className="grid grid-cols-1 gap-2.5 py-3 sm:grid-cols-3">
-                <Input
-                  value={config.ai.baseUrl}
-                  onChange={(e) => updateAi({ baseUrl: e.target.value })}
-                  placeholder="Base URL"
-                  className="font-mono text-xs"
-                />
-                <Input
-                  value={config.ai.model}
-                  onChange={(e) => updateAi({ model: e.target.value })}
-                  placeholder="模型名（如 deepseek-chat）"
-                  className="font-mono text-xs"
-                />
-                <Input
-                  type="password"
-                  value={config.ai.apiKey}
-                  onChange={(e) => updateAi({ apiKey: e.target.value })}
-                  placeholder="API Key（仅存本机，不随导出外发）"
-                  className="font-mono text-xs"
-                />
+              <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-md)] bg-[var(--bg)]/70 p-3.5 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <label htmlFor="cfg-ai-url" className="block text-[12px] text-[var(--muted)]">
+                    接口地址 (Base URL)
+                  </label>
+                  <Input
+                    id="cfg-ai-url"
+                    value={config.ai.baseUrl}
+                    onChange={(e) => updateAi({ baseUrl: e.target.value })}
+                    placeholder="https://api.openai.com/v1"
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="cfg-ai-model" className="block text-[12px] text-[var(--muted)]">
+                    模型名称
+                  </label>
+                  <Input
+                    id="cfg-ai-model"
+                    value={config.ai.model}
+                    onChange={(e) => updateAi({ model: e.target.value })}
+                    placeholder="gpt-4o-mini"
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="cfg-ai-key" className="block text-[12px] text-[var(--muted)]">
+                    API Key（仅存本机）
+                  </label>
+                  <Input
+                    id="cfg-ai-key"
+                    type="password"
+                    value={config.ai.apiKey}
+                    onChange={(e) => updateAi({ apiKey: e.target.value })}
+                    placeholder="不会随配置导出外发"
+                    className="font-mono text-xs"
+                  />
+                </div>
               </div>
             )}
           </div>
         </section>
 
         {/* 5. Data & Shortcuts */}
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">数据备份</h2>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={handleExportAll}>
-                <Download className="h-3.5 w-3.5" />
-                <span>导出 JSON</span>
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => dataFileRef.current?.click()}>
-                <Upload className="h-3.5 w-3.5" />
-                <span>从 JSON 恢复</span>
-              </Button>
-              <Button size="sm" variant="danger" onClick={() => setConfirmReset(true)}>
-                重置示例数据
-              </Button>
-            </div>
+        <section className="space-y-4">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">数据与备份</h2>
+          <p className="text-[12.5px] text-[var(--muted)]">
+            全部题库、源码、画板与笔记存储在当前浏览器本地。可随时导出 JSON 存档或从备份恢复。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={handleExportAll}>
+              <Download className="h-3.5 w-3.5" />
+              <span>导出全量 JSON</span>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => dataFileRef.current?.click()}>
+              <Upload className="h-3.5 w-3.5" />
+              <span>从备份恢复</span>
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => setConfirmResetData(true)}>
+              重置本地数据
+            </Button>
           </div>
+        </section>
 
-          <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4 space-y-2.5">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">全局快捷键</h2>
-            <div className="divide-y divide-[var(--line)] text-[12.5px]">
-              {shortcuts.map((s) => (
-                <div key={s.keys} className="flex items-center justify-between py-1.5">
-                  <span className="text-[var(--ink-2)]">{s.desc}</span>
-                  <kbd className="rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--muted)]">
-                    {s.keys}
-                  </kbd>
-                </div>
-              ))}
-            </div>
+        <section className="space-y-3">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">快捷键</h2>
+          <div className="divide-y divide-[var(--line)] text-[13px]">
+            {SHORTCUTS.map((s) => (
+              <div key={s.keys} className="flex items-center justify-between gap-4 py-2">
+                <span className="text-[var(--ink-2)]">{s.desc}</span>
+                <kbd className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[11.5px] text-[var(--muted)]">
+                  {s.keys}
+                </kbd>
+              </div>
+            ))}
           </div>
         </section>
       </div>
@@ -517,31 +624,29 @@ export default function SettingsPage() {
       <input ref={dataFileRef} type="file" accept=".json" className="sr-only" onChange={handleImportAll} />
       <input ref={cfgFileRef} type="file" accept=".json" className="sr-only" onChange={handleImportConfigOnly} />
 
-      <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>确认重置示例数据</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <p className="text-[13px] text-[var(--ink-2)]">
-              将清空本地所有自行添加的题目、源码修改、画板和笔记，恢复到初始示例状态。确定继续吗？
-            </p>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirmReset(false)}>取消</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                resetDemo()
-                setConfirmReset(false)
-                setStatusMsg('已重置为初始示例数据')
-              }}
-            >
-              确认重置
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmResetConfig}
+        onOpenChange={setConfirmResetConfig}
+        title="恢复默认设置"
+        description="将重置外观、模块开关与导航顺序为默认值，你的题目、源码与笔记不受影响。"
+        confirmLabel="恢复默认"
+        onConfirm={() => {
+          resetConfig()
+          setNotice({ text: '已恢复默认设置', tone: 'ok' })
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmResetData}
+        onOpenChange={setConfirmResetData}
+        title="重置本地数据"
+        description="将清空当前浏览器中的所有题目修改、源码快照、画板与笔记，恢复到初始内置题目集。此操作无法撤销。"
+        confirmLabel="确认重置"
+        onConfirm={() => {
+          resetDemo()
+          setNotice({ text: '已重置本地工作区数据', tone: 'ok' })
+        }}
+      />
     </AppShell>
   )
 }

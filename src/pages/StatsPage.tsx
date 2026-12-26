@@ -1,23 +1,37 @@
 import { useMemo } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from 'recharts'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import AppShell from '../components/AppShell'
 import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
-import { Badge } from '../components/ui'
-import { useStore } from '../lib/store'
+import { Badge, EmptyState } from '../components/ui'
+import { useStoreShallow } from '../lib/store'
 import { cn } from '../lib/utils'
 
-const tabs = [
-  { to: '/stats', label: '总览与分布', key: 'overview' },
+const STATS_TABS = [
+  { to: '/stats', label: '概览与分布', key: 'overview' },
   { to: '/stats/review', label: '复习队列', key: 'review' },
-  { to: '/stats/history', label: '真实运行历史', key: 'history' },
+  { to: '/stats/history', label: '运行与操作记录', key: 'history' },
 ]
 
 export default function StatsPage() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { problems, notes, actionHistory, selectProblem } = useStore()
+  const { problems, notesCount, actionHistory, selectProblem } = useStoreShallow((s) => ({
+    problems: s.problems,
+    notesCount: s.notes.length,
+    actionHistory: s.actionHistory,
+    selectProblem: s.selectProblem,
+  }))
 
   const activeTab = pathname.startsWith('/stats/review')
     ? 'review'
@@ -29,11 +43,16 @@ export default function StatsPage() {
     const done = problems.filter((p) => p.status === '已完成').length
     const inProgress = problems.filter((p) => p.status === '进行中').length
     const review = problems.filter((p) => p.status === '需复习' || p.status === '错题').length
-    const totalAttempts = problems.reduce((s, p) => s + p.attempts, 0)
-    const allRuns = problems.flatMap((p) =>
-      p.runHistory.map((r) => ({ ...r, problemId: p.id, problemTitle: p.title })),
-    )
-    // 本地静态预检不执行用例，不得进入通过率分母
+
+    const allRuns = problems
+      .flatMap((p) => p.runHistory.map((r) => ({ ...r, problemId: p.id, problemTitle: p.title })))
+      .sort((a, b) => {
+        const ka = `${a.isoDate ?? '0000-00-00'} ${a.at}`
+        const kb = `${b.isoDate ?? '0000-00-00'} ${b.at}`
+        return kb.localeCompare(ka)
+      })
+
+    // 本地静态预检未执行用例，不计入通过率分母
     const verifiedRuns = allRuns.filter((r) => r.status !== 'skipped')
     const passedRuns = verifiedRuns.filter((r) => r.status === 'pass').length
     const passRate = verifiedRuns.length > 0 ? Math.round((passedRuns / verifiedRuns.length) * 100) : null
@@ -67,7 +86,6 @@ export default function StatsPage() {
       done,
       inProgress,
       review,
-      totalAttempts,
       allRuns,
       passRate,
       byDifficulty,
@@ -77,16 +95,20 @@ export default function StatsPage() {
     }
   }, [problems])
 
-  const reviewQueue = problems.filter((p) => p.status === '需复习' || p.status === '错题' || p.nextReview)
+  const reviewQueue = useMemo(
+    () => problems.filter((p) => p.status === '需复习' || p.status === '错题' || p.nextReview),
+    [problems],
+  )
 
   return (
     <ModuleGuard moduleId="stats">
       <AppShell>
         <PageHeader
-          title="学习统计"
+          title="统计"
+          description="按当前题库与已保存的运行记录实时汇总，不包含模拟数据。"
           tabs={
             <>
-              {tabs.map((t) => {
+              {STATS_TABS.map((t) => {
                 const isActive = activeTab === t.key
                 return (
                   <Link
@@ -94,9 +116,9 @@ export default function StatsPage() {
                     to={t.to}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'relative px-3 py-2 text-[12.5px] font-medium no-underline transition-colors',
+                      'relative px-2.5 py-2 text-[13px] font-medium no-underline transition-colors duration-[var(--m-in)]',
                       isActive
-                        ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
+                        ? 'text-[var(--ink)] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
                         : 'text-[var(--muted)] hover:text-[var(--ink)]',
                     )}
                   >
@@ -109,45 +131,49 @@ export default function StatsPage() {
         />
 
         {activeTab === 'overview' && (
-          <div className="space-y-5">
-            {/* Real KPI Strip */}
-            <div className="grid grid-cols-2 divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--muted)]">已完成</div>
-                <div className="mt-1 font-mono text-[20px] font-semibold num">
-                  {stats.done} <span className="text-[12px] font-normal text-[var(--muted)]">/ {problems.length}</span>
+          <div className="fc-section-stack">
+            {/* Clean 4-column flat KPI strip (uniform typography, responsive on mobile) */}
+            <section aria-label="核心统计" className="grid grid-cols-2 gap-6 py-1 sm:grid-cols-4">
+              <div>
+                <div className="text-[12px] text-[var(--muted)]">已完成题目</div>
+                <div className="mt-1 font-mono text-[22px] font-semibold text-[var(--ink)] num">
+                  {stats.done}{' '}
+                  <span className="text-[13px] font-normal text-[var(--muted)]">/ {problems.length}</span>
                 </div>
               </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--muted)]">进行中</div>
-                <div className="mt-1 font-mono text-[20px] font-semibold num">{stats.inProgress}</div>
+              <div>
+                <div className="text-[12px] text-[var(--muted)]">进行中 / 待复习</div>
+                <div className="mt-1 font-mono text-[22px] font-semibold text-[var(--ink)] num">
+                  {stats.inProgress}{' '}
+                  <span className="text-[13px] font-normal text-[var(--muted)]">/ {stats.review}</span>
+                </div>
               </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--muted)]">待复习 / 错题</div>
-                <div className="mt-1 font-mono text-[20px] font-semibold num">{stats.review}</div>
-              </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--muted)]">运行记录 / 通过率</div>
-                <div className="mt-1 font-mono text-[20px] font-semibold num">
+              <div>
+                <div className="text-[12px] text-[var(--muted)]">运行次数与通过率</div>
+                <div className="mt-1 font-mono text-[22px] font-semibold text-[var(--ink)] num">
                   {stats.allRuns.length}{' '}
-                  <span className="text-[12px] font-normal text-[var(--muted)]">
+                  <span className="text-[13px] font-normal text-[var(--muted)]">
                     ({stats.passRate !== null ? `${stats.passRate}%` : '—'})
                   </span>
                 </div>
               </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--muted)]">学习资产</div>
-                <div className="mt-1 font-mono text-[14px] font-semibold text-[var(--ink)] num">
-                  {stats.totalFiles} 文件 · {stats.totalBoards} 板 · {notes.length} 笔记
+              <div>
+                <div className="text-[12px] text-[var(--muted)]">文件 / 画板 / 笔记</div>
+                <div className="mt-1 font-mono text-[22px] font-semibold text-[var(--ink)] num">
+                  {stats.totalFiles}
+                  <span className="mx-1 text-[13px] font-normal text-[var(--faint)]">/</span>
+                  {stats.totalBoards}
+                  <span className="mx-1 text-[13px] font-normal text-[var(--faint)]">/</span>
+                  {notesCount}
                 </div>
               </div>
-            </div>
+            </section>
 
-            {/* Recharts Charts */}
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
-                <h2 className="mb-3 text-[13.5px] font-semibold text-[var(--ink)]">难度覆盖分布</h2>
-                <div className="h-[240px] w-full">
+            {/* Recharts Charts — flat background panels without nested borders */}
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+              <section className="space-y-3">
+                <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">难度分布</h2>
+                <div className="h-[250px] w-full rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-3">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={stats.byDifficulty} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
@@ -162,21 +188,20 @@ export default function StatsPage() {
                           color: 'var(--ink)',
                         }}
                       />
-                      <Bar dataKey="已完成" stackId="a" fill="var(--accent)" radius={[0, 0, 4, 4]} />
-                      <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} />
+                      <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--muted)' }} />
+                      <Bar dataKey="已完成" stackId="a" fill="var(--accent)" maxBarSize={40} />
+                      <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} maxBarSize={40} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </section>
 
-              <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
-                <h2 className="mb-3 text-[13.5px] font-semibold text-[var(--ink)]">高频标签题量分布</h2>
+              <section className="space-y-3">
+                <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">高频标签题量</h2>
                 {stats.byTag.length === 0 ? (
-                  <div className="flex h-[240px] items-center justify-center text-[12.5px] text-[var(--muted)]">
-                    暂无标签数据
-                  </div>
+                  <EmptyState title="暂无标签数据" className="h-[250px] rounded-[var(--radius-lg)] bg-[var(--bg)]/60" />
                 ) : (
-                  <div className="h-[240px] w-full">
+                  <div className="h-[250px] w-full rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-3">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={stats.byTag} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
@@ -191,8 +216,9 @@ export default function StatsPage() {
                             color: 'var(--ink)',
                           }}
                         />
-                        <Bar dataKey="已完成" stackId="a" fill="var(--accent)" radius={[0, 0, 4, 4]} />
-                        <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} />
+                        <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--muted)' }} />
+                        <Bar dataKey="已完成" stackId="a" fill="var(--accent)" maxBarSize={32} />
+                        <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} maxBarSize={32} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -203,21 +229,21 @@ export default function StatsPage() {
         )}
 
         {activeTab === 'review' && (
-          <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
+          <div>
             {reviewQueue.length === 0 ? (
-              <p className="py-12 text-center text-[13px] text-[var(--muted)]">目前没有标记为需复习或错题的题目。</p>
+              <EmptyState title="暂无待复习题目" description="在题库中把题目状态标为「需复习」或「错题」后会出现在这里。" />
             ) : (
               <div className="divide-y divide-[var(--line)]">
                 {reviewQueue.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div key={p.id} className="fc-row-pad flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[12px] text-[var(--muted)]">#{p.id}</span>
+                        <span className="font-mono text-[12px] text-[var(--muted)] num">#{p.id}</span>
                         <span className="font-medium text-[var(--ink)]">{p.title}</span>
                         <Badge tone="warn">{p.status}</Badge>
                       </div>
-                      <p className="mt-0.5 text-[12px] text-[var(--muted)]">
-                        {p.reviewReason ?? p.nextReview ?? '建议重做关键边界用例'}
+                      <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">
+                        {p.reviewReason ?? p.nextReview ?? '建议重点复查边界用例与复杂度'}
                       </p>
                     </div>
                     <button
@@ -228,7 +254,7 @@ export default function StatsPage() {
                       }}
                       className="shrink-0 text-[12.5px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer"
                     >
-                      去重做 →
+                      打开编码台
                     </button>
                   </div>
                 ))}
@@ -238,48 +264,67 @@ export default function StatsPage() {
         )}
 
         {activeTab === 'history' && (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
-              <h2 className="mb-3 text-[14px] font-semibold text-[var(--ink)]">运行评测流水</h2>
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+            <section className="space-y-3">
+              <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">运行记录</h2>
               {stats.allRuns.length === 0 ? (
-                <p className="py-8 text-center text-[12.5px] text-[var(--muted)]">暂无运行记录。</p>
+                <EmptyState title="暂无运行记录" description="在编码台运行代码后会自动记录在这里。" className="py-8" />
               ) : (
                 <div className="divide-y divide-[var(--line)]">
                   {stats.allRuns.slice(0, 15).map((r) => (
-                    <div key={r.id} className="flex items-center justify-between py-2 text-[12.5px]">
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        selectProblem(r.problemId)
+                        navigate(`/workspace/${r.problemId}`)
+                      }}
+                      className="fc-row-pad flex w-full items-center justify-between gap-3 text-left text-[13px] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
+                    >
                       <div className="min-w-0">
                         <div className="truncate font-medium text-[var(--ink)]">
-                          #{r.problemId} {r.problemTitle}
+                          <span className="mr-1.5 font-mono text-[12px] text-[var(--muted)] num">#{r.problemId}</span>
+                          {r.problemTitle}
                         </div>
-                        <div className="text-[11px] text-[var(--muted)]">
-                          {r.isoDate ? `${r.isoDate} ` : ''}{r.at} · {r.ms} ms · {r.mem}
+                        <div className="text-[11.5px] text-[var(--muted)] num">
+                          {r.isoDate ? `${r.isoDate} ` : ''}
+                          {r.at}
+                          {r.ms > 0 ? ` · ${r.ms} ms` : ''}
+                          {r.mem !== '—' ? ` · ${r.mem}` : ''}
                         </div>
                       </div>
-                      <Badge
-                        tone={r.status === 'pass' ? 'ok' : r.status === 'skipped' ? 'outline' : 'bad'}
-                      >
+                      <Badge tone={r.status === 'pass' ? 'ok' : r.status === 'skipped' ? 'outline' : 'bad'}>
                         {r.status === 'compile_error'
-                          ? '编译错误'
+                          ? '编译失败'
                           : r.status === 'skipped'
-                            ? '未验证'
+                            ? '未执行'
                             : `${r.passed}/${r.total}`}
                       </Badge>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
             </section>
 
-            <section className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
-              <h2 className="mb-3 text-[14px] font-semibold text-[var(--ink)]">操作历史</h2>
-              <div className="divide-y divide-[var(--line)]">
-                {actionHistory.map((act) => (
-                  <div key={act.id} className="flex items-center justify-between py-2 text-[12.5px]">
-                    <span className="truncate text-[var(--ink-2)]">{act.label}</span>
-                    <span className="shrink-0 font-mono text-[11px] text-[var(--faint)] num">{act.at}</span>
-                  </div>
-                ))}
-              </div>
+            <section className="space-y-3">
+              <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">操作记录</h2>
+              {actionHistory.length === 0 ? (
+                <EmptyState title="暂无操作记录" className="py-8" />
+              ) : (
+                <div className="divide-y divide-[var(--line)]">
+                  {actionHistory.map((act) => (
+                    <button
+                      key={act.id}
+                      type="button"
+                      onClick={() => navigate(act.route || '/overview')}
+                      className="fc-row-pad flex w-full items-center justify-between gap-3 text-left text-[13px] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
+                    >
+                      <span className="truncate text-[var(--ink-2)]">{act.label}</span>
+                      <span className="shrink-0 font-mono text-[11.5px] text-[var(--faint)] num">{act.at}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}

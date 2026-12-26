@@ -2,55 +2,44 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Fuse from 'fuse.js'
 import { Check, Code2, FolderPlus, PenTool, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import AppShell from '../components/AppShell'
 import MarkdownView from '../components/MarkdownView'
 import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
+import { AddSolutionDialog, EditProblemDialog, ImportProblemDialog } from '../components/problems/ProblemModals'
 import {
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
+  EmptyState,
   Input,
   SearchInput,
   Select,
-  Tabs,
-  TabsList,
-  TabsTrigger,
+  UnderlineTabBar,
 } from '../components/ui'
-import type { Difficulty, ProblemStatus } from '../lib/data'
-import { useStore } from '../lib/store'
+import { isModuleEnabled } from '../core/config'
+import { useStoreShallow } from '../lib/store'
 import { cn } from '../lib/utils'
+import { useConfigStore } from '../stores/useConfigStore'
+import type { ProblemStatus } from '../types/domain'
 
 type ViewTab = 'all' | 'lists' | 'batch'
-type ImportMode = 'manual' | 'smart' | 'markdown'
 
-const statusOptions: ProblemStatus[] = ['待做', '进行中', '已完成', '错题', '需复习']
-const topicWords = ['数组', '字符串', '链表', '树', '图', '哈希表', '双指针', '滑动窗口', '二分', '动态规划', '贪心', '排序', '堆', '栈', '队列']
-
-function parseMarkdownProblem(md: string) {
-  const lines = md.split('\n').map((l) => l.trim())
-  const h1 = lines.find((l) => l.startsWith('#'))?.replace(/^#+\s*/, '') ?? ''
-  const inLine = lines.find((l) => /输入[:：]/.test(l))?.replace(/^.*?输入[:：]\s*/, '') ?? ''
-  const outLine = lines.find((l) => /输出[:：]/.test(l))?.replace(/^.*?输出[:：]\s*/, '') ?? ''
-  const body = lines.filter((l) => l && !l.startsWith('#')).join('\n')
-  return {
-    title: h1 || lines[0] || 'Markdown 导入题',
-    statement: body || md,
-    sampleIn: inLine,
-    sampleOut: outLine,
-  }
-}
+const STATUS_OPTIONS: ProblemStatus[] = ['待做', '进行中', '已完成', '错题', '需复习']
 
 export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
   const { slug, name: listParam } = useParams()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+
+  const { canvasEnabled, notesEnabled } = useConfigStore(
+    useShallow((s) => ({
+      canvasEnabled: isModuleEnabled(s.config, 'tool-canvas'),
+      notesEnabled: isModuleEnabled(s.config, 'notes'),
+    })),
+  )
 
   const {
     problems,
@@ -63,16 +52,35 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
     addProblem,
     updateProblem,
     deleteProblem,
+    batchDeleteProblems,
     toggleProblemStar,
     updateProblemStatus,
+    batchUpdateProblemStatus,
     addSolution,
     addCollection,
-  } = useStore()
+  } = useStoreShallow((s) => ({
+    problems: s.problems,
+    notes: s.notes,
+    collections: s.collections,
+    activeProblemId: s.activeProblemId,
+    selectProblem: s.selectProblem,
+    setActiveBoard: s.setActiveBoard,
+    setShowCanvas: s.setShowCanvas,
+    addProblem: s.addProblem,
+    updateProblem: s.updateProblem,
+    deleteProblem: s.deleteProblem,
+    batchDeleteProblems: s.batchDeleteProblems,
+    toggleProblemStar: s.toggleProblemStar,
+    updateProblemStatus: s.updateProblemStatus,
+    batchUpdateProblemStatus: s.batchUpdateProblemStatus,
+    addSolution: s.addSolution,
+    addCollection: s.addCollection,
+  }))
 
-  const resolvedInitialTab: ViewTab =
+  const routeTab: ViewTab =
     initialTab ?? (pathname.startsWith('/lists') ? 'lists' : pathname.startsWith('/manage') ? 'batch' : 'all')
 
-  const [viewTab, setViewTab] = useState<ViewTab>(resolvedInitialTab)
+  const [viewTab, setViewTab] = useState<ViewTab>(routeTab)
   const [collectionFilter, setCollectionFilter] = useState(listParam ? decodeURIComponent(listParam) : '全部')
   const [statusFilter, setStatusFilter] = useState('全部')
   const [diffFilter, setDiffFilter] = useState('all')
@@ -80,46 +88,27 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
   const [selectedId, setSelectedId] = useState(activeProblemId)
   const [solutionIdx, setSolutionIdx] = useState(0)
 
-  // Batch manage state
   const [pickedIds, setPickedIds] = useState<string[]>([])
   const [batchStatus, setBatchStatus] = useState<ProblemStatus>('已完成')
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false)
+  const [confirmDeleteSelected, setConfirmDeleteSelected] = useState(false)
 
-  // Collection create
   const [newColName, setNewColName] = useState('')
   const [addingCol, setAddingCol] = useState(false)
-
-  // Inline edit dialog
-  const [editing, setEditing] = useState(false)
-  const [editTitle, setEditTitle] = useState('')
-  const [editSource, setEditSource] = useState('')
-  const [editStmt, setEditStmt] = useState('')
-  const [editIo, setEditIo] = useState('')
-  const [editIdea, setEditIdea] = useState('')
-
-  // Add solution dialog
-  const [addingSol, setAddingSol] = useState(false)
-  const [solTitle, setSolTitle] = useState('')
-  const [solTime, setSolTime] = useState('O(n)')
-  const [solSpace, setSolSpace] = useState('O(n)')
-  const [solCode, setSolCode] = useState('')
-
-  // Import modal
   const [importOpen, setImportOpen] = useState(false)
-  const [importMode, setImportMode] = useState<ImportMode>('manual')
-  const [impTitle, setImpTitle] = useState('')
-  const [impSource, setImpSource] = useState('自定义')
-  const [impDiff, setImpDiff] = useState<Difficulty>('中等')
-  const [impTags, setImpTags] = useState('数组, 哈希表')
-  const [impStmt, setImpStmt] = useState('')
-  const [impIn, setImpIn] = useState('')
-  const [impOut, setImpOut] = useState('')
-  const [impMd, setImpMd] = useState('# 合并区间\n给定若干区间，请合并所有重叠区间。\n输入：[[1,3],[2,6]]\n输出：[[1,6]]')
-  const [impRaw, setImpRaw] = useState('')
-  const [impError, setImpError] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [addingSol, setAddingSol] = useState(false)
 
   useEffect(() => {
-    if (initialTab) setViewTab(initialTab)
-  }, [initialTab])
+    setViewTab(routeTab)
+  }, [routeTab])
+
+  useEffect(() => {
+    if (listParam) {
+      setCollectionFilter(decodeURIComponent(listParam))
+      setViewTab('all')
+    }
+  }, [listParam])
 
   useEffect(() => {
     if (slug) {
@@ -135,8 +124,18 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
     }
   }, [searchParams, setSearchParams])
 
+  const fuse = useMemo(
+    () =>
+      new Fuse(problems, {
+        keys: ['title', 'id', 'source', 'statement', 'tags'],
+        threshold: 0.36,
+      }),
+    [problems],
+  )
+
   const filtered = useMemo(() => {
-    let base = problems.filter((p) => {
+    const base = query.trim() ? fuse.search(query.trim()).map((r) => r.item) : problems
+    return base.filter((p) => {
       if (collectionFilter === '收藏夹' && !p.starred && !p.collections.includes('收藏夹')) return false
       if (collectionFilter !== '全部' && collectionFilter !== '收藏夹' && !p.collections.includes(collectionFilter)) {
         return false
@@ -145,107 +144,22 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
       if (diffFilter !== 'all' && p.difficulty !== diffFilter) return false
       return true
     })
-    if (query.trim()) {
-      const fuse = new Fuse(base, {
-        keys: ['title', 'id', 'source', 'statement', 'tags'],
-        threshold: 0.36,
-      })
-      base = fuse.search(query.trim()).map((r) => r.item)
-    }
-    return base
-  }, [problems, collectionFilter, statusFilter, diffFilter, query])
+  }, [problems, fuse, collectionFilter, statusFilter, diffFilter, query])
 
   const selected = problems.find((p) => p.id === selectedId) ?? filtered[0] ?? problems[0]
-  const linkedNotes = useMemo(() => notes.filter((n) => n.problemId === selected.id), [notes, selected.id])
+  const linkedNotes = useMemo(
+    () => (notesEnabled ? notes.filter((n) => n.problemId === selected.id) : []),
+    [notes, notesEnabled, selected.id],
+  )
 
-  const openEdit = () => {
-    setEditTitle(selected.title)
-    setEditSource(selected.source)
-    setEditStmt(selected.statement)
-    setEditIo(selected.ioSpec)
-    setEditIdea(selected.ideaNote)
-    setEditing(true)
-  }
+  const hasFilter =
+    collectionFilter !== '全部' || statusFilter !== '全部' || diffFilter !== 'all' || query.trim().length > 0
 
-  const saveEdit = () => {
-    updateProblem(selected.id, {
-      title: editTitle.trim() || selected.title,
-      source: editSource.trim() || selected.source,
-      statement: editStmt.trim() || selected.statement,
-      ioSpec: editIo.trim() || selected.ioSpec,
-      ideaNote: editIdea.trim(),
-    })
-    setEditing(false)
-  }
-
-  const handleImport = () => {
-    const tags = impTags
-      .split(/[,，\s]+/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-
-    if (importMode === 'smart') {
-      const raw = impRaw.trim()
-      if (!raw) {
-        setImpError('请先粘贴题目文本')
-        return
-      }
-      const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean)
-      const title = lines[0]?.replace(/^#+\s*/, '').slice(0, 60) || '未命名题目'
-      const sampleIn = raw.match(/(?:输入|输入样例|Sample Input)\s*[:：]?\s*([^\n]+)/i)?.[1] ?? ''
-      const sampleOut = raw.match(/(?:输出|输出样例|Sample Output)\s*[:：]?\s*([^\n]+)/i)?.[1] ?? ''
-      const detected = topicWords.filter((w) => raw.includes(w))
-      const created = addProblem({
-        title,
-        difficulty: impDiff,
-        tags: detected.length ? detected : tags,
-        source: '智能拆解',
-        statement: lines.slice(1).join('\n') || raw,
-        sampleInput: sampleIn.trim(),
-        sampleOutput: sampleOut.trim(),
-      })
-      setSelectedId(created.id)
-      setImportOpen(false)
-      setImpRaw('')
-      setImpError('')
-      return
-    }
-
-    if (importMode === 'markdown') {
-      const parsed = parseMarkdownProblem(impMd)
-      const created = addProblem({
-        title: parsed.title,
-        difficulty: impDiff,
-        tags,
-        source: 'Markdown 导入',
-        statement: parsed.statement,
-        sampleInput: parsed.sampleIn,
-        sampleOutput: parsed.sampleOut,
-      })
-      setSelectedId(created.id)
-      setImportOpen(false)
-      setImpError('')
-      return
-    }
-
-    if (!impTitle.trim()) {
-      setImpError('请输入题目标题')
-      return
-    }
-    const created = addProblem({
-      title: impTitle.trim(),
-      difficulty: impDiff,
-      tags,
-      source: impSource.trim() || '自定义',
-      statement: impStmt.trim(),
-      sampleInput: impIn.trim(),
-      sampleOutput: impOut.trim(),
-    })
-    setSelectedId(created.id)
-    setImportOpen(false)
-    setImpTitle('')
-    setImpStmt('')
-    setImpError('')
+  const resetFilters = () => {
+    setCollectionFilter('全部')
+    setStatusFilter('全部')
+    setDiffFilter('all')
+    setQuery('')
   }
 
   return (
@@ -254,47 +168,38 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
         <PageHeader
           title="题库"
           actions={
-            <Button size="sm" variant="primary" onClick={() => { setImpError(''); setImportOpen(true) }}>
+            <Button size="sm" variant="primary" onClick={() => setImportOpen(true)}>
               <Plus className="h-3.5 w-3.5" />
-              <span>导入 / 新建题目</span>
+              <span>新建题目</span>
             </Button>
           }
           tabs={
-            <>
-              {([
-                ['all', '全部题目'],
-                ['lists', `题单集合 (${collections.length})`],
-                ['batch', '批量管理'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setViewTab(key)}
-                  className={cn(
-                    'relative px-3 py-2 text-[12.5px] font-medium transition-colors cursor-pointer',
-                    viewTab === key
-                      ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </>
+            <UnderlineTabBar
+              aria-label="题库视图"
+              value={viewTab}
+              onValueChange={(next) => {
+                setViewTab(next)
+                navigate(next === 'lists' ? '/lists' : next === 'batch' ? '/manage' : '/problems', { replace: true })
+              }}
+              items={[
+                { value: 'all', label: '全部题目', count: problems.length },
+                { value: 'lists', label: '题单', count: collections.length },
+                { value: 'batch', label: '批量管理' },
+              ]}
+            />
           }
         />
 
-        {/* Tab 1: All Problems + Split Detail */}
+        {/* Tab 1: Problem Index & Detail */}
         {viewTab === 'all' && (
-          <div className="space-y-4">
-            {/* Compact Filter Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <SearchInput
                   value={query}
                   onValueChange={setQuery}
                   placeholder="搜索题号、标题、题面或标签…"
-                  className="w-64"
+                  className="w-60 sm:w-64"
                 />
                 <Select
                   aria-label="按题单筛选"
@@ -311,7 +216,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   onValueChange={setStatusFilter}
                   items={[
                     { value: '全部', label: '全部状态' },
-                    ...statusOptions.map((s) => ({ value: s, label: s })),
+                    ...STATUS_OPTIONS.map((s) => ({ value: s, label: s })),
                   ]}
                 />
                 <Select
@@ -329,79 +234,89 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
               <span className="font-mono text-[12px] text-[var(--muted)] num">命中 {filtered.length} 题</span>
             </div>
 
-            {/* Split List & Detail */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(320px,0.88fr)_minmax(0,1.2fr)]">
-              {/* List */}
+            <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(310px,0.85fr)_minmax(0,1.25fr)]">
+              {/* Left List (decluttered rows: no 4-badge stacking, keyboard-accessible buttons) */}
               <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
-                <div className="space-y-0.5">
-                  {filtered.map((p) => {
-                    const active = p.id === selected.id
-                    return (
-                      <div
-                        key={p.id}
-                        onClick={() => {
-                          setSelectedId(p.id)
-                          setSolutionIdx(0)
-                        }}
-                        className={cn(
-                          'flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5 transition-colors',
-                          active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
-                        )}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[11.5px] text-[var(--muted)] num">#{p.id}</span>
-                            <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">{p.title}</span>
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted)]">
-                            <span>{p.source}</span>
-                            <span>·</span>
-                            <span>{p.status}</span>
-                            {p.tags.slice(0, 3).map((t) => (
-                              <Badge key={t} tone="outline" className="text-[10.5px]">
-                                {t}
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Badge tone={p.difficulty === '简单' ? 'ok' : p.difficulty === '中等' ? 'warn' : 'bad'}>
-                            {p.difficulty}
-                          </Badge>
+                {filtered.length === 0 ? (
+                  <EmptyState
+                    title="没有匹配的题目"
+                    description="尝试修改搜索词或清空筛选条件。"
+                    action={
+                      hasFilter ? (
+                        <Button size="xs" variant="outline" onClick={resetFilters}>
+                          清空筛选
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <div className="space-y-0.5">
+                    {filtered.map((p) => {
+                      const active = p.id === selected.id
+                      return (
+                        <div
+                          key={p.id}
+                          className={cn(
+                            'flex items-center justify-between gap-2 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors duration-[var(--m-in)]',
+                            active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
+                          )}
+                        >
                           <button
                             type="button"
-                            aria-label={p.starred ? `取消收藏 ${p.title}` : `收藏 ${p.title}`}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              toggleProblemStar(p.id)
+                            onClick={() => {
+                              setSelectedId(p.id)
+                              setSolutionIdx(0)
                             }}
-                            className="text-[var(--muted)] hover:text-[var(--warn)] cursor-pointer"
+                            className="min-w-0 flex-1 text-left cursor-pointer"
                           >
-                            <Star className={cn('h-3.5 w-3.5', p.starred && 'fill-[var(--warn)] text-[var(--warn)]')} />
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-[11.5px] text-[var(--muted)] num">#{p.id}</span>
+                              <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">{p.title}</span>
+                            </div>
+                            <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">
+                              {p.source} · {p.status}
+                              {p.tags.length > 0 ? ` · ${p.tags.slice(0, 2).join(' / ')}` : ''}
+                            </div>
                           </button>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Badge tone={p.difficulty === '简单' ? 'ok' : p.difficulty === '中等' ? 'warn' : 'bad'}>
+                              {p.difficulty}
+                            </Badge>
+                            <button
+                              type="button"
+                              aria-label={p.starred ? `取消收藏 ${p.title}` : `收藏 ${p.title}`}
+                              onClick={() => toggleProblemStar(p.id)}
+                              className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-3)] hover:text-[var(--warn)] cursor-pointer"
+                            >
+                              <Star className={cn('h-3.5 w-3.5', p.starred && 'fill-[var(--warn)] text-[var(--warn)]')} />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    )
-                  })}
-                  {filtered.length === 0 && (
-                    <div className="py-10 text-center text-[13px] text-[var(--muted)]">没有匹配的题目</div>
-                  )}
-                </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
-              {/* Detail Panel */}
-              <section className="min-w-0 space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--line)] pb-3">
+              {/* Right Detail Panel */}
+              <article className="min-w-0 space-y-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
-                      <span className="font-mono">#{selected.id}</span>
+                      <span className="font-mono num">#{selected.id}</span>
                       <span>·</span>
                       <span>{selected.source}</span>
                       <Badge tone={selected.difficulty === '简单' ? 'ok' : selected.difficulty === '中等' ? 'warn' : 'bad'}>
                         {selected.difficulty}
                       </Badge>
                     </div>
-                    <h2 className="mt-1 text-[17px] font-semibold text-[var(--ink)]">{selected.title}</h2>
+                    <h2 className="mt-1.5 text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                      {selected.title}
+                    </h2>
+                    {selected.tags.length > 0 && (
+                      <p className="mt-1 text-[12px] text-[var(--muted)]">{selected.tags.join(' · ')}</p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -410,9 +325,9 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                       size="xs"
                       value={selected.status}
                       onValueChange={(v) => updateProblemStatus(selected.id, v as ProblemStatus)}
-                      items={statusOptions.map((s) => ({ value: s, label: s }))}
+                      items={STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
                     />
-                    <Button size="icon-sm" variant="ghost" aria-label="编辑题目" onClick={openEdit}>
+                    <Button size="icon-sm" variant="ghost" aria-label="编辑题目" onClick={() => setEditing(true)}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
                     {problems.length > 1 && (
@@ -420,7 +335,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                         size="icon-sm"
                         variant="ghost"
                         aria-label="删除题目"
-                        onClick={() => deleteProblem(selected.id)}
+                        onClick={() => setConfirmDeleteSelected(true)}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
                       </Button>
@@ -440,10 +355,10 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     <Code2 className="h-3.5 w-3.5" />
                     <span>在编码台打开</span>
                   </Button>
-                  {selected.boards[0] && (
+                  {canvasEnabled && selected.boards[0] && (
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => {
                         selectProblem(selected.id)
                         setActiveBoard(selected.id, selected.boards[0].id)
@@ -457,91 +372,100 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <h3 className="text-[12px] font-medium text-[var(--muted)]">题面描述</h3>
                   <MarkdownView content={selected.statement} />
-                  <p className="text-[12px] text-[var(--muted)]">{selected.ioSpec}</p>
+                  {selected.ioSpec && <p className="text-[12.5px] text-[var(--muted)]">{selected.ioSpec}</p>}
                 </div>
 
                 {selected.samples.length > 0 && (
-                  <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
+                  <div className="space-y-2">
                     <h3 className="text-[12px] font-medium text-[var(--muted)]">样例</h3>
-                    {selected.samples.map((s, i) => (
-                      <div key={i} className="rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 font-mono text-[12px]">
-                        <div>输入: {s.input}</div>
-                        <div>输出: {s.output}</div>
-                      </div>
-                    ))}
+                    <div className="space-y-2">
+                      {selected.samples.map((s, i) => (
+                        <div key={i} className="rounded-[var(--radius-md)] bg-[var(--bg)] px-3 py-2.5 font-mono text-[12px]">
+                          <div>
+                            <span className="text-[var(--muted)]">输入：</span>
+                            {s.input}
+                          </div>
+                          <div className="mt-0.5">
+                            <span className="text-[var(--muted)]">输出：</span>
+                            {s.output}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
-                <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h3 className="text-[12px] font-medium text-[var(--muted)]">
-                      多解法存档 ({selected.solutions.length})
+                      解法存档（<span className="num">{selected.solutions.length}</span>）
                     </h3>
                     <Button size="xs" variant="ghost" onClick={() => setAddingSol(true)}>
                       <Plus className="h-3 w-3" />
-                      <span>记入解法</span>
+                      <span>记录解法</span>
                     </Button>
                   </div>
                   {selected.solutions.length > 0 ? (
                     <div className="space-y-2">
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {selected.solutions.map((sol, idx) => (
                           <button
                             key={sol.id}
                             type="button"
                             onClick={() => setSolutionIdx(idx)}
                             className={cn(
-                              'rounded-[var(--radius-sm)] border px-2 py-1 text-[11.5px] cursor-pointer',
+                              'rounded-[var(--radius-sm)] px-2.5 py-1 text-[12px] transition-colors duration-[var(--m-in)] cursor-pointer',
                               solutionIdx === idx
-                                ? 'border-[var(--ink)] bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                                : 'border-[var(--line)] text-[var(--muted)]',
+                                ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                                : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--ink)]',
                             )}
                           >
-                            {sol.title} ({sol.time})
+                            {sol.title} · {sol.time}
                           </button>
                         ))}
                       </div>
                       {selected.solutions[solutionIdx] && (
-                        <pre className="max-w-full overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-3 font-mono text-[12px] text-[var(--ink-2)]">
+                        <pre className="m-0 max-w-full overflow-x-auto rounded-[var(--radius-md)] bg-[var(--bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--ink-2)]">
                           {selected.solutions[solutionIdx].code}
                         </pre>
                       )}
                     </div>
                   ) : (
-                    <p className="text-[12px] text-[var(--faint)]">暂无解法存档。</p>
+                    <p className="text-[12.5px] text-[var(--faint)]">暂无解法存档。</p>
                   )}
                 </div>
 
                 {linkedNotes.length > 0 && (
-                  <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
+                  <div className="space-y-2">
                     <h3 className="text-[12px] font-medium text-[var(--muted)]">关联笔记</h3>
-                    <div className="space-y-1">
+                    <div className="divide-y divide-[var(--line)]">
                       {linkedNotes.map((n) => (
                         <button
                           key={n.id}
                           type="button"
                           onClick={() => navigate(`/notes/${n.id}`)}
-                          className="flex w-full items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] px-2.5 py-1.5 text-[12px] text-left hover:bg-[var(--surface-2)] cursor-pointer"
+                          className="flex w-full items-center justify-between py-2 text-left text-[13px] transition-colors duration-[var(--m-in)] hover:text-[var(--accent-ink)] cursor-pointer"
                         >
-                          <span>{n.title}</span>
-                          <Badge tone="outline">{n.category}</Badge>
+                          <span className="truncate font-medium">{n.title}</span>
+                          <span className="shrink-0 text-[12px] text-[var(--muted)]">{n.category}</span>
                         </button>
                       ))}
                     </div>
                   </div>
                 )}
-              </section>
+              </article>
             </div>
           </div>
         )}
 
         {/* Tab 2: Collections / Lists */}
         {viewTab === 'lists' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-end">
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13px] text-[var(--muted)]">按主题或复盘阶段整理题单，点击即可筛选对应题目。</p>
               <Button size="sm" variant="outline" onClick={() => setAddingCol((v) => !v)}>
                 <FolderPlus className="h-3.5 w-3.5" />
                 <span>新建题单</span>
@@ -554,7 +478,15 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   value={newColName}
                   onChange={(e) => setNewColName(e.target.value)}
                   placeholder="题单名称（如：图论专项）"
+                  aria-label="新题单名称"
                   autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newColName.trim()) {
+                      addCollection(newColName)
+                      setNewColName('')
+                      setAddingCol(false)
+                    }
+                  }}
                 />
                 <Button
                   size="sm"
@@ -570,7 +502,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {collections.map((col) => {
                 const members = problems.filter((p) =>
                   col === '收藏夹' ? p.starred || p.collections.includes(col) : p.collections.includes(col),
@@ -584,14 +516,17 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                     onClick={() => {
                       setCollectionFilter(col)
                       setViewTab('all')
+                      navigate(`/lists/${encodeURIComponent(col)}`, { replace: true })
                     }}
-                    className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4 text-left transition-colors hover:border-[var(--line-2)] cursor-pointer"
+                    className="rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4 text-left transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] cursor-pointer"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[var(--ink)]">{col}</span>
-                      <span className="font-mono text-[12px] text-[var(--muted)] num">{done}/{members.length}</span>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[14px] font-semibold text-[var(--ink)]">{col}</span>
+                      <span className="font-mono text-[12px] text-[var(--muted)] num">
+                        {done}/{members.length}
+                      </span>
                     </div>
-                    <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+                    <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-3)]">
                       <div className="h-full bg-[var(--accent)]" style={{ width: `${pct}%` }} />
                     </div>
                   </button>
@@ -603,23 +538,34 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
 
         {/* Tab 3: Batch Manage */}
         {viewTab === 'batch' && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5">
-              <span className="font-mono text-[12.5px] text-[var(--ink)] num">已勾选 {pickedIds.length} 题</span>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--bg)]/70 px-3.5 py-2.5">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[12.5px] text-[var(--ink)] num">已勾选 {pickedIds.length} 题</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPickedIds(pickedIds.length === problems.length ? [] : problems.map((p) => p.id))
+                  }
+                  className="text-[12px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  {pickedIds.length === problems.length ? '取消全选' : '全选'}
+                </button>
+              </div>
               <div className="flex items-center gap-2">
                 <Select
                   aria-label="批量修改目标状态"
                   size="xs"
                   value={batchStatus}
                   onValueChange={(v) => setBatchStatus(v as ProblemStatus)}
-                  items={statusOptions.map((s) => ({ value: s, label: s }))}
+                  items={STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
                 />
                 <Button
                   size="xs"
                   variant="primary"
                   disabled={!pickedIds.length}
                   onClick={() => {
-                    pickedIds.forEach((id) => updateProblem(id, { status: batchStatus }))
+                    batchUpdateProblemStatus(pickedIds, batchStatus)
                     setPickedIds([])
                   }}
                 >
@@ -629,205 +575,96 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                   size="xs"
                   variant="danger"
                   disabled={!pickedIds.length || pickedIds.length >= problems.length}
-                  onClick={() => {
-                    pickedIds.forEach((id) => deleteProblem(id))
-                    setPickedIds([])
-                  }}
+                  onClick={() => setConfirmBatchDelete(true)}
                 >
                   批量删除
                 </Button>
               </div>
             </div>
 
-            <div className="divide-y divide-[var(--line)] rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)]">
+            <div className="divide-y divide-[var(--line)]">
               {problems.map((p) => {
                 const checked = pickedIds.includes(p.id)
                 return (
-                  <label
+                  <div
                     key={p.id}
-                    className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-[13px] hover:bg-[var(--surface-2)]/50"
+                    className="fc-row-pad flex items-center justify-between gap-3 text-[13.5px] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45"
                   >
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={checked}
-                        onClick={() =>
-                          setPickedIds((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))
-                        }
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      onClick={() =>
+                        setPickedIds((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))
+                      }
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
+                    >
+                      <span
                         className={cn(
-                          'flex h-4 w-4 items-center justify-center rounded-[4px] border cursor-pointer',
+                          'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors duration-[var(--m-in)]',
                           checked
                             ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
                             : 'border-[var(--line-2)]',
                         )}
                       >
                         {checked && <Check className="h-3 w-3" />}
-                      </button>
-                      <span className="font-mono text-[12px] text-[var(--muted)]">#{p.id}</span>
-                      <span className="font-medium text-[var(--ink)]">{p.title}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone="outline">{p.status}</Badge>
+                      </span>
+                      <span className="font-mono text-[12px] text-[var(--muted)] num">#{p.id}</span>
+                      <span className="truncate font-medium text-[var(--ink)]">{p.title}</span>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[12px] text-[var(--muted)]">{p.status}</span>
                       <Badge tone={p.difficulty === '简单' ? 'ok' : p.difficulty === '中等' ? 'warn' : 'bad'}>
                         {p.difficulty}
                       </Badge>
                     </div>
-                  </label>
+                  </div>
                 )
               })}
             </div>
           </div>
         )}
 
-        {/* Import Modal */}
-        <Dialog open={importOpen} onOpenChange={setImportOpen}>
-          <DialogContent size="md">
-            <DialogHeader>
-              <DialogTitle>导入 / 新建题目</DialogTitle>
-            </DialogHeader>
-            <DialogBody className="space-y-3">
-              <Tabs value={importMode} onValueChange={(v) => { setImportMode(v as ImportMode); setImpError('') }}>
-                <TabsList className="w-full">
-                  <TabsTrigger value="manual">手动录入</TabsTrigger>
-                  <TabsTrigger value="markdown">Markdown 导入</TabsTrigger>
-                  <TabsTrigger value="smart">文本拆解</TabsTrigger>
-                </TabsList>
-              </Tabs>
+        <ImportProblemDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onCreate={(entry) => {
+            const created = addProblem(entry)
+            setSelectedId(created.id)
+          }}
+        />
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label className="text-[12px] text-[var(--muted)]">难度</label>
-                  <Select
-                    aria-label="导入难度"
-                    value={impDiff}
-                    onValueChange={(v) => setImpDiff(v as Difficulty)}
-                    items={[
-                      { value: '简单', label: '简单' },
-                      { value: '中等', label: '中等' },
-                      { value: '困难', label: '困难' },
-                    ]}
-                    className="w-full"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[12px] text-[var(--muted)]">标签（逗号分隔）</label>
-                  <Input value={impTags} onChange={(e) => setImpTags(e.target.value)} />
-                </div>
-              </div>
+        <EditProblemDialog
+          open={editing}
+          onOpenChange={setEditing}
+          problem={selected}
+          onSave={(patch) => updateProblem(selected.id, patch)}
+        />
 
-              {importMode === 'manual' && (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Input value={impTitle} onChange={(e) => setImpTitle(e.target.value)} placeholder="题目标题" />
-                    <Input value={impSource} onChange={(e) => setImpSource(e.target.value)} placeholder="来源（如 LeetCode / NOIP）" />
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={impStmt}
-                    onChange={(e) => setImpStmt(e.target.value)}
-                    placeholder="题面描述（支持 Markdown 与 LaTeX）"
-                    className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 text-[13px]"
-                  />
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Input value={impIn} onChange={(e) => setImpIn(e.target.value)} placeholder="样例输入" />
-                    <Input value={impOut} onChange={(e) => setImpOut(e.target.value)} placeholder="样例输出" />
-                  </div>
-                </div>
-              )}
+        <AddSolutionDialog
+          open={addingSol}
+          onOpenChange={setAddingSol}
+          onAdd={(title, time, space, code) => addSolution(selected.id, title, time, space, code)}
+        />
 
-              {importMode === 'markdown' && (
-                <textarea
-                  rows={6}
-                  value={impMd}
-                  onChange={(e) => setImpMd(e.target.value)}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 font-mono text-[12px]"
-                />
-              )}
+        <ConfirmDialog
+          open={confirmDeleteSelected}
+          onOpenChange={setConfirmDeleteSelected}
+          title="删除题目"
+          description={`确定删除「#${selected.id} ${selected.title}」及其关联的源码和画板？删除后无法恢复。`}
+          onConfirm={() => deleteProblem(selected.id)}
+        />
 
-              {importMode === 'smart' && (
-                <textarea
-                  rows={6}
-                  value={impRaw}
-                  onChange={(e) => setImpRaw(e.target.value)}
-                  placeholder="粘贴题目网页文本，自动提取标题、输入/输出样例与关键词标签…"
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 text-[13px]"
-                />
-              )}
-
-              {impError && <p className="text-[12px] text-[var(--bad)]">{impError}</p>}
-            </DialogBody>
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => setImportOpen(false)}>取消</Button>
-              <Button variant="primary" onClick={handleImport}>导入题库</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Edit Problem Dialog */}
-        <Dialog open={editing} onOpenChange={setEditing}>
-          <DialogContent size="md">
-            <DialogHeader>
-              <DialogTitle>编辑题目 #{selected.id}</DialogTitle>
-            </DialogHeader>
-            <DialogBody className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="标题" />
-                <Input value={editSource} onChange={(e) => setEditSource(e.target.value)} placeholder="来源" />
-              </div>
-              <textarea
-                rows={4}
-                value={editStmt}
-                onChange={(e) => setEditStmt(e.target.value)}
-                className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 text-[13px]"
-              />
-              <Input value={editIo} onChange={(e) => setEditIo(e.target.value)} placeholder="输入输出说明" />
-              <Input value={editIdea} onChange={(e) => setEditIdea(e.target.value)} placeholder="解题思路备忘" />
-            </DialogBody>
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => setEditing(false)}>取消</Button>
-              <Button variant="primary" onClick={saveEdit}>保存修改</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Add Solution Dialog */}
-        <Dialog open={addingSol} onOpenChange={setAddingSol}>
-          <DialogContent size="md">
-            <DialogHeader>
-              <DialogTitle>添加新解法</DialogTitle>
-            </DialogHeader>
-            <DialogBody className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-2">
-                <Input value={solTitle} onChange={(e) => setSolTitle(e.target.value)} placeholder="解法名称" />
-                <Input value={solTime} onChange={(e) => setSolTime(e.target.value)} placeholder="时间 O(n)" />
-                <Input value={solSpace} onChange={(e) => setSolSpace(e.target.value)} placeholder="空间 O(1)" />
-              </div>
-              <textarea
-                rows={6}
-                value={solCode}
-                onChange={(e) => setSolCode(e.target.value)}
-                placeholder="粘贴解法源码…"
-                className="w-full rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-2.5 font-mono text-[12px]"
-              />
-            </DialogBody>
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => setAddingSol(false)}>取消</Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  if (!solCode.trim()) return
-                  addSolution(selected.id, solTitle || '自定义解法', solTime, solSpace, solCode)
-                  setAddingSol(false)
-                  setSolTitle('')
-                  setSolCode('')
-                }}
-              >
-                保存解法
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+          open={confirmBatchDelete}
+          onOpenChange={setConfirmBatchDelete}
+          title="批量删除题目"
+          description={`确定删除已勾选的 ${pickedIds.length} 道题目？系统至少会保留一道题目，此操作无法撤销。`}
+          onConfirm={() => {
+            batchDeleteProblems(pickedIds)
+            setPickedIds([])
+          }}
+        />
       </AppShell>
     </ModuleGuard>
   )
