@@ -9,6 +9,20 @@ import {
 } from '../core/config'
 import { getModuleDef, type ModuleId } from '../core/modules'
 
+const VISUAL_CONFIG_KEYS: readonly (keyof AppConfig)[] = [
+  'themeMode',
+  'accentPreset',
+  'customAccentHex',
+  'radius',
+  'density',
+  'codeFontSize',
+  'codeLineHeight',
+]
+
+function hasVisualChange(patch: Partial<AppConfig>): boolean {
+  return VISUAL_CONFIG_KEYS.some((key) => patch[key] !== undefined)
+}
+
 interface ConfigStoreState {
   config: AppConfig
   resolvedTheme: 'light' | 'dark'
@@ -61,6 +75,9 @@ export const useConfigStore = create<ConfigStoreState>()(
       updateConfig: (patch) => {
         set((state) => {
           const next = mergeWithDefaultConfig({ ...state.config, ...patch })
+          if (!hasVisualChange(patch)) {
+            return { config: next }
+          }
           const resolvedTheme = applyConfigToDom(next, patch.themeMode !== undefined)
           return { config: next, resolvedTheme }
         })

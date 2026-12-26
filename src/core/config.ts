@@ -1,4 +1,4 @@
-import type { ThemeMode } from '../lib/theme'
+import { resolveTheme, type ResolvedTheme, type ThemeMode } from '../lib/theme'
 import { MODULE_REGISTRY, type ModuleDefinition, type ModuleId } from './modules'
 
 export type AccentPresetId = 'emerald' | 'graphite' | 'cobalt' | 'indigo' | 'amber' | 'rose' | 'custom'
@@ -11,15 +11,19 @@ export interface AccentPreset {
   label: string
   light: string
   dark: string
+  /** 浅色表面上的强调文字色（满足 >= 4.5:1 对比度） */
+  inkLight: string
+  /** 深色表面上的强调文字色（满足 >= 4.5:1 对比度） */
+  inkDark: string
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: 'emerald', label: '翡翠绿 (Linear / OpenAI)', light: '#10a37f', dark: '#10a37f' },
-  { id: 'graphite', label: '极简石墨', light: '#18181b', dark: '#e4e4e7' },
-  { id: 'cobalt', label: '精密钴蓝', light: '#2563eb', dark: '#3b82f6' },
-  { id: 'indigo', label: '克制靛蓝', light: '#4f46e5', dark: '#6366f1' },
-  { id: 'amber', label: '暖琥珀', light: '#b45309', dark: '#d97706' },
-  { id: 'rose', label: '深玫红', light: '#be123c', dark: '#e11d48' },
+  { id: 'emerald', label: '翡翠绿', light: '#10a37f', dark: '#10a37f', inkLight: '#0b7a5f', inkDark: '#34d399' },
+  { id: 'graphite', label: '石墨灰', light: '#18181b', dark: '#e4e4e7', inkLight: '#18181b', inkDark: '#e4e4e7' },
+  { id: 'cobalt', label: '精密钴蓝', light: '#2563eb', dark: '#3b82f6', inkLight: '#1d4ed8', inkDark: '#60a5fa' },
+  { id: 'indigo', label: '克制靛蓝', light: '#4f46e5', dark: '#6366f1', inkLight: '#4338ca', inkDark: '#818cf8' },
+  { id: 'amber', label: '暖琥珀', light: '#b45309', dark: '#d97706', inkLight: '#92400e', inkDark: '#fbbf24' },
+  { id: 'rose', label: '深玫红', light: '#be123c', dark: '#e11d48', inkLight: '#9f1239', inkDark: '#fb7185' },
 ]
 
 export interface BackendConfig {
@@ -104,12 +108,8 @@ export function getDefaultAppConfig(): AppConfig {
   }
 }
 
-export function resolveThemeMode(mode: ThemeMode): 'light' | 'dark' {
-  if (mode === 'light' || mode === 'dark') return mode
-  if (typeof window !== 'undefined' && window.matchMedia) {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  return 'light'
+export function resolveThemeMode(mode: ThemeMode): ResolvedTheme {
+  return resolveTheme(mode)
 }
 
 function normalizeHex(hex: string): string {
@@ -127,14 +127,42 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-export function resolveAccentHex(config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>, resolvedTheme: 'light' | 'dark'): string {
+function shiftHexLightness(hex: string, factor: number): string {
+  const clean = normalizeHex(hex).slice(1)
+  const channels = [0, 2, 4].map((i) => {
+    const v = parseInt(clean.slice(i, i + 2), 16)
+    const next = factor >= 0 ? Math.round(v + (255 - v) * factor) : Math.round(v * (1 + factor))
+    return Math.max(0, Math.min(255, next)).toString(16).padStart(2, '0')
+  })
+  return `#${channels.join('')}`
+}
+
+export function resolveAccentHex(
+  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
+  resolvedTheme: ResolvedTheme,
+): string {
   if (config.accentPreset === 'custom') return normalizeHex(config.customAccentHex)
   const preset = ACCENT_PRESETS.find((p) => p.id === config.accentPreset) ?? ACCENT_PRESETS[0]
   return resolvedTheme === 'dark' ? preset.dark : preset.light
 }
 
-/** 把可调配置立即同步到 DOM CSS 自定义属性与数据集 */
-export function applyConfigToDom(config: AppConfig, suppressTransitions = false): 'light' | 'dark' {
+export function resolveAccentInkHex(
+  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
+  resolvedTheme: ResolvedTheme,
+): string {
+  if (config.accentPreset === 'custom') {
+    const hex = normalizeHex(config.customAccentHex)
+    const lum = relativeLuminance(hex)
+    if (resolvedTheme === 'light' && lum > 0.22) return shiftHexLightness(hex, -0.24)
+    if (resolvedTheme === 'dark' && lum < 0.28) return shiftHexLightness(hex, 0.32)
+    return hex
+  }
+  const preset = ACCENT_PRESETS.find((p) => p.id === config.accentPreset) ?? ACCENT_PRESETS[0]
+  return resolvedTheme === 'dark' ? preset.inkDark : preset.inkLight
+}
+
+/** 将可调外观配置同步到 DOM 属性与 CSS 自定义变量 */
+export function applyConfigToDom(config: AppConfig, suppressTransitions = false): ResolvedTheme {
   const resolved = resolveThemeMode(config.themeMode)
   if (typeof document === 'undefined') return resolved
 
@@ -150,17 +178,18 @@ export function applyConfigToDom(config: AppConfig, suppressTransitions = false)
   root.dataset.density = config.density
 
   const accent = resolveAccentHex(config, resolved)
+  const accentInk = resolveAccentInkHex(config, resolved)
   const lum = relativeLuminance(accent)
   const onAccent = lum > 0.42 ? '#09090b' : '#ffffff'
 
   root.style.setProperty('--accent', accent)
-  root.style.setProperty('--accent-ink', accent)
+  root.style.setProperty('--accent-ink', accentInk)
   root.style.setProperty('--on-accent', onAccent)
   root.style.setProperty('--code-size', `${config.codeFontSize}px`)
   root.style.setProperty('--code-lh', String(config.codeLineHeight))
 
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#09090b' : '#f5f5f7')
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#09090b' : '#f6f6f7')
 
   try {
     localStorage.setItem('fancode-theme', config.themeMode)

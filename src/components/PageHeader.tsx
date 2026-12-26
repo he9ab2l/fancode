@@ -15,15 +15,20 @@ export default function PageHeader({
   className?: string
 }) {
   return (
-    <header className={cn('mb-5 border-b border-[var(--line)] pb-3.5', tabs && 'pb-0', className)}>
-      <div className={cn('flex flex-wrap items-start justify-between gap-3', tabs && 'pb-3')}>
+    <header
+      className={cn(
+        tabs ? 'mb-6 border-b border-[var(--line)]' : 'mb-6',
+        className,
+      )}
+    >
+      <div className={cn('flex flex-wrap items-end justify-between gap-3', tabs && 'pb-3.5')}>
         <div className="min-w-0">
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{title}</h1>
-          {description && <p className="mt-0.5 text-[13px] text-[var(--muted)]">{description}</p>}
+          <h1 className="text-[21px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--ink)]">{title}</h1>
+          {description && <p className="mt-1 text-[13px] text-[var(--muted)]">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {tabs && <nav className="flex items-center gap-1 overflow-x-auto">{tabs}</nav>}
+      {tabs && <nav aria-label={`${title}视图切换`} className="flex items-center gap-1 overflow-x-auto">{tabs}</nav>}
     </header>
   )
 }

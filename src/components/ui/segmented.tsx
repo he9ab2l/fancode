@@ -10,12 +10,14 @@ export function SegmentedControl({
   onValueChange,
   items,
   'aria-label': ariaLabel,
+  fullWidth = false,
   className,
 }: {
   value: string
   onValueChange: (val: string) => void
   items: SegmentedItem[]
   'aria-label'?: string
+  fullWidth?: boolean
   className?: string
 }) {
   return (
@@ -24,6 +26,7 @@ export function SegmentedControl({
       aria-label={ariaLabel}
       className={cn(
         'inline-flex items-center rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-2)] p-0.5',
+        fullWidth && 'flex w-full',
         className,
       )}
     >
@@ -36,9 +39,10 @@ export function SegmentedControl({
             aria-pressed={active}
             onClick={() => onValueChange(item.value)}
             className={cn(
-              'h-6 rounded-[var(--radius-sm)] px-2.5 text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap',
+              'h-6.5 rounded-[var(--radius-sm)] px-2.5 text-[12px] font-medium transition-[background-color,color,box-shadow] duration-[var(--m-in)] ease-[var(--m-ease)] cursor-pointer whitespace-nowrap',
+              fullWidth && 'flex-1 text-center',
               active
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-2xs'
+                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-xs)]'
                 : 'text-[var(--muted)] hover:text-[var(--ink)]',
             )}
           >

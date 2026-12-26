@@ -7,6 +7,16 @@ export interface SelectOption {
   label: string
 }
 
+const EMPTY_VALUE_SENTINEL = '__fc_select_empty__'
+
+function encodeValue(val: string): string {
+  return val === '' ? EMPTY_VALUE_SENTINEL : val
+}
+
+function decodeValue(val: string): string {
+  return val === EMPTY_VALUE_SENTINEL ? '' : val
+}
+
 export function Select({
   value,
   onValueChange,
@@ -14,6 +24,7 @@ export function Select({
   placeholder = '选择…',
   className,
   'aria-label': ariaLabel,
+  id,
   size = 'sm',
 }: {
   value: string
@@ -22,15 +33,17 @@ export function Select({
   placeholder?: string
   className?: string
   'aria-label'?: string
+  id?: string
   size?: 'xs' | 'sm'
 }) {
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
+    <SelectPrimitive.Root value={encodeValue(value)} onValueChange={(v) => onValueChange(decodeValue(v))}>
       <SelectPrimitive.Trigger
+        id={id}
         aria-label={ariaLabel}
         className={cn(
-          'inline-flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:border-[var(--line-2)] focus:border-[var(--accent)] focus:outline-none cursor-pointer whitespace-nowrap',
-          size === 'xs' ? 'h-7 px-2 text-xs' : 'h-8 px-2.5 text-[13px]',
+          'inline-flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] transition-[border-color,box-shadow,background-color] duration-[var(--m-in)] ease-[var(--m-ease)] hover:border-[var(--line-2)] focus-visible:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20 cursor-pointer whitespace-nowrap',
+          size === 'xs' ? 'h-7 px-2 text-[12px]' : 'h-8 px-2.5 text-[13px]',
           className,
         )}
       >
@@ -43,21 +56,24 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-md"
+          className="fc-pop z-50 max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-[var(--shadow-md)]"
         >
           <SelectPrimitive.Viewport>
-            {items.map((item) => (
-              <SelectPrimitive.Item
-                key={item.value}
-                value={item.value}
-                className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[var(--radius-sm)] py-1.5 pl-2.5 pr-7 text-[12.5px] outline-none data-[highlighted]:bg-[var(--surface-2)] data-[state=checked]:text-[var(--ink)] data-[state=checked]:font-medium"
-              >
-                <SelectPrimitive.ItemText>{item.label}</SelectPrimitive.ItemText>
-                <SelectPrimitive.ItemIndicator className="absolute right-2 flex items-center">
-                  <Check className="h-3.5 w-3.5 text-[var(--accent)]" />
-                </SelectPrimitive.ItemIndicator>
-              </SelectPrimitive.Item>
-            ))}
+            {items.map((item) => {
+              const encoded = encodeValue(item.value)
+              return (
+                <SelectPrimitive.Item
+                  key={encoded}
+                  value={encoded}
+                  className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[var(--radius-sm)] py-1.5 pl-2.5 pr-7 text-[12.5px] outline-none transition-colors duration-[var(--m-in)] data-[highlighted]:bg-[var(--surface-2)] data-[state=checked]:font-medium data-[state=checked]:text-[var(--ink)]"
+                >
+                  <SelectPrimitive.ItemText>{item.label}</SelectPrimitive.ItemText>
+                  <SelectPrimitive.ItemIndicator className="absolute right-2 flex items-center">
+                    <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
+                  </SelectPrimitive.ItemIndicator>
+                </SelectPrimitive.Item>
+              )
+            })}
           </SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>

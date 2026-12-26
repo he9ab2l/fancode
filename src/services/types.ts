@@ -1,4 +1,4 @@
-import type { ProblemEntry, TestCase } from '../lib/data'
+import type { ProblemEntry, SyntaxDiagnostic, TestCase } from '../types/domain'
 
 export interface ExecuteRequest {
   problemId: string
@@ -16,7 +16,7 @@ export interface ExecuteRequest {
 export interface CaseExecutionResult {
   caseId: string
   /** skipped 表示用例未被真实执行（本地静态预检），不得计入通过率 */
-  status: 'pass' | 'fail' | 'skipped' | 'skipped'
+  status: 'pass' | 'fail' | 'skipped'
   actual: string
   ms: number
   mem: string
@@ -28,7 +28,7 @@ export interface ExecuteResponse {
   verified: boolean
   compileOk: boolean
   compileCommand: string
-  diagnostics: { line: number; level: 'error' | 'warn'; text: string }[]
+  diagnostics: SyntaxDiagnostic[]
   stdout: string
   stderr: string
   passed: number

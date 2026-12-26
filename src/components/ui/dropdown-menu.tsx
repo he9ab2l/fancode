@@ -14,7 +14,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[160px] overflow-hidden overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-md',
+        'fc-pop z-50 min-w-[164px] overflow-hidden overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-[var(--shadow-md)]',
         className,
       )}
       {...props}
@@ -30,8 +30,10 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-pointer select-none items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-[12.5px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-[var(--surface-2)]',
-      destructive ? 'text-[var(--bad)] data-[highlighted]:bg-[var(--bad-soft)]' : 'text-[var(--ink-2)] data-[highlighted]:text-[var(--ink)]',
+      'relative flex cursor-pointer select-none items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-[12.5px] outline-none transition-colors duration-[var(--m-in)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-[var(--surface-2)]',
+      destructive
+        ? 'text-[var(--bad)] data-[highlighted]:bg-[var(--bad-soft)]'
+        : 'text-[var(--ink-2)] data-[highlighted]:text-[var(--ink)]',
       className,
     )}
     {...props}

@@ -9,14 +9,14 @@ export const Switch = React.forwardRef<
   <SwitchPrimitive.Root
     ref={ref}
     className={cn(
-      'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-[var(--line-2)] bg-[var(--surface-3)] transition-colors duration-150 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-transparent data-[state=checked]:bg-[var(--accent)]',
+      'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-[var(--line-2)] bg-[var(--surface-3)] transition-[background-color,border-color,box-shadow] duration-[var(--m-state)] ease-[var(--m-ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-transparent data-[state=checked]:bg-[var(--accent)]',
       className,
     )}
     {...props}
   >
     <SwitchPrimitive.Thumb
       className={cn(
-        'pointer-events-none block h-3.5 w-3.5 translate-x-0.5 rounded-full bg-white shadow-xs transition-transform duration-150 data-[state=checked]:translate-x-[17px]',
+        'pointer-events-none block h-3.5 w-3.5 translate-x-0.5 rounded-full bg-white shadow-[var(--shadow-xs)] transition-transform duration-[var(--m-state)] ease-[var(--m-ease)] data-[state=checked]:translate-x-[17px]',
       )}
     />
   </SwitchPrimitive.Root>

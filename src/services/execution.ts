@@ -1,69 +1,107 @@
 import type { BackendConfig } from '../core/config'
-import type { BackendHealth, ExecuteRequest, ExecuteResponse } from './types'
+import { checkCppSyntax } from './syntax'
+import type { BackendHealth, CaseExecutionResult, ExecuteRequest, ExecuteResponse } from './types'
+
+const HEALTH_TIMEOUT_MS = 5000
+const EXECUTE_TIMEOUT_MS = 15000
 
 /**
- * 静态语法快速预检（在未连接后端真编译器时，给出诚实的词法/括号检查，而非一律放行）
+ * 将编译器展示名归一化为可执行命令（避免 GCC 14 -> gcc++ 或 g++ -> g++++）。
  */
-function checkLocalSyntax(code: string): { line: number; level: 'error' | 'warn'; text: string }[] {
-  const out: { line: number; level: 'error' | 'warn'; text: string }[] = []
-  const lines = code.split('\n')
-
-  if (!code.trim()) {
-    out.push({ line: 1, level: 'error', text: '源文件为空，缺少可执行代码。' })
-    return out
+export function resolveCompilerCommand(compiler: string, language: string, flags: string, fileName = 'main.cpp'): string {
+  const lower = compiler.trim().toLowerCase()
+  let bin = 'clang++'
+  if (lower.includes('clang')) {
+    bin = 'clang++'
+  } else if (lower.includes('gcc') || lower.includes('g++')) {
+    bin = 'g++'
+  } else if (lower.includes('msvc') || lower.includes('cl')) {
+    bin = 'cl'
+  } else if (lower) {
+    const token = lower.split(/\s+/)[0]
+    bin = token.endsWith('++') ? token : `${token}++`
   }
 
-  let braceBalance = 0
-  let parenBalance = 0
-  lines.forEach((raw, idx) => {
-    const ln = idx + 1
-    if (raw.includes('SYNTAX_ERROR')) {
-      out.push({ line: ln, level: 'error', text: '检测到语法错误占位标记 SYNTAX_ERROR' })
-    }
-    if (raw.includes('.size()') && !raw.includes('(int)')) {
-      out.push({ line: ln, level: 'warn', text: '无符号 size_t 与 int 比较建议显式强转 (int)' })
-    }
-    for (const ch of raw) {
-      if (ch === '{') braceBalance += 1
-      if (ch === '}') braceBalance -= 1
-      if (ch === '(') parenBalance += 1
-      if (ch === ')') parenBalance -= 1
-    }
-  })
+  const stdToken = language.trim().toLowerCase().replace(/^c\+\+/, 'c++')
+  const stdFlag = stdToken ? `-std=${stdToken}` : '-std=c++20'
+  return [bin, stdFlag, flags.trim(), fileName].filter(Boolean).join(' ')
+}
 
-  if (braceBalance !== 0) {
-    out.push({ line: lines.length, level: 'error', text: '大括号 {} 未配对闭合。' })
+async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } finally {
+    globalThis.clearTimeout(timer)
   }
-  if (parenBalance !== 0) {
-    out.push({ line: lines.length, level: 'error', text: '小括号 () 未配对闭合。' })
+}
+
+function normalizeBackendExecuteResponse(raw: unknown, fallbackCommand: string, totalFallback: number): ExecuteResponse {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('后端返回的数据格式无效')
   }
-  return out
+  const data = raw as Partial<ExecuteResponse>
+  const caseResults: CaseExecutionResult[] = Array.isArray(data.caseResults)
+    ? data.caseResults.map((item) => ({
+        caseId: String(item.caseId ?? ''),
+        status: item.status === 'pass' || item.status === 'fail' || item.status === 'skipped' ? item.status : 'fail',
+        actual: typeof item.actual === 'string' ? item.actual : '—',
+        ms: typeof item.ms === 'number' && Number.isFinite(item.ms) ? item.ms : 0,
+        mem: typeof item.mem === 'string' ? item.mem : '—',
+      }))
+    : []
+
+  return {
+    mode: 'api-server',
+    verified: true,
+    compileOk: Boolean(data.compileOk),
+    compileCommand: typeof data.compileCommand === 'string' && data.compileCommand ? data.compileCommand : fallbackCommand,
+    diagnostics: Array.isArray(data.diagnostics) ? data.diagnostics : [],
+    stdout: typeof data.stdout === 'string' ? data.stdout : '',
+    stderr: typeof data.stderr === 'string' ? data.stderr : '',
+    passed: typeof data.passed === 'number' && Number.isFinite(data.passed) ? data.passed : 0,
+    total: typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : totalFallback,
+    ms: typeof data.ms === 'number' && Number.isFinite(data.ms) ? data.ms : 0,
+    mem: typeof data.mem === 'string' ? data.mem : '—',
+    caseResults,
+    notice: typeof data.notice === 'string' ? data.notice : '',
+  }
 }
 
 export async function checkBackendHealth(backend: BackendConfig): Promise<BackendHealth> {
   if (backend.mode === 'local-browser') {
     return {
       ok: true,
-      statusText: '当前为纯前端本地运行模式（未启用后端编译服务）',
+      statusText: '当前为本地静态预检模式（未启用编译服务）',
     }
   }
-  const base = backend.apiBaseUrl.replace(/\/+$/, '')
+  const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
+  if (!base) {
+    return { ok: false, statusText: '请先填写编译服务地址' }
+  }
   try {
-    const res = await fetch(`${base}/api/health`, { method: 'GET' })
+    const res = await fetchWithTimeout(`${base}/api/health`, { method: 'GET' }, HEALTH_TIMEOUT_MS)
     if (!res.ok) {
       return { ok: false, statusText: `服务端返回 HTTP ${res.status}` }
     }
     const data = (await res.json()) as Partial<BackendHealth>
     return {
-      ok: true,
-      statusText: data.statusText ?? '后端服务连接正常',
-      compilers: data.compilers,
+      ok: data.ok !== false,
+      statusText: data.statusText ?? '编译服务连接正常',
+      compilers: Array.isArray(data.compilers) ? data.compilers : undefined,
       debugger: data.debugger ?? null,
     }
   } catch (err) {
+    const msg =
+      err instanceof DOMException && err.name === 'AbortError'
+        ? `连接超时（>${HEALTH_TIMEOUT_MS / 1000}s）`
+        : err instanceof Error
+          ? err.message
+          : '网络异常'
     return {
       ok: false,
-      statusText: `无法连接到 ${base}（${err instanceof Error ? err.message : '网络异常'}）`,
+      statusText: `无法连接到 ${base}（${msg}）`,
     }
   }
 }
@@ -74,36 +112,36 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
  * - 否则只做纯前端静态预检：不执行用例、不返回任何「通过」，结果标为 verified: false
  */
 export async function executeCode(req: ExecuteRequest, backend: BackendConfig): Promise<ExecuteResponse> {
-  const compilerBin = req.compiler.toLowerCase().split(' ')[0] || 'clang'
-  const stdFlag = `-std=${req.language.toLowerCase()}`
-  const compileCommand = `${compilerBin}++ ${stdFlag} ${req.flags} main.cpp`.trim()
-
-  if (backend.mode === 'api-server' && backend.apiBaseUrl.trim()) {
-    const base = backend.apiBaseUrl.replace(/\/+$/, '')
-    const res = await fetch(`${base}/api/execute`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req),
-    })
-    if (!res.ok) {
-      throw new Error(`后端执行失败 (HTTP ${res.status})`)
-    }
-    const data = (await res.json()) as Omit<ExecuteResponse, 'verified'>
-    return { ...data, verified: true }
-  }
-
-  // 本地浏览器预检模式
+  const compileCommand = resolveCompilerCommand(req.compiler, req.language, req.flags)
   const targetCases = req.singleCaseId
     ? req.cases.filter((c) => c.id === req.singleCaseId)
     : req.cases
 
-  const diagnostics = checkLocalSyntax(req.code)
+  if (backend.mode === 'api-server' && backend.apiBaseUrl.trim()) {
+    const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
+    const res = await fetchWithTimeout(
+      `${base}/api/execute`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req),
+      },
+      EXECUTE_TIMEOUT_MS,
+    )
+    if (!res.ok) {
+      throw new Error(`编译服务返回异常（HTTP ${res.status}）`)
+    }
+    const json: unknown = await res.json()
+    return normalizeBackendExecuteResponse(json, compileCommand, targetCases.length)
+  }
+
+  // 本地浏览器预检模式
+  const diagnostics = checkCppSyntax(req.code)
   const errors = diagnostics.filter((d) => d.level === 'error')
 
   if (errors.length > 0) {
     return {
       mode: 'local-preview',
-      // 编译不通过是静态检查给出的确定结论，但用例从未真正执行
       verified: false,
       compileOk: false,
       compileCommand,
@@ -117,17 +155,17 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
       caseResults: targetCases.map((c) => ({
         caseId: c.id,
         status: 'fail',
-        actual: '编译未通过',
+        actual: '预检未通过',
         ms: 0,
         mem: '—',
       })),
-      notice: '本地静态预检发现编译级错误，用例未执行。可在「设置 → 后端与接口」接入编译服务。',
+      notice: '静态预检发现语法错误，用例未执行。可在「设置 → 后端执行与 AI 接口」接入编译服务。',
     }
   }
 
-  const caseResults = targetCases.map((c) => ({
+  const caseResults: CaseExecutionResult[] = targetCases.map((c) => ({
     caseId: c.id,
-    status: 'skipped' as const,
+    status: 'skipped',
     actual: '—',
     ms: 0,
     mem: '—',
@@ -146,6 +184,6 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
     ms: 0,
     mem: '—',
     caseResults,
-    notice: '本地静态预检通过，未执行任何用例：结果不计入通过率与运行统计。在「设置 → 后端与接口」接入编译服务后才能真实判题。',
+    notice: '静态预检通过，但未执行任何用例：结果不计入通过率与题目进度。前往「设置 → 后端执行与 AI 接口」接入编译服务后即可真实运行。',
   }
 }

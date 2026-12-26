@@ -1,77 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import Editor, { DiffEditor, loader, type OnMount } from '@monaco-editor/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react'
 import type * as MonacoNS from 'monaco-editor'
-import { useConfigStore } from '../stores/useConfigStore'
+import { useShallow } from 'zustand/react/shallow'
+import { ensureLocalMonaco } from '../lib/monaco-loader'
 import { cn } from '../lib/utils'
+import { useConfigStore } from '../stores/useConfigStore'
+import type { SyntaxDiagnostic } from '../types/domain'
+import { Button } from './ui'
 
 const isTestEnv = import.meta.env.MODE === 'test'
-
-let monacoInitPromise: Promise<typeof MonacoNS> | null = null
-
-function ensureLocalMonaco(): Promise<typeof MonacoNS> {
-  if (!monacoInitPromise) {
-    monacoInitPromise = Promise.all([
-      import('monaco-editor'),
-      import('monaco-editor/editor/editor.worker.js?worker'),
-    ]).then(([monacoMod, workerMod]) => {
-      if (typeof self !== 'undefined') {
-        ;(self as unknown as { MonacoEnvironment?: unknown }).MonacoEnvironment = {
-          getWorker() {
-            const WorkerCtor = workerMod.default
-            return new WorkerCtor()
-          },
-        }
-      }
-      loader.config({ monaco: monacoMod })
-      monacoMod.editor.defineTheme('fancode-dark', {
-        base: 'vs-dark',
-        inherit: true,
-        rules: [
-          { token: 'comment', foreground: '6b7280', fontStyle: 'italic' },
-          { token: 'keyword', foreground: '93c5fd' },
-          { token: 'type', foreground: '5eead4' },
-          { token: 'string', foreground: 'fcd34d' },
-          { token: 'number', foreground: 'fda4af' },
-        ],
-        colors: {
-          'editor.background': '#111114',
-          'editor.foreground': '#e4e4e7',
-          'editorLineNumber.foreground': '#52525b',
-          'editorLineNumber.activeForeground': '#a1a1aa',
-          'editor.lineHighlightBackground': '#18181c',
-          'editorGutter.background': '#111114',
-          'editor.selectionBackground': '#262f3d',
-          'editorCursor.foreground': '#e4e4e7',
-          'editorIndentGuide.background1': '#222228',
-        },
-      })
-      monacoMod.editor.defineTheme('fancode-light', {
-        base: 'vs',
-        inherit: true,
-        rules: [
-          { token: 'comment', foreground: '9ca3af', fontStyle: 'italic' },
-          { token: 'keyword', foreground: '2563eb' },
-          { token: 'type', foreground: '0f766e' },
-          { token: 'string', foreground: 'b45309' },
-          { token: 'number', foreground: 'be123c' },
-        ],
-        colors: {
-          'editor.background': '#ffffff',
-          'editor.foreground': '#18181b',
-          'editorLineNumber.foreground': '#a1a1aa',
-          'editorLineNumber.activeForeground': '#3f3f46',
-          'editor.lineHighlightBackground': '#f4f4f5',
-          'editorGutter.background': '#ffffff',
-          'editor.selectionBackground': '#dbeafe',
-          'editorCursor.foreground': '#18181b',
-          'editorIndentGuide.background1': '#ececee',
-        },
-      })
-      return monacoMod
-    })
-  }
-  return monacoInitPromise
-}
 
 function mapMonacoLanguage(lang: 'cpp' | 'h' | 'md' | 'txt'): string {
   if (lang === 'md') return 'markdown'
@@ -100,7 +37,7 @@ export function CodeEditor({
   breakpoints?: number[]
   disabledBreakpoints?: number[]
   activeDebugLine?: number
-  diagnostics?: { line: number; level: 'error' | 'warn'; text: string }[]
+  diagnostics?: SyntaxDiagnostic[]
   onToggleBreakpoint?: (line: number) => void
   onCursorLineChange?: (line: number) => void
   onSaveShortcut?: () => void
@@ -108,39 +45,60 @@ export function CodeEditor({
   readOnly?: boolean
   className?: string
 }) {
-  const { config, resolvedTheme } = useConfigStore()
+  const { codeFontSize, codeLineHeight, showLineNumbers, codeFolding, resolvedTheme } = useConfigStore(
+    useShallow((s) => ({
+      codeFontSize: s.config.codeFontSize,
+      codeLineHeight: s.config.codeLineHeight,
+      showLineNumbers: s.config.showLineNumbers,
+      codeFolding: s.config.codeFolding,
+      resolvedTheme: s.resolvedTheme,
+    })),
+  )
+
   const [monacoReady, setMonacoReady] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retrySeed, setRetrySeed] = useState(0)
+
   const monacoRef = useRef<typeof MonacoNS | null>(null)
   const editorRef = useRef<MonacoNS.editor.IStandaloneCodeEditor | null>(null)
   const decorationsRef = useRef<MonacoNS.editor.IEditorDecorationsCollection | null>(null)
   const toggleBpRef = useRef(onToggleBreakpoint)
+  const cursorLineRef = useRef(onCursorLineChange)
   const saveRef = useRef(onSaveShortcut)
   const runRef = useRef(onRunShortcut)
   toggleBpRef.current = onToggleBreakpoint
+  cursorLineRef.current = onCursorLineChange
   saveRef.current = onSaveShortcut
   runRef.current = onRunShortcut
 
   useEffect(() => {
     if (isTestEnv) return
     let active = true
-    void ensureLocalMonaco().then((mod) => {
-      if (!active) return
-      monacoRef.current = mod
-      setMonacoReady(true)
-    })
+    setLoadError(null)
+    void ensureLocalMonaco()
+      .then((mod) => {
+        if (!active) return
+        monacoRef.current = mod
+        setMonacoReady(true)
+      })
+      .catch((err) => {
+        if (!active) return
+        setLoadError(err instanceof Error ? err.message : '编辑器加载失败')
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [retrySeed])
 
   useEffect(() => {
     const editor = editorRef.current
     const monaco = monacoRef.current
     if (!editor || !monaco || isTestEnv) return
 
+    const disabledSet = new Set(disabledBreakpoints)
     const decs: MonacoNS.editor.IModelDeltaDecoration[] = []
     for (const ln of breakpoints) {
-      const disabled = disabledBreakpoints.includes(ln)
+      const disabled = disabledSet.has(ln)
       decs.push({
         range: new monaco.Range(ln, 1, ln, 1),
         options: {
@@ -176,16 +134,42 @@ export function CodeEditor({
     if (!editor || !monaco || isTestEnv) return
     const model = editor.getModel()
     if (!model) return
-    const markers: MonacoNS.editor.IMarkerData[] = diagnostics.map((d) => ({
-      startLineNumber: d.line,
-      endLineNumber: d.line,
-      startColumn: 1,
-      endColumn: model.getLineMaxColumn(Math.min(d.line, model.getLineCount())),
-      message: d.text,
-      severity: d.level === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
-    }))
+    const markers: MonacoNS.editor.IMarkerData[] = diagnostics.map((d) => {
+      const clampedLine = Math.max(1, Math.min(d.line, model.getLineCount()))
+      return {
+        startLineNumber: clampedLine,
+        endLineNumber: clampedLine,
+        startColumn: 1,
+        endColumn: model.getLineMaxColumn(clampedLine),
+        message: d.text,
+        severity: d.level === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+      }
+    })
     monaco.editor.setModelMarkers(model, 'fancode-lint', markers)
   }, [diagnostics, value, monacoReady])
+
+  const hasBreakpointHandler = Boolean(onToggleBreakpoint)
+  const editorOptions = useMemo(
+    () => ({
+      readOnly,
+      fontSize: codeFontSize,
+      lineHeight: Math.round(codeFontSize * codeLineHeight),
+      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
+      lineNumbers: (showLineNumbers ? 'on' : 'off') as 'on' | 'off',
+      folding: codeFolding,
+      glyphMargin: hasBreakpointHandler,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      smoothScrolling: true,
+      tabSize: 2,
+      insertSpaces: true,
+      padding: { top: 12, bottom: 12 },
+      renderLineHighlight: 'line' as const,
+      overviewRulerBorder: false,
+      automaticLayout: true,
+    }),
+    [readOnly, codeFontSize, codeLineHeight, showLineNumbers, codeFolding, hasBreakpointHandler],
+  )
 
   if (isTestEnv) {
     return (
@@ -202,10 +186,21 @@ export function CodeEditor({
     )
   }
 
+  if (loadError) {
+    return (
+      <div className={cn('flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center', className)}>
+        <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+        <Button size="xs" variant="outline" onClick={() => setRetrySeed((n) => n + 1)}>
+          重新加载编辑器
+        </Button>
+      </div>
+    )
+  }
+
   if (!monacoReady) {
     return (
-      <div className={cn('flex h-full items-center justify-center text-[12px] text-[var(--muted)]', className)}>
-        初始化编辑器…
+      <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
+        正在准备编辑器…
       </div>
     )
   }
@@ -216,7 +211,7 @@ export function CodeEditor({
     decorationsRef.current = editor.createDecorationsCollection([])
 
     editor.onDidChangeCursorPosition((e) => {
-      onCursorLineChange?.(e.position.lineNumber)
+      cursorLineRef.current?.(e.position.lineNumber)
     })
 
     editor.onMouseDown((e) => {
@@ -246,28 +241,11 @@ export function CodeEditor({
         onChange={(next) => onChange?.(next ?? '')}
         onMount={handleMount}
         loading={
-          <div className="flex h-full items-center justify-center text-[12px] text-[var(--muted)]">
-            加载编辑器…
+          <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+            正在准备编辑器…
           </div>
         }
-        options={{
-          readOnly,
-          fontSize: config.codeFontSize,
-          lineHeight: Math.round(config.codeFontSize * config.codeLineHeight),
-          fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
-          lineNumbers: config.showLineNumbers ? 'on' : 'off',
-          folding: config.codeFolding,
-          glyphMargin: Boolean(onToggleBreakpoint),
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          smoothScrolling: true,
-          tabSize: 2,
-          insertSpaces: true,
-          padding: { top: 10, bottom: 10 },
-          renderLineHighlight: 'line',
-          overviewRulerBorder: false,
-          automaticLayout: true,
-        }}
+        options={editorOptions}
       />
     </div>
   )
@@ -284,19 +262,46 @@ export function CodeDiffViewer({
   language?: 'cpp' | 'h' | 'md' | 'txt'
   className?: string
 }) {
-  const { config, resolvedTheme } = useConfigStore()
+  const { codeFontSize, codeLineHeight, resolvedTheme } = useConfigStore(
+    useShallow((s) => ({
+      codeFontSize: s.config.codeFontSize,
+      codeLineHeight: s.config.codeLineHeight,
+      resolvedTheme: s.resolvedTheme,
+    })),
+  )
   const [monacoReady, setMonacoReady] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retrySeed, setRetrySeed] = useState(0)
 
   useEffect(() => {
     if (isTestEnv) return
     let active = true
-    void ensureLocalMonaco().then(() => {
-      if (active) setMonacoReady(true)
-    })
+    setLoadError(null)
+    void ensureLocalMonaco()
+      .then(() => {
+        if (active) setMonacoReady(true)
+      })
+      .catch((err) => {
+        if (active) setLoadError(err instanceof Error ? err.message : '对比视图加载失败')
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [retrySeed])
+
+  const diffOptions = useMemo(
+    () => ({
+      readOnly: true,
+      renderSideBySide: true,
+      fontSize: codeFontSize,
+      lineHeight: Math.round(codeFontSize * codeLineHeight),
+      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+    }),
+    [codeFontSize, codeLineHeight],
+  )
 
   if (isTestEnv) {
     return (
@@ -307,10 +312,21 @@ export function CodeDiffViewer({
     )
   }
 
+  if (loadError) {
+    return (
+      <div className={cn('flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center', className)}>
+        <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+        <Button size="xs" variant="outline" onClick={() => setRetrySeed((n) => n + 1)}>
+          重新加载对比视图
+        </Button>
+      </div>
+    )
+  }
+
   if (!monacoReady) {
     return (
-      <div className={cn('flex h-full items-center justify-center text-[12px] text-[var(--muted)]', className)}>
-        加载对比视图…
+      <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
+        正在准备对比视图…
       </div>
     )
   }
@@ -323,16 +339,7 @@ export function CodeDiffViewer({
         theme={resolvedTheme === 'dark' ? 'fancode-dark' : 'fancode-light'}
         original={original}
         modified={modified}
-        options={{
-          readOnly: true,
-          renderSideBySide: true,
-          fontSize: config.codeFontSize,
-          lineHeight: Math.round(config.codeFontSize * config.codeLineHeight),
-          fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          automaticLayout: true,
-        }}
+        options={diffOptions}
       />
     </div>
   )

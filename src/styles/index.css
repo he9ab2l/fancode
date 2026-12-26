@@ -5,49 +5,69 @@
 :root {
   color-scheme: light;
 
-  --bg: #f5f5f7;
+  /* Neutral surface & ink scale (WCAG AA contrast calibrated) */
+  --bg: #f6f6f7;
   --surface: #ffffff;
   --surface-2: #f1f2f4;
-  --surface-3: #e6e7eb;
+  --surface-3: #e7e8ec;
 
-  --ink: #09090b;
-  --ink-2: #3f3f46;
-  --muted: #71717a;
-  --faint: #a1a1aa;
+  --ink: #0f1012;
+  --ink-2: #3b3d44;
+  --muted: #666872;
+  --faint: #8e909b;
 
-  --line: rgba(9, 9, 11, 0.07);
-  --line-2: rgba(9, 9, 11, 0.13);
+  --line: rgba(15, 16, 18, 0.08);
+  --line-2: rgba(15, 16, 18, 0.15);
 
-  /* Configurable accent tokens (overridden dynamically by ConfigStore) */
+  /* Configurable accent tokens (synchronized by src/core/config.ts) */
   --accent: #10a37f;
   --accent-ink: #0b7a5f;
   --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
   --on-accent: #ffffff;
 
-  /* Distinct semantic status tokens */
-  --ok: #16a34a;
-  --ok-soft: rgba(22, 163, 74, 0.1);
-  --warn: #d97706;
-  --warn-soft: rgba(217, 119, 6, 0.11);
+  /* Semantic status tokens (used strictly for real status) */
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.1);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.11);
   --bad: #dc2626;
   --bad-soft: rgba(220, 38, 38, 0.1);
-  --info: #2563eb;
-  --info-soft: rgba(37, 99, 235, 0.1);
+  --info: #1d4ed8;
+  --info-soft: rgba(29, 78, 216, 0.1);
 
-  /* Configurable geometry & typography tokens */
+  /* Crisp, minimal elevation (no heavy glow or glass) */
+  --shadow-xs: 0 1px 2px rgba(15, 16, 18, 0.05);
+  --shadow-md: 0 8px 24px -6px rgba(15, 16, 18, 0.1), 0 2px 6px -2px rgba(15, 16, 18, 0.05);
+
+  /* Configurable geometry & density tokens */
   --radius-lg: 10px;
   --radius-md: 7px;
   --radius-sm: 5px;
-  --density-pad: 12px;
+  --density-pad: 14px;
   --density-gap: 12px;
-  --code-size: 13px;
-  --code-lh: 1.6;
+  --density-section-gap: 24px;
+  --density-row-py: 9px;
+  --density-shell-px: 24px;
+  --density-shell-py: 20px;
 
+  /* Typography tokens (Cuvii precision workbench scale) */
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-weight-body: 430;
+  --ui-text-base: 13.5px;
+  --code-size: 13px;
+  --code-lh: 1.6;
 
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Calibrated motion tokens (taste-skill: crisp ease-out, faster close than open) */
+  --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: var(--m-ease);
+  --m-press: 100ms;
+  --m-in: 130ms;
+  --m-out: 150ms;
+  --m-state: 180ms;
+  --m-close: 120ms;
+  --m-sheet: 220ms;
 }
 
 [data-theme='dark'] {
@@ -58,27 +78,30 @@
   --surface-2: #18181d;
   --surface-3: #222229;
 
-  --ink: #f4f4f5;
-  --ink-2: #d4d4d8;
-  --muted: #9898a2;
-  --faint: #676770;
+  --ink: #f4f4f6;
+  --ink-2: #d2d3da;
+  --muted: #9a9ba6;
+  --faint: #6c6d78;
 
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.14);
+  --line: rgba(255, 255, 255, 0.085);
+  --line-2: rgba(255, 255, 255, 0.16);
 
   --accent: #10a37f;
-  --accent-ink: #34c59c;
+  --accent-ink: #34d399;
   --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
   --on-accent: #ffffff;
 
   --ok: #22c55e;
-  --ok-soft: rgba(34, 197, 94, 0.12);
+  --ok-soft: rgba(34, 197, 94, 0.13);
   --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.13);
+  --warn-soft: rgba(245, 158, 11, 0.14);
   --bad: #f87171;
-  --bad-soft: rgba(248, 113, 113, 0.13);
+  --bad-soft: rgba(248, 113, 113, 0.14);
   --info: #60a5fa;
-  --info-soft: rgba(96, 165, 250, 0.13);
+  --info-soft: rgba(96, 165, 250, 0.14);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 12px 28px -6px rgba(0, 0, 0, 0.45), 0 2px 8px -2px rgba(0, 0, 0, 0.3);
 }
 
 [data-radius='sharp'] {
@@ -102,11 +125,21 @@
 [data-density='compact'] {
   --density-pad: 12px;
   --density-gap: 10px;
+  --density-section-gap: 24px;
+  --density-row-py: 8px;
+  --density-shell-px: 24px;
+  --density-shell-py: 20px;
+  --ui-text-base: 13.5px;
 }
 
 [data-density='comfortable'] {
   --density-pad: 18px;
   --density-gap: 16px;
+  --density-section-gap: 32px;
+  --density-row-py: 12px;
+  --density-shell-px: 32px;
+  --density-shell-py: 28px;
+  --ui-text-base: 14px;
 }
 
 @layer base {
@@ -128,14 +161,27 @@
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 13.5px;
-    line-height: 1.55;
+    font-size: var(--ui-text-base);
+    font-weight: var(--font-weight-body);
+    line-height: 1.58;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   code,
   pre,
+  kbd,
   .font-mono {
     font-family: var(--font-mono);
   }
@@ -151,14 +197,142 @@
   }
 }
 
-/* Theme switch guard */
+/* Theme switch transition guard */
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
 }
 
-/* Clean custom scrollbars */
+/* Density-aware layout utilities */
+.fc-shell-main {
+  padding: var(--density-shell-py) var(--density-shell-px);
+}
+
+.fc-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--density-section-gap);
+}
+
+.fc-row-pad {
+  padding-top: var(--density-row-py);
+  padding-bottom: var(--density-row-py);
+}
+
+/* Keyframes: subtle, content-first motion */
+@keyframes fc-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fc-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fc-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48.5%) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes fc-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -49%) scale(0.985);
+  }
+}
+
+@keyframes fc-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fc-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.985);
+  }
+}
+
+@keyframes fc-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fc-overlay[data-state='open'] {
+  animation: fc-overlay-in var(--m-sheet) var(--m-ease) forwards;
+}
+.fc-overlay[data-state='closed'] {
+  animation: fc-overlay-out var(--m-close) var(--m-ease) forwards;
+}
+
+.fc-dialog[data-state='open'] {
+  animation: fc-dialog-in var(--m-sheet) var(--m-ease) forwards;
+}
+.fc-dialog[data-state='closed'] {
+  animation: fc-dialog-out var(--m-close) var(--m-ease) forwards;
+}
+
+.fc-pop[data-state='open'],
+.fc-pop[data-state='delayed-open'],
+.fc-pop[data-state='instant-open'] {
+  animation: fc-pop-in var(--m-state) var(--m-ease) forwards;
+}
+.fc-pop[data-state='closed'] {
+  animation: fc-pop-out var(--m-close) var(--m-ease) forwards;
+}
+
+.fc-page-enter {
+  animation: fc-page-enter var(--m-state) var(--m-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -174,46 +348,65 @@ html.theme-switching *::after {
   background: var(--muted);
 }
 
-/* Markdown & KaTeX minimal prose */
+/* Markdown & KaTeX prose (Cuvii measure, proximity & optical code sizing) */
 .fc-prose {
   color: var(--ink-2);
-  font-size: 13.5px;
-  line-height: 1.65;
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: min(65ch, 42ic);
   overflow-wrap: anywhere;
 }
 .fc-prose h1,
 .fc-prose h2,
-.fc-prose h3 {
+.fc-prose h3,
+.fc-prose h4 {
   color: var(--ink);
   font-weight: 600;
-  margin: 1em 0 0.45em;
-  line-height: 1.35;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  margin: 1.45em 0 0.45em;
 }
-.fc-prose h1 { font-size: 1.15rem; }
-.fc-prose h2 { font-size: 1rem; }
-.fc-prose h3 { font-size: 0.9rem; }
-.fc-prose p { margin: 0.45em 0; }
+.fc-prose > :first-child {
+  margin-top: 0;
+}
+.fc-prose h1 {
+  font-size: 1.2rem;
+}
+.fc-prose h2 {
+  font-size: 1.05rem;
+}
+.fc-prose h3,
+.fc-prose h4 {
+  font-size: 0.94rem;
+}
+.fc-prose p {
+  margin: 0.55em 0;
+}
 .fc-prose ul,
 .fc-prose ol {
-  margin: 0.4em 0;
+  margin: 0.5em 0;
   padding-left: 1.35em;
 }
-.fc-prose li { margin: 0.2em 0; }
+.fc-prose li {
+  margin: 0.25em 0;
+}
+/* Optical sizing: monospace appears heavier than Inter at equal px */
 .fc-prose code {
   font-family: var(--font-mono);
-  font-size: 0.88em;
+  font-size: 0.86em;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: 0.1em 0.35em;
 }
 .fc-prose pre {
-  margin: 0.65em 0;
-  padding: 10px 12px;
+  margin: 0.8em 0;
+  padding: 11px 14px;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   overflow-x: auto;
+  line-height: 1.6;
 }
 .fc-prose pre code {
   background: transparent;
@@ -222,21 +415,21 @@ html.theme-switching *::after {
   font-size: 12.5px;
 }
 .fc-prose blockquote {
-  margin: 0.6em 0;
-  padding-left: 10px;
+  margin: 0.75em 0;
+  padding-left: 12px;
   border-left: 2px solid var(--line-2);
   color: var(--muted);
 }
 .fc-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 0.6em 0;
+  margin: 0.8em 0;
   font-size: 12.5px;
 }
 .fc-prose th,
 .fc-prose td {
   border: 1px solid var(--line);
-  padding: 6px 8px;
+  padding: 7px 10px;
   text-align: left;
 }
 .fc-prose th {
@@ -245,7 +438,48 @@ html.theme-switching *::after {
   font-weight: 500;
 }
 
-/* Excalidraw minimalist container overrides */
+/* Monaco editor breakpoints & active debug frame decorations */
+.fc-bp-glyph {
+  position: relative;
+}
+.fc-bp-glyph::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--bad);
+}
+.fc-bp-glyph.is-disabled::after {
+  background: transparent;
+  border: 1.5px solid var(--faint);
+}
+
+.fc-debug-active-line {
+  background: color-mix(in oklab, var(--warn) 15%, transparent);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
+.fc-debug-glyph {
+  position: relative;
+}
+.fc-debug-glyph::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translate(-40%, -50%);
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
+  border-left: 7px solid var(--warn);
+}
+
+/* Excalidraw surface alignment */
 .fc-excalidraw .excalidraw {
   --color-primary: var(--accent);
   --color-primary-darker: var(--accent-ink);

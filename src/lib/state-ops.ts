@@ -1,4 +1,4 @@
-import type { ActionHistoryItem, ProblemEntry, TestCase } from './data'
+import type { ActionHistoryItem, ProblemEntry, TestCase } from '../types/domain'
 
 let sequence = 0
 

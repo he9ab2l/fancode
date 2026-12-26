@@ -17,15 +17,27 @@ export default defineConfig({
     setupFiles: ['src/test-setup.ts'],
   },
   build: {
-    chunkSizeWarningLimit: 2500,
+    chunkSizeWarningLimit: 1800,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
-          monaco: ['monaco-editor', '@monaco-editor/react'],
-          excalidraw: ['@excalidraw/excalidraw'],
-          charts: ['recharts'],
-          markdown: ['react-markdown', 'remark-gfm', 'remark-math', 'rehype-katex', 'katex'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router')) return 'react'
+          if (id.includes('/@radix-ui/')) return 'radix'
+          if (id.includes('/monaco-editor/') || id.includes('/@monaco-editor/')) return 'monaco'
+          if (id.includes('/recharts/') || id.includes('/d3-')) return 'charts'
+          if (
+            id.includes('/react-markdown/') ||
+            id.includes('/remark-') ||
+            id.includes('/rehype-') ||
+            id.includes('/katex/') ||
+            id.includes('/unified/') ||
+            id.includes('/mdast-') ||
+            id.includes('/hast-')
+          ) {
+            return 'markdown'
+          }
+          if (id.includes('/cmdk/') || id.includes('/fuse.js/')) return 'search'
         },
       },
     },
