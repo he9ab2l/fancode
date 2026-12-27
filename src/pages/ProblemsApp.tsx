@@ -261,7 +261,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
               <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">命中 {filtered.length} 题</span>
             </div>
 
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(310px,0.85fr)_minmax(0,1.25fr)]">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
               <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
                 {filtered.length === 0 ? (
                   <EmptyState
@@ -296,7 +296,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                             className="min-w-0 flex-1 text-left cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
+                              <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{p.id}</span>
                               <span className="truncate text-[length:var(--text-sm)] font-medium text-[var(--ink)]">{p.title}</span>
                             </div>
                             <div className="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--muted)]">
@@ -330,7 +330,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2 text-[length:var(--text-xs)] text-[var(--muted)]">
-                      <span className="font-mono num">#{selected.id}</span>
+                      <span className="font-mono num">{selected.id}</span>
                       <span>·</span>
                       <span>{selected.source}</span>
                       <Badge tone={selected.difficulty === '简单' ? 'ok' : selected.difficulty === '中等' ? 'warn' : 'bad'}>
@@ -730,7 +730,7 @@ export default function ProblemsApp({ initialTab }: { initialTab?: ViewTab }) {
                       >
                         {checked && <Check className="h-3 w-3" />}
                       </span>
-                      <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
+                      <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{p.id}</span>
                       <span className="truncate font-medium text-[var(--ink)]">{p.title}</span>
                     </button>
                     <div className="flex shrink-0 items-center gap-2">

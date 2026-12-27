@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   Bug,
   Check,
   Clock,
   FileCode,
-  List,
   MoreHorizontal,
-  PanelLeft,
+  PanelLeftOpen,
   Pause,
   PenTool,
   Play,
@@ -79,7 +78,7 @@ export default function WorkspaceApp() {
     updateFileContent,
     createFile,
     renameFile,
-    moveFile,
+    reorderOrMoveFile,
     deleteFile,
     createFolder,
     saveVersionSnapshot,
@@ -121,7 +120,7 @@ export default function WorkspaceApp() {
     updateFileContent: s.updateFileContent,
     createFile: s.createFile,
     renameFile: s.renameFile,
-    moveFile: s.moveFile,
+    reorderOrMoveFile: s.reorderOrMoveFile,
     deleteFile: s.deleteFile,
     createFolder: s.createFolder,
     saveVersionSnapshot: s.saveVersionSnapshot,
@@ -290,7 +289,7 @@ export default function WorkspaceApp() {
     [activeProblem.cases],
   )
   const problemSelectItems = useMemo(
-    () => problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` })),
+    () => problems.map((p) => ({ value: p.id, label: `${p.id} ${p.title}` })),
     [problems],
   )
 
@@ -378,108 +377,6 @@ export default function WorkspaceApp() {
 
   return (
     <AppShell flush>
-      {/* Borderless Top Action Bar (ADS 48px = 6x8px) */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 bg-transparent px-3 lg:pl-0 lg:pr-2">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <Button
-            size="icon-sm"
-            variant={railOpen ? 'secondary' : 'ghost'}
-            aria-label={railOpen ? '收起左栏' : '展开左栏'}
-            title="切换左栏 (⌘B)"
-            onClick={() => setRailOpen((v) => !v)}
-            className="hidden lg:inline-flex"
-          >
-            <PanelLeft className="h-3.5 w-3.5" />
-          </Button>
-
-          <Select
-            aria-label="切换当前题目"
-            size="xs"
-            value={activeProblem.id}
-            onValueChange={(id) => {
-              selectProblem(id)
-              navigate(`/workspace/${id}`)
-            }}
-            items={problemSelectItems}
-            className="max-w-[168px] border-transparent bg-transparent hover:bg-[var(--surface)] sm:max-w-[232px]"
-          />
-
-          <span className="hidden font-mono text-[length:var(--text-micro)] text-[var(--faint)] md:inline">
-            {activeProblem.standard}
-          </span>
-
-          <Button size="icon-sm" variant="ghost" aria-label="全部工作空间" title="全部工作空间" asChild>
-            <Link to="/workspace">
-              <List className="h-3.5 w-3.5" />
-            </Link>
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-1">
-          {saving && <span className="mr-1 hidden text-[length:var(--text-xs)] text-[var(--faint)] xl:inline">已保存</span>}
-
-          {/* F7: Focus Study Timer */}
-          <div className="hidden items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--surface-2)]/70 px-1.5 py-0.5 md:flex">
-            <button
-              type="button"
-              aria-label={timerRunning ? '暂停专注计时' : '开始专注计时'}
-              title={timerRunning ? '暂停专注计时' : '开始专注计时'}
-              onClick={() => setTimerRunning((v) => !v)}
-              className="flex h-6 items-center gap-1 rounded-[var(--radius-xs)] px-1.5 font-mono text-[length:var(--text-xs)] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface)] hover:text-[var(--ink)] cursor-pointer num"
-            >
-              {timerRunning ? <Pause className="h-3 w-3 text-[var(--accent-ink)]" /> : <Clock className="h-3 w-3 text-[var(--muted)]" />}
-              <span>{loggedToast || formatTimerClock(elapsedSeconds)}</span>
-            </button>
-            {elapsedSeconds > 0 && (
-              <button
-                type="button"
-                aria-label="记录本次专注时长"
-                title="记录到今日学习时长"
-                onClick={commitTimerSession}
-                className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--ok)] transition-colors duration-[var(--m-in)] hover:bg-[var(--ok-soft)] cursor-pointer"
-              >
-                <Check className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-
-          <Button size="xs" variant={dockOpen ? 'secondary' : 'ghost'} onClick={() => setDockOpen((v) => !v)}>
-            <span className="num">
-              用例 {passedCount}/{activeProblem.cases.length}
-            </span>
-          </Button>
-
-          {canvasEnabled && (
-            <Button
-              size="xs"
-              variant={showCanvasPane ? 'secondary' : 'ghost'}
-              onClick={() => toggleCompanion('canvas')}
-            >
-              <PenTool className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">画板</span>
-            </Button>
-          )}
-
-          {debugGroupEnabled && (
-            <Button
-              size="xs"
-              variant={showDebugPane ? 'secondary' : 'ghost'}
-              onClick={() => toggleCompanion('debug')}
-            >
-              {debugEnabled ? <Bug className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">
-                {debugEnabled && aiEnabled ? '调试 / AI' : debugEnabled ? '调试' : 'AI 走查'}
-              </span>
-            </Button>
-          )}
-
-          <Button size="xs" variant="primary" loading={running} onClick={() => void triggerRun()} className="ml-1">
-            <Play className="h-3 w-3" />
-            <span>运行</span>
-          </Button>
-        </div>
-      </div>
-
       <input
         ref={importCodeRef}
         type="file"
@@ -489,47 +386,68 @@ export default function WorkspaceApp() {
         onChange={handleImportCode}
       />
 
-      {/* Narrow-screen view switcher (< lg) */}
-      <div className="flex items-center gap-1 px-3 pb-2 text-[length:var(--text-xs)] lg:hidden">
-        {(
-          [
-            ['code', '代码'],
-            ['rail', '题面与文件'],
-            ...(hasCompanion ? [['companion', showCanvasPane ? '画板' : '调试 / AI']] : []),
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setMobilePane(k as 'code' | 'rail' | 'companion')}
-            className={cn(
-              'rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
-              mobilePane === k ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--muted)]',
-            )}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Narrow-screen view switcher (< lg only) */}
+      <div className="flex items-center justify-between gap-2 px-2 pt-2 text-[length:var(--text-xs)] lg:hidden">
+        <div className="flex items-center gap-1">
+          {(
+            [
+              ['code', '代码'],
+              ['rail', '题面与文件'],
+              ...(hasCompanion ? [['companion', showCanvasPane ? '画板' : '调试 / AI']] : []),
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setMobilePane(k as 'code' | 'rail' | 'companion')}
+              className={cn(
+                'rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+                mobilePane === k ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--muted)]',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <Select
+          aria-label="移动端切换题目"
+          size="xs"
+          value={activeProblem.id}
+          onValueChange={(id) => {
+            selectProblem(id)
+            navigate(`/workspace/${id}`)
+          }}
+          items={problemSelectItems}
+          className="max-w-[168px]"
+        />
       </div>
 
-      {/* Main Floating Split Panes (ADS Fluid Grid + 8px gap + draggable dividers) */}
-      <div className="flex min-h-0 flex-1 gap-2 overflow-hidden px-2 pb-2 lg:pl-0">
+      {/* Main Floating Split Panes (Full-height 3-pane IDE, tight 6px splitters, zero top bar) */}
+      <div className="flex min-h-0 flex-1 gap-0 overflow-hidden p-2 lg:pl-0">
         {(railOpen || mobilePane === 'rail') && !companionExpanded && (
           <>
             <WorkspaceLeftRail
               problem={activeProblem}
+              problemSelectItems={problemSelectItems}
               activeFile={activeFile}
               openFileIds={openFileIds}
               templates={templates}
               templatesEnabled={templatesEnabled}
               widthPx={railWidth}
+              onSelectProblem={(id) => {
+                selectProblem(id)
+                navigate(`/workspace/${id}`)
+              }}
+              onCollapseRail={() => setRailOpen(false)}
               onSelectFile={(fid) => {
                 setActiveFileId(fid)
                 if (!openFileIds.includes(fid)) setOpenFileIds((p) => [...p, fid])
               }}
               onCreateFile={(name, folder) => createFile(activeProblem.id, name, folder)}
               onRenameFile={(fid, name) => renameFile(activeProblem.id, fid, name)}
-              onMoveFile={(fid, folder) => moveFile(activeProblem.id, fid, folder)}
+              onReorderOrMoveFile={(fid, folder, targetFid, pos) =>
+                reorderOrMoveFile(activeProblem.id, fid, folder, targetFid, pos)
+              }
               onDeleteFile={(fid) => deleteFile(activeProblem.id, fid)}
               onCreateFolder={(name) => createFolder(activeProblem.id, name)}
               onRequestImportCode={() => importCodeRef.current?.click()}
@@ -581,7 +499,7 @@ export default function WorkspaceApp() {
                 onPointerUp={() => {
                   railDragRef.current = null
                 }}
-                className="-mx-1 hidden w-2 shrink-0 cursor-col-resize items-center justify-center lg:flex group"
+                className="group hidden w-1.5 shrink-0 cursor-col-resize items-center justify-center lg:flex"
               >
                 <span className="h-8 w-0.5 rounded-full bg-transparent transition-colors duration-[var(--m-in)] group-hover:bg-[var(--accent)]/60" />
               </div>
@@ -589,25 +507,50 @@ export default function WorkspaceApp() {
           </>
         )}
 
-        {/* Center Monaco Editor + Bottom Dock */}
+        {/* Center Monaco Editor + Unified Command Header + Bottom Dock */}
         {!companionExpanded && (
           <section
             aria-label="代码编辑区"
             className={cn(
-              'min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-[var(--surface)] lg:flex lg:min-w-[360px]',
+              '@container min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-[var(--surface)] lg:flex lg:min-w-[360px]',
               mobilePane === 'code' ? 'flex' : 'hidden',
             )}
           >
-            {/* Editor Tabs Bar */}
+            {/* Unified Editor Tabs & Action Bar */}
             <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2">
               <div className="fc-no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                {!railOpen && (
+                  <>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="展开左栏"
+                      title="展开左栏 (⌘B)"
+                      onClick={() => setRailOpen(true)}
+                      className="hidden shrink-0 lg:inline-flex"
+                    >
+                      <PanelLeftOpen className="h-3.5 w-3.5" />
+                    </Button>
+                    <Select
+                      aria-label="快捷切换题目"
+                      size="xs"
+                      value={activeProblem.id}
+                      onValueChange={(id) => {
+                        selectProblem(id)
+                        navigate(`/workspace/${id}`)
+                      }}
+                      items={problemSelectItems}
+                      className="hidden max-w-[168px] shrink-0 border-transparent bg-transparent hover:bg-[var(--surface-2)] xl:inline-flex"
+                    />
+                  </>
+                )}
                 {openTabs.map((file) => {
                   const active = file.id === activeFile?.id
                   return (
                     <div
                       key={file.id}
                       className={cn(
-                        'flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)]',
+                        'flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)]',
                         active
                           ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
                           : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/50 hover:text-[var(--ink)]',
@@ -636,13 +579,85 @@ export default function WorkspaceApp() {
                 })}
               </div>
 
-              <div className="flex shrink-0 items-center gap-0.5">
+              <div className="flex shrink-0 items-center gap-1">
+                {saving && (
+                  <span className="mr-1 hidden text-[length:var(--text-micro)] text-[var(--faint)] @[720px]:inline">已保存</span>
+                )}
+
+                {/* Focus Study Timer */}
+                <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] bg-[var(--surface-2)]/70 px-1 py-0.5 @[620px]:flex">
+                  <button
+                    type="button"
+                    aria-label={timerRunning ? '暂停专注计时' : '开始专注计时'}
+                    title={timerRunning ? '暂停专注计时' : '开始专注计时'}
+                    onClick={() => setTimerRunning((v) => !v)}
+                    className="flex h-6 items-center gap-1 rounded-[var(--radius-xs)] px-1.5 font-mono text-[length:var(--text-xs)] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface)] hover:text-[var(--ink)] cursor-pointer num"
+                  >
+                    {timerRunning ? (
+                      <Pause className="h-3 w-3 text-[var(--accent-ink)]" />
+                    ) : (
+                      <Clock className="h-3 w-3 text-[var(--muted)]" />
+                    )}
+                    <span>{loggedToast || formatTimerClock(elapsedSeconds)}</span>
+                  </button>
+                  {elapsedSeconds > 0 && (
+                    <button
+                      type="button"
+                      aria-label="记录本次专注时长"
+                      title="记录到今日学习时长"
+                      onClick={commitTimerSession}
+                      className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--ok)] transition-colors duration-[var(--m-in)] hover:bg-[var(--ok-soft)] cursor-pointer"
+                    >
+                      <Check className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+
+                <Button
+                  size="xs"
+                  variant={dockOpen ? 'secondary' : 'ghost'}
+                  title={`测试用例 (${passedCount}/${activeProblem.cases.length})`}
+                  onClick={() => setDockOpen((v) => !v)}
+                >
+                  <span className="num">
+                    <span className="hidden @[460px]:inline">用例 </span>
+                    {passedCount}/{activeProblem.cases.length}
+                  </span>
+                </Button>
+
+                {canvasEnabled && (
+                  <Button
+                    size="xs"
+                    variant={showCanvasPane ? 'secondary' : 'ghost'}
+                    title="推演画板"
+                    onClick={() => toggleCompanion('canvas')}
+                  >
+                    <PenTool className="h-3.5 w-3.5" />
+                    <span className="hidden @[540px]:inline">画板</span>
+                  </Button>
+                )}
+
+                {debugGroupEnabled && (
+                  <Button
+                    size="xs"
+                    variant={showDebugPane ? 'secondary' : 'ghost'}
+                    title={debugEnabled && aiEnabled ? '调试 / AI' : debugEnabled ? '调试' : 'AI 走查'}
+                    onClick={() => toggleCompanion('debug')}
+                  >
+                    {debugEnabled ? <Bug className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    <span className="hidden @[560px]:inline">
+                      {debugEnabled && aiEnabled ? '调试 / AI' : debugEnabled ? '调试' : 'AI 走查'}
+                    </span>
+                  </Button>
+                )}
+
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   aria-label="保存快照"
                   title="保存快照 (⌘S)"
                   onClick={() => activeFile && saveVersionSnapshot(activeProblem.id, activeFile.id, '手动快照')}
+                  className="hidden @[480px]:inline-flex"
                 >
                   <Save className="h-3.5 w-3.5" />
                 </Button>
@@ -653,11 +668,29 @@ export default function WorkspaceApp() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={() => activeFile && saveVersionSnapshot(activeProblem.id, activeFile.id, '手动快照')}
+                    >
+                      保存代码快照 (⌘S)
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={formatCode}>格式化缩进</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => importCodeRef.current?.click()}>导入本地文件</DropdownMenuItem>
                     <DropdownMenuItem onSelect={exportFile}>导出当前文件</DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setDockOpen(true)
+                        setDockTab('config')
+                      }}
+                    >
+                      编译配置（{activeProblem.standard}）
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+
+                <Button size="xs" variant="primary" loading={running} onClick={() => void triggerRun()}>
+                  <Play className="h-3 w-3" />
+                  <span>运行</span>
+                </Button>
               </div>
             </div>
 
@@ -739,7 +772,7 @@ export default function WorkspaceApp() {
                 onPointerUp={() => {
                   compDragRef.current = null
                 }}
-                className="-mx-1 hidden w-2 shrink-0 cursor-col-resize items-center justify-center lg:flex group"
+                className="group hidden w-1.5 shrink-0 cursor-col-resize items-center justify-center lg:flex"
               >
                 <span className="h-8 w-0.5 rounded-full bg-transparent transition-colors duration-[var(--m-in)] group-hover:bg-[var(--accent)]/60" />
               </div>

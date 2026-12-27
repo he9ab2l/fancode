@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, createContext, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   BarChart3,
@@ -125,6 +125,20 @@ function AppShellFrame({
   const navModules = useMemo(() => getOrderedNavModules(config), [config])
   const collapsed = config.sidebarCollapsed
 
+  const SIDEBAR_MIN = 156
+  const SIDEBAR_MAX = 280
+  const SIDEBAR_DEFAULT = 184
+  const clampedConfigWidth = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, config.sidebarWidth || SIDEBAR_DEFAULT))
+  const [liveSidebarWidth, setLiveSidebarWidth] = useState(clampedConfigWidth)
+  const [resizingSidebar, setResizingSidebar] = useState(false)
+  const sidebarDragRef = useRef<{ x: number; w: number } | null>(null)
+  const liveWidthRef = useRef(liveSidebarWidth)
+  liveWidthRef.current = liveSidebarWidth
+
+  useEffect(() => {
+    if (!resizingSidebar) setLiveSidebarWidth(clampedConfigWidth)
+  }, [clampedConfigWidth, resizingSidebar])
+
   const navOrderSig = navModules.map((m) => m.id).join(',')
   const { containerRef: navIndicatorRef, style: navIndicatorStyle } = useSlidingIndicator('vertical', [
     pathname,
@@ -174,12 +188,13 @@ function AppShellFrame({
   return (
     <TooltipProvider delayDuration={220}>
       <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
-        {/* Desktop Sidebar Rail (ADS 8px Grid: 224px expanded / 56px collapsed) */}
+        {/* Desktop Sidebar Rail (Resizable 156–280px, default 184px / collapsed 56px) */}
         <aside
           aria-label="侧边导航栏"
+          style={{ width: collapsed ? 56 : liveSidebarWidth }}
           className={cn(
-            'hidden shrink-0 flex-col bg-transparent transition-[width] duration-[var(--m-state)] ease-[var(--m-ease)] lg:flex',
-            collapsed ? 'w-14' : 'w-56',
+            'relative hidden shrink-0 flex-col bg-transparent lg:flex',
+            !resizingSidebar && 'transition-[width] duration-[var(--m-state)] ease-[var(--m-ease)]',
           )}
         >
           <div
@@ -326,6 +341,68 @@ function AppShellFrame({
               </Link>
             </SidebarTooltip>
           </div>
+
+          {!collapsed && (
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label="调整侧边栏宽度"
+              aria-valuemin={SIDEBAR_MIN}
+              aria-valuemax={SIDEBAR_MAX}
+              aria-valuenow={liveSidebarWidth}
+              title="拖动调整侧边栏宽度（双击恢复默认）"
+              onDoubleClick={() => {
+                setLiveSidebarWidth(SIDEBAR_DEFAULT)
+                updateConfig({ sidebarWidth: SIDEBAR_DEFAULT })
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  const next = Math.min(SIDEBAR_MAX, liveSidebarWidth + 12)
+                  setLiveSidebarWidth(next)
+                  updateConfig({ sidebarWidth: next })
+                }
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  const next = Math.max(SIDEBAR_MIN, liveSidebarWidth - 12)
+                  setLiveSidebarWidth(next)
+                  updateConfig({ sidebarWidth: next })
+                }
+              }}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setResizingSidebar(true)
+                sidebarDragRef.current = { x: e.clientX, w: liveSidebarWidth }
+              }}
+              onPointerMove={(e) => {
+                if (!sidebarDragRef.current) return
+                const next = Math.max(
+                  SIDEBAR_MIN,
+                  Math.min(SIDEBAR_MAX, Math.round(sidebarDragRef.current.w + (e.clientX - sidebarDragRef.current.x))),
+                )
+                setLiveSidebarWidth(next)
+              }}
+              onPointerUp={() => {
+                if (!sidebarDragRef.current) return
+                sidebarDragRef.current = null
+                setResizingSidebar(false)
+                updateConfig({ sidebarWidth: liveWidthRef.current })
+              }}
+              onPointerCancel={() => {
+                sidebarDragRef.current = null
+                setResizingSidebar(false)
+              }}
+              className="group absolute inset-y-2 -right-1 z-10 flex w-2 cursor-col-resize items-center justify-center"
+            >
+              <span
+                className={cn(
+                  'h-10 w-0.5 rounded-full transition-colors duration-[var(--m-in)]',
+                  resizingSidebar ? 'bg-[var(--accent)]' : 'bg-transparent group-hover:bg-[var(--accent)]/60',
+                )}
+              />
+            </div>
+          )}
         </aside>
 
         {/* Main Column */}

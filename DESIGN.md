@@ -33,8 +33,8 @@ fancode 严格采用 ADS 定义的三类页面栅格模式：
 
 | 栅格类型 | 最大宽度（含外边距） | 对应 CSS 类 / 容器 | 适用页面 |
 | --- | --- | --- | --- |
-| **Fixed-wide（默认）** | `1296px`（内容区上限 `1232px`，桌面左右边距各 `32px`） | `.fc-grid-wide`（`max-w-[1232px]`） | 概览（`/overview`）、题库与题单（`/problems`、`/lists`、`/manage`）、工作空间列表（`/workspace`）、统计（`/stats`） |
-| **Fixed-narrow（长文/表单）** | `864px`（内容区上限 `800px`，桌面左右边距各 `32px`） | `.fc-grid-narrow`（`max-w-[800px]`） | 设置页（`/settings`）、长文笔记阅读区、单栏表单弹窗 |
+| **Full-wide（默认）** | 撑满主画布（`100%`，由壳层左右留白 `24/32px` 控制） | `.fc-grid-wide`（`max-w-full`） | 概览（`/overview`）、题库与题单（`/problems`、`/lists`、`/manage`）、工作空间列表（`/workspace`）、知识库（`/notes`、`/templates`）、统计（`/stats`） |
+| **Fixed-narrow（长文/表单）** | 内容区上限 `920px`（桌面左右边距各 `24/32px`） | `.fc-grid-narrow`（`max-w-[920px]`） | 设置页（`/settings`）、单栏表单页 |
 | **Fluid（全宽工作台）** | 无上限（`100%` 撑满视口） | `AppShell flush` | 编码台 IDE（`/workspace/:id`）、演草室（`/playground`）、全屏 Excalidraw 画板 |
 
 - **列数与栏间距**：桌面 `12` 列（gutter `16px` / `--space-200`）、平板 `6` 列（gutter `12px` / `--space-150`）、手机 `2` 列（gutter `12px` / `--space-150`）。
@@ -71,7 +71,7 @@ fancode 严格采用 ADS 定义的三类页面栅格模式：
    - `--control-lg`: `40px`（`h-10`）— 落地页主行动按钮、大型搜索框
 3. **图文对齐**：图标居中对齐、正文一律左对齐；含数字统计或编号列时必须加 `.num`（`tabular-nums`）并右对齐或固定等宽列宽，消除列抖动。
 4. **结构化基准尺寸（8px 网格）**：
-   - 桌面侧栏展开宽度：`224px`（`28 × 8px`）；折叠宽度：`56px`（`7 × 8px`）。
+   - 桌面侧栏默认展开宽度：`184px`（`23 × 8px`，支持 `156–280px` 拖拽调节，双击恢复默认）；折叠宽度：`56px`（`7 × 8px`）。
    - 工具栏 / 移动端顶栏首行高度：`44px`（带安全区）或 `48px`（`6 × 8px`）；编码台次级工具条高度：`40px`（`5 × 8px`）。
 5. **焦点环几何规范（ADS Focus Ring）**：
    - 所有可交互元素保留 `:focus-visible`，统一 `2px solid var(--accent)`、`outline-offset: 2px`，使焦点环外轮廓圆角自然贴合组件本身圆角（`radius + 2px`）。

@@ -5,8 +5,8 @@
 ## 1. 核心设计原则（Atlassian Design System）
 
 1. **三类标准页面栅格**：
-   - `Fixed-wide`（`1232px`，`.fc-grid-wide`）：概览、题库、知识库、统计、工作空间列表；
-   - `Fixed-narrow`（`800px`，`.fc-grid-narrow`）：设置与线性表单页；
+   - `Full-wide`（`100%` 撑满主画布，`.fc-grid-wide`）：概览、题库、知识库、统计、工作空间列表；
+   - `Fixed-narrow`（`920px`，`.fc-grid-narrow`）：设置与线性表单页；
    - `Fluid`（`AppShell flush`）：编码台、演草室与白板全屏工作区。
 2. **8px 基准 / 4px 子网格间距，少分隔线**：关联内容收紧（标签与说明隔 `4px`），区块之间放宽（`24–32px`）；禁止随意写死非标像素高度或间距。
 3. **4 层扁平海拔，杜绝卡片套盒**：仅使用 `--surface-sunken`（`--bg`）、`--surface-default`（`--surface`）、`--surface-raised`（`--surface-2`）与 `--surface-overlay` 四层表面；标准页面在桌面端收入单个 `12px` 圆角 `--surface` 容器内，内部不再叠套第二层带边框卡片。

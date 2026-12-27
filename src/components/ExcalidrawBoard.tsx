@@ -345,7 +345,7 @@ export default function ExcalidrawBoard({
               initialData={{
                 elements: initialElements as never,
                 appState: {
-                  viewBackgroundColor: resolvedTheme === 'dark' ? '#121316' : '#ffffff',
+                  viewBackgroundColor: '#ffffff',
                 },
               }}
               onChange={(elements) => handleSceneChange(elements)}

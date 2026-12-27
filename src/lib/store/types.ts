@@ -76,6 +76,13 @@ export interface StoreActions {
   createFile: (problemId: string, name: string, folder: string) => void
   renameFile: (problemId: string, fileId: string, name: string) => void
   moveFile: (problemId: string, fileId: string, folder: string) => void
+  reorderOrMoveFile: (
+    problemId: string,
+    fileId: string,
+    targetFolder: string,
+    targetFileId?: string,
+    position?: 'before' | 'after',
+  ) => void
   deleteFile: (problemId: string, fileId: string) => void
   createFolder: (problemId: string, folderName: string) => void
   saveVersionSnapshot: (problemId: string, fileId: string, note: string) => void

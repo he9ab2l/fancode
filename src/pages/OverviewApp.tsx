@@ -156,7 +156,7 @@ export default function OverviewApp() {
             <div className="flex flex-col justify-between gap-4 p-5">
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-[length:var(--text-xs)] text-[var(--muted)]">
-                  <span className="font-mono num">#{activeProblem.id}</span>
+                  <span className="font-mono num">{activeProblem.id}</span>
                   <span>·</span>
                   <span>最近编辑 {activeProblem.updatedAt}</span>
                   <span>·</span>
@@ -402,7 +402,7 @@ export default function OverviewApp() {
                       >
                         <div className="min-w-0">
                           <div className="truncate text-[length:var(--text-sm)] font-medium text-[var(--ink)]">
-                            <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
+                            <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{p.id}</span>
                             {p.title}
                           </div>
                           <div className="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--muted)]">
@@ -432,7 +432,7 @@ export default function OverviewApp() {
                       className="fc-row-pad flex w-full items-center justify-between text-left text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
                     >
                       <span className="truncate font-medium text-[var(--ink)]">
-                        <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
+                        <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{p.id}</span>
                         {p.title}
                       </span>
                       <span className="shrink-0 text-[length:var(--text-xs)] text-[var(--faint)]">{p.updatedAt}</span>

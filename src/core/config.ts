@@ -48,6 +48,7 @@ export interface AppConfig {
   showLineNumbers: boolean
   codeFolding: boolean
   sidebarCollapsed: boolean
+  sidebarWidth: number
   dailyGoalMinutes: number
   weeklyGoalMinutes: number
   dailyProblemGoal: number
@@ -89,6 +90,7 @@ export function getDefaultAppConfig(): AppConfig {
     showLineNumbers: true,
     codeFolding: true,
     sidebarCollapsed: false,
+    sidebarWidth: 184,
     dailyGoalMinutes: 120,
     weeklyGoalMinutes: 600,
     dailyProblemGoal: 3,

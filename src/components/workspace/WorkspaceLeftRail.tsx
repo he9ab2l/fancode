@@ -1,5 +1,16 @@
-import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, FileCode, Folder, MoreHorizontal, Plus } from 'lucide-react'
+import { useMemo, useState, type DragEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ChevronDown,
+  ChevronRight,
+  FileCode,
+  Folder,
+  List,
+  PanelLeftClose,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { CodeTemplate, ProblemEntry, WorkspaceFile } from '../../types/domain'
 import MarkdownView from '../MarkdownView'
@@ -15,20 +26,29 @@ import {
   EmptyState,
   Input,
   SearchInput,
+  Select,
   Textarea,
 } from '../ui'
 
 interface WorkspaceLeftRailProps {
   problem: ProblemEntry
+  problemSelectItems: { value: string; label: string }[]
   activeFile: WorkspaceFile | undefined
   openFileIds: string[]
   templates: CodeTemplate[]
   templatesEnabled: boolean
   widthPx?: number
+  onSelectProblem: (problemId: string) => void
+  onCollapseRail: () => void
   onSelectFile: (fileId: string) => void
   onCreateFile: (name: string, folder: string) => void
   onRenameFile: (fileId: string, name: string) => void
-  onMoveFile: (fileId: string, folder: string) => void
+  onReorderOrMoveFile: (
+    fileId: string,
+    targetFolder: string,
+    targetFileId?: string,
+    position?: 'before' | 'after',
+  ) => void
   onDeleteFile: (fileId: string) => void
   onCreateFolder: (folderName: string) => void
   onRequestImportCode: () => void
@@ -41,16 +61,25 @@ interface WorkspaceLeftRailProps {
   className?: string
 }
 
+type DropHint =
+  | { kind: 'file'; fileId: string; folder: string; position: 'before' | 'after' }
+  | { kind: 'folder'; folder: string }
+  | { kind: 'root' }
+  | null
+
 export default function WorkspaceLeftRail({
   problem,
+  problemSelectItems,
   activeFile,
   templates,
   templatesEnabled,
   widthPx,
+  onSelectProblem,
+  onCollapseRail,
   onSelectFile,
   onCreateFile,
   onRenameFile,
-  onMoveFile,
+  onReorderOrMoveFile,
   onDeleteFile,
   onCreateFolder,
   onRequestImportCode,
@@ -71,6 +100,8 @@ export default function WorkspaceLeftRail({
   const [renameDraft, setRenameDraft] = useState('')
   const [snapNote, setSnapNote] = useState('')
   const [pendingDeleteFile, setPendingDeleteFile] = useState<WorkspaceFile | null>(null)
+  const [draggingFileId, setDraggingFileId] = useState<string | null>(null)
+  const [dropHint, setDropHint] = useState<DropHint>(null)
 
   const filteredFiles = useMemo(() => {
     const q = treeQuery.trim().toLowerCase()
@@ -82,14 +113,106 @@ export default function WorkspaceLeftRail({
     [filteredFiles, problem.folders],
   )
 
-  const renderFileRow = (file: WorkspaceFile, indented: boolean) => {
-    const moveTargets = ['', ...problem.folders].filter((folder) => folder !== file.folder)
+  const startRename = (file: WorkspaceFile) => {
+    setRenamingFileId(file.id)
+    setRenameDraft(file.name)
+  }
+
+  const commitRename = (fileId: string) => {
+    onRenameFile(fileId, renameDraft)
+    setRenamingFileId(null)
+  }
+
+  const handleDragStart = (e: DragEvent, fileId: string) => {
+    setDraggingFileId(fileId)
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', fileId)
+  }
+
+  const handleDragEnd = () => {
+    setDraggingFileId(null)
+    setDropHint(null)
+  }
+
+  const handleFileDragOver = (e: DragEvent<HTMLDivElement>, file: WorkspaceFile, targetFolder: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!draggingFileId || draggingFileId === file.id) return
+    e.dataTransfer.dropEffect = 'move'
+    const rect = e.currentTarget.getBoundingClientRect()
+    const position: 'before' | 'after' = e.clientY - rect.top > rect.height / 2 ? 'after' : 'before'
+    setDropHint({ kind: 'file', fileId: file.id, folder: targetFolder, position })
+  }
+
+  const handleFileDrop = (e: DragEvent<HTMLDivElement>, file: WorkspaceFile, targetFolder: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const sourceId = draggingFileId || e.dataTransfer.getData('text/plain')
+    if (!sourceId || sourceId === file.id) {
+      handleDragEnd()
+      return
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const position: 'before' | 'after' = e.clientY - rect.top > rect.height / 2 ? 'after' : 'before'
+    onReorderOrMoveFile(sourceId, targetFolder, file.id, position)
+    handleDragEnd()
+  }
+
+  const handleFolderDragOver = (e: DragEvent, folder: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!draggingFileId) return
+    e.dataTransfer.dropEffect = 'move'
+    setDropHint({ kind: 'folder', folder })
+  }
+
+  const handleFolderDrop = (e: DragEvent, folder: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const sourceId = draggingFileId || e.dataTransfer.getData('text/plain')
+    if (sourceId) {
+      onReorderOrMoveFile(sourceId, folder)
+      setCollapsedFolders((prev) => prev.filter((x) => x !== folder))
+    }
+    handleDragEnd()
+  }
+
+  const handleRootDragOver = (e: DragEvent) => {
+    e.preventDefault()
+    if (!draggingFileId) return
+    e.dataTransfer.dropEffect = 'move'
+    setDropHint({ kind: 'root' })
+  }
+
+  const handleRootDrop = (e: DragEvent) => {
+    e.preventDefault()
+    const sourceId = draggingFileId || e.dataTransfer.getData('text/plain')
+    if (sourceId) {
+      onReorderOrMoveFile(sourceId, '')
+    }
+    handleDragEnd()
+  }
+
+  const renderFileRow = (file: WorkspaceFile, targetFolder: string, indented: boolean) => {
+    const isDragging = draggingFileId === file.id
+    const isDropBefore = dropHint?.kind === 'file' && dropHint.fileId === file.id && dropHint.position === 'before'
+    const isDropAfter = dropHint?.kind === 'file' && dropHint.fileId === file.id && dropHint.position === 'after'
+
     return (
       <div
         key={file.id}
+        draggable={renamingFileId !== file.id}
+        onDragStart={(e) => handleDragStart(e, file.id)}
+        onDragEnd={handleDragEnd}
+        onDragOver={(e) => handleFileDragOver(e, file, targetFolder)}
+        onDrop={(e) => handleFileDrop(e, file, targetFolder)}
+        title="双击直接重命名，拖拽调整位置或目录"
         className={cn(
-          'group flex items-center justify-between rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)]',
+          'group relative flex items-center justify-between gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)]',
           indented && 'ml-3',
+          isDragging && 'opacity-45',
+          isDropBefore && 'before:pointer-events-none before:absolute before:inset-x-1 before:top-0 before:h-[2px] before:rounded-full before:bg-[var(--accent)]',
+          isDropAfter && 'after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--accent)]',
           file.id === activeFile?.id
             ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
             : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/60',
@@ -98,16 +221,11 @@ export default function WorkspaceLeftRail({
         {renamingFileId === file.id ? (
           <Input
             value={renameDraft}
+            aria-label="重命名文件"
             onChange={(e) => setRenameDraft(e.target.value)}
-            onBlur={() => {
-              onRenameFile(file.id, renameDraft)
-              setRenamingFileId(null)
-            }}
+            onBlur={() => commitRename(file.id)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                onRenameFile(file.id, renameDraft)
-                setRenamingFileId(null)
-              }
+              if (e.key === 'Enter') commitRename(file.id)
               if (e.key === 'Escape') setRenamingFileId(null)
             }}
             autoFocus
@@ -118,50 +236,40 @@ export default function WorkspaceLeftRail({
             <button
               type="button"
               onClick={() => onSelectFile(file.id)}
-              className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+              onDoubleClick={() => startRename(file)}
+              onKeyDown={(e) => {
+                if (e.key === 'F2') {
+                  e.preventDefault()
+                  startRename(file)
+                }
+              }}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-grab active:cursor-grabbing"
             >
               <FileCode className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
               <span className="truncate">{file.name}</span>
             </button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity duration-[var(--m-in)] focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+              <button
+                type="button"
+                aria-label={`重命名 ${file.name}`}
+                title="重命名 (双击)"
+                onClick={() => startRename(file)}
+                className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <Pencil className="h-3 w-3" />
+              </button>
+              {problem.files.length > 1 && (
                 <button
                   type="button"
-                  aria-label={`${file.name} 操作`}
-                  className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] opacity-100 transition-opacity duration-[var(--m-in)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                  aria-label={`删除 ${file.name}`}
+                  title="删除文件"
+                  onClick={() => setPendingDeleteFile(file)}
+                  className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)] cursor-pointer"
                 >
-                  <MoreHorizontal className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3 w-3" />
                 </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onSelect={() => {
-                    setRenamingFileId(file.id)
-                    setRenameDraft(file.name)
-                  }}
-                >
-                  重命名
-                </DropdownMenuItem>
-                {moveTargets.length > 0 && (
-                  <>
-                    <DropdownMenuSeparator />
-                    {moveTargets.map((target) => (
-                      <DropdownMenuItem key={target || '__root__'} onSelect={() => onMoveFile(file.id, target)}>
-                        移动到「{target || '根目录'}」
-                      </DropdownMenuItem>
-                    ))}
-                  </>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  destructive
-                  disabled={problem.files.length <= 1}
-                  onSelect={() => setPendingDeleteFile(file)}
-                >
-                  删除文件
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -177,10 +285,38 @@ export default function WorkspaceLeftRail({
         className,
       )}
     >
+      {/* Top Problem Switcher Row (absorbs former workspace top bar controls) */}
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--line)] px-2">
+        <Select
+          aria-label="切换当前题目"
+          size="xs"
+          value={problem.id}
+          onValueChange={onSelectProblem}
+          items={problemSelectItems}
+          className="min-w-0 flex-1 border-transparent bg-transparent hover:bg-[var(--surface-2)]"
+        />
+        <Button size="icon-sm" variant="ghost" aria-label="全部工作空间" title="全部工作空间" asChild>
+          <Link to="/workspace">
+            <List className="h-3.5 w-3.5" />
+          </Link>
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="收起左栏"
+          title="收起左栏 (⌘B)"
+          onClick={onCollapseRail}
+          className="hidden lg:inline-flex"
+        >
+          <PanelLeftClose className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+
+      {/* Equal-Width 3-Tab Switcher (zero right whitespace) */}
       <div
         role="tablist"
         aria-label="左侧栏切换"
-        className="flex h-10 shrink-0 items-center border-b border-[var(--line)] px-2 text-[length:var(--text-xs)]"
+        className="grid h-9 shrink-0 grid-cols-3 border-b border-[var(--line)] text-[length:var(--text-xs)]"
       >
         {(
           [
@@ -196,9 +332,9 @@ export default function WorkspaceLeftRail({
             aria-selected={railTab === key}
             onClick={() => setRailTab(key)}
             className={cn(
-              'relative flex h-10 items-center px-3 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+              'relative flex h-9 items-center justify-center font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
               railTab === key
-                ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]'
+                ? 'text-[var(--ink)] after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--ink)]',
             )}
           >
@@ -213,7 +349,7 @@ export default function WorkspaceLeftRail({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">
-                  #{problem.id} · {problem.source}
+                  {problem.id} · {problem.source}
                 </span>
                 <Badge tone={problem.difficulty === '简单' ? 'ok' : problem.difficulty === '中等' ? 'warn' : 'bad'}>
                   {problem.difficulty}
@@ -344,14 +480,32 @@ export default function WorkspaceLeftRail({
               </div>
             )}
 
-            <div className="space-y-1.5">
-              {rootFiles.length > 0 && <div className="space-y-0.5">{rootFiles.map((f) => renderFileRow(f, false))}</div>}
+            <div
+              onDragOver={handleRootDragOver}
+              onDrop={handleRootDrop}
+              className={cn(
+                'space-y-1.5 rounded-[var(--radius-md)] transition-colors duration-[var(--m-in)]',
+                dropHint?.kind === 'root' && 'bg-[var(--accent-soft)]/50',
+              )}
+            >
+              {rootFiles.length > 0 && (
+                <div className="space-y-0.5">{rootFiles.map((f) => renderFileRow(f, '', false))}</div>
+              )}
 
               {problem.folders.map((folder) => {
                 const collapsed = collapsedFolders.includes(folder)
                 const files = filteredFiles.filter((f) => f.folder === folder)
+                const isFolderDropTarget = dropHint?.kind === 'folder' && dropHint.folder === folder
                 return (
-                  <div key={folder}>
+                  <div
+                    key={folder}
+                    onDragOver={(e) => handleFolderDragOver(e, folder)}
+                    onDrop={(e) => handleFolderDrop(e, folder)}
+                    className={cn(
+                      'rounded-[var(--radius-sm)] transition-colors duration-[var(--m-in)]',
+                      isFolderDropTarget && 'bg-[var(--accent-soft)]',
+                    )}
+                  >
                     <button
                       type="button"
                       aria-expanded={!collapsed}
@@ -360,7 +514,12 @@ export default function WorkspaceLeftRail({
                           prev.includes(folder) ? prev.filter((x) => x !== folder) : [...prev, folder],
                         )
                       }
-                      className="flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                      className={cn(
+                        'flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+                        isFolderDropTarget
+                          ? 'text-[var(--accent-ink)]'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
+                      )}
                     >
                       {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       <Folder className="h-3.5 w-3.5" />
@@ -369,10 +528,16 @@ export default function WorkspaceLeftRail({
                         {files.length}
                       </span>
                     </button>
-                    {!collapsed && files.map((file) => renderFileRow(file, true))}
+                    {!collapsed && files.map((file) => renderFileRow(file, folder, true))}
                   </div>
                 )
               })}
+
+              {draggingFileId && (
+                <div className="mt-2 rounded-[var(--radius-sm)] border border-dashed border-[var(--line-2)] px-2 py-1.5 text-center text-[length:var(--text-micro)] text-[var(--muted)]">
+                  拖到此处移至根目录
+                </div>
+              )}
 
               {filteredFiles.length === 0 && (
                 <EmptyState

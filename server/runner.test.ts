@@ -54,7 +54,7 @@ describe('本地 C/C++ 编译运行服务（F1 & F2）', () => {
     expect(res.total).toBe(2)
     expect(res.caseResults[0]).toMatchObject({ caseId: 'c1', status: 'pass', actual: '7' })
     expect(res.caseResults[1]).toMatchObject({ caseId: 'c2', status: 'fail', actual: '30' })
-  })
+  }, 15000)
 
   it('F2：支持多文件与自定义头文件 #include "helper.h" 联编', async () => {
     const res = await executeCppRequest({

@@ -121,6 +121,16 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
   const [tplSnippet, setTplSnippet] = useState('')
   const [pendingDeleteTpl, setPendingDeleteTpl] = useState<CodeTemplate | null>(null)
   const [confirmResetTpls, setConfirmResetTpls] = useState(false)
+  const [selectedTplId, setSelectedTplId] = useState(templates[0]?.id ?? '')
+  const [tplQuery, setTplQuery] = useState('')
+  const [selectNewestTpl, setSelectNewestTpl] = useState(false)
+
+  useEffect(() => {
+    if (selectNewestTpl && templates.length > 0) {
+      setSelectedTplId(templates[0].id)
+      setSelectNewestTpl(false)
+    }
+  }, [selectNewestTpl, templates])
 
   useEffect(() => {
     setView(resolvedTab)
@@ -153,6 +163,19 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
       return true
     })
   }, [notes, fuse, category, tagFilter, query])
+
+  const filteredTemplates = useMemo(() => {
+    const q = tplQuery.trim().toLowerCase()
+    if (!q) return templates
+    return templates.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.snippet.toLowerCase().includes(q),
+    )
+  }, [templates, tplQuery])
+
+  const selectedTpl = templates.find((t) => t.id === selectedTplId) ?? filteredTemplates[0] ?? templates[0]
 
   const selected = notes.find((n) => n.id === selectedId) ?? filteredNotes[0]
   const hasFilter = category !== '全部' || tagFilter !== 'all' || query.trim().length > 0
@@ -211,6 +234,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
         description: tplDesc,
         snippet: tplSnippet,
       })
+      setSelectNewestTpl(true)
     }
     setTplDialogOpen(false)
   }
@@ -235,7 +259,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
 
   const tabItems = templatesEnabled
     ? [
-        { value: 'notes' as const, label: '全部笔记', count: notes.length },
+        { value: 'notes' as const, label: '笔记', count: notes.length },
         { value: 'templates' as const, label: '代码模板', count: templates.length },
       ]
     : undefined
@@ -303,7 +327,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
               <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">共 {filteredNotes.length} 篇</span>
             </div>
 
-            <div className="grid min-h-[500px] grid-cols-1 gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
+            <div className="grid min-h-[500px] grid-cols-1 gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
               <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
                 {filteredNotes.length === 0 ? (
                   <EmptyState
@@ -326,7 +350,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                     }
                   />
                 ) : (
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     {filteredNotes.map((n) => {
                       const active = selected?.id === n.id
                       return (
@@ -338,19 +362,12 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                             setEditing(false)
                           }}
                           className={cn(
-                            'w-full rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-[var(--m-in)] cursor-pointer',
-                            active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
+                            'flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-[var(--m-in)] cursor-pointer',
+                            active ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/50 hover:text-[var(--ink)]',
                           )}
                         >
-                          <div className="flex items-center justify-between gap-2 text-[length:var(--text-micro)] text-[var(--muted)]">
-                            <span>{n.category}</span>
-                            <span className="text-[var(--faint)]">{n.updatedAt}</span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between gap-2">
-                            <span className="truncate text-[length:var(--text-sm)] font-medium text-[var(--ink)]">{n.title}</span>
-                            {n.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-[var(--warn)] text-[var(--warn)]" />}
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-[length:var(--text-xs)] leading-5 text-[var(--muted)]">{n.body}</p>
+                          <span className="truncate text-[length:var(--text-sm)]">{n.title}</span>
+                          {n.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-[var(--warn)] text-[var(--warn)]" />}
                         </button>
                       )
                     })}
@@ -413,7 +430,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                           onValueChange={setEProb}
                           items={[
                             { value: NO_PROBLEM_VALUE, label: '不关联题目' },
-                            ...problems.map((p) => ({ value: p.id, label: `#${p.id} ${p.title}` })),
+                            ...problems.map((p) => ({ value: p.id, label: `${p.id} ${p.title}` })),
                           ]}
                           className="w-full"
                         />
@@ -503,7 +520,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                             navigate(`/workspace/${selected.problemId}`)
                           }}
                         >
-                          打开关联题目 #{selected.problemId}
+                          打开关联题目 {selected.problemId}
                         </Button>
                       )}
                     </div>
@@ -515,7 +532,19 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
         )}
 
         {view === 'templates' && templatesEnabled && (
-          <div className="space-y-4">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <SearchInput
+                value={tplQuery}
+                onValueChange={setTplQuery}
+                placeholder="搜索模板名称、说明或代码…"
+                className="w-60"
+              />
+              <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">
+                共 {filteredTemplates.length} 份
+              </span>
+            </div>
+
             {templates.length === 0 ? (
               <EmptyState
                 title="暂无代码模板"
@@ -527,47 +556,91 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {templates.map((tpl) => (
-                  <section key={tpl.id} className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h2 className="truncate text-[length:var(--text-base)] font-semibold leading-5 tracking-[-0.015em] text-[var(--ink)]">
-                          {tpl.name}
-                        </h2>
-                        <p className="mt-1 text-[length:var(--text-xs)] text-[var(--muted)]">{tpl.description}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button size="xs" variant="outline" onClick={() => void copyText(tpl.id, tpl.snippet)}>
-                          {copiedId === tpl.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
-                          <span>{copiedId === tpl.id ? '已复制' : '复制'}</span>
-                        </Button>
-                        <Button size="xs" variant="secondary" onClick={() => insertToWorkspace(tpl.snippet)}>
-                          插入编码台
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`编辑模板 ${tpl.name}`}
-                          onClick={() => openEditTemplate(tpl)}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`删除模板 ${tpl.name}`}
-                          onClick={() => setPendingDeleteTpl(tpl)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
-                        </Button>
-                      </div>
+              <div className="grid min-h-[500px] grid-cols-1 gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
+                <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
+                  {filteredTemplates.length === 0 ? (
+                    <EmptyState
+                      title="没有匹配的模板"
+                      description="尝试调整搜索关键词。"
+                      action={
+                        tplQuery ? (
+                          <Button size="xs" variant="outline" onClick={() => setTplQuery('')}>
+                            清空搜索
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <div className="space-y-0.5">
+                      {filteredTemplates.map((tpl) => {
+                        const active = selectedTpl?.id === tpl.id
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => setSelectedTplId(tpl.id)}
+                            className={cn(
+                              'flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-[var(--m-in)] cursor-pointer',
+                              active
+                                ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                                : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/50 hover:text-[var(--ink)]',
+                            )}
+                          >
+                            <span className="truncate text-[length:var(--text-sm)]">{tpl.name}</span>
+                          </button>
+                        )
+                      })}
                     </div>
-                    <pre className="m-0 overflow-x-auto rounded-[var(--radius-md)] bg-[var(--surface)] p-3 font-mono text-[length:var(--text-xs)] leading-5 text-[var(--ink-2)]">
-                      {tpl.snippet}
-                    </pre>
-                  </section>
-                ))}
+                  )}
+                </div>
+
+                <div className="min-w-0">
+                  {!selectedTpl ? (
+                    <EmptyState title="暂无选中模板" description="在左侧选择一个代码模板，或点击右上角新建。" />
+                  ) : (
+                    <article className="space-y-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3 pb-1">
+                        <div className="min-w-0">
+                          <h2 className="text-[length:var(--text-lg)] font-semibold leading-7 tracking-[-0.02em] text-[var(--ink)]">
+                            {selectedTpl.name}
+                          </h2>
+                          {selectedTpl.description && (
+                            <p className="mt-1 text-[length:var(--text-sm)] text-[var(--muted)]">{selectedTpl.description}</p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button size="icon-sm" variant="ghost" aria-label={`编辑模板 ${selectedTpl.name}`} onClick={() => openEditTemplate(selectedTpl)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`删除模板 ${selectedTpl.name}`}
+                            onClick={() => setPendingDeleteTpl(selectedTpl)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="primary" onClick={() => insertToWorkspace(selectedTpl.snippet)}>
+                          <Code2 className="h-3.5 w-3.5" />
+                          <span>插入编码台</span>
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => void copyText(selectedTpl.id, selectedTpl.snippet)}>
+                          {copiedId === selectedTpl.id ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{copiedId === selectedTpl.id ? '已复制' : '复制代码'}</span>
+                        </Button>
+                      </div>
+
+                      <pre className="m-0 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--bg)] p-4 font-mono text-[length:var(--text-xs)] leading-6 text-[var(--ink)]">
+                        {selectedTpl.snippet}
+                      </pre>
+                    </article>
+                  )}
+                </div>
               </div>
             )}
           </div>

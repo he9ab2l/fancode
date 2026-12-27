@@ -120,9 +120,9 @@
   --code-size: 13px;
   --code-lh: 1.6;
 
-  /* 12. Grid Max-Width Tokens (ADS Fixed-wide / Fixed-narrow) */
-  --grid-wide: 1232px;
-  --grid-narrow: 800px;
+  /* 12. Grid Max-Width Tokens (Full-width standard canvas + Narrow settings) */
+  --grid-wide: 100%;
+  --grid-narrow: 920px;
 
   /* 13. Motion Tokens (Explicit properties only, close faster than open) */
   --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -295,7 +295,6 @@ html.theme-switching *::after {
 }
 
 .fc-grid-wide {
-  margin-inline: auto;
   width: 100%;
   max-width: var(--grid-wide);
 }
@@ -339,22 +338,22 @@ html.theme-switching *::after {
 @keyframes fc-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48.5%) scale(0.98);
+    transform: translateY(6px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes fc-dialog-out {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translate(-50%, -49%) scale(0.985);
+    transform: translateY(4px) scale(0.985);
   }
 }
 

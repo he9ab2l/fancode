@@ -108,7 +108,7 @@ export default function WorkspaceListPage() {
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => navigate(`/workspace/${activeProblem.id}`)}>
-              <span>继续 #{activeProblem.id}</span>
+              <span>继续 {activeProblem.id}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
             <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
@@ -175,7 +175,7 @@ export default function WorkspaceListPage() {
                   key={p.id}
                   className="group transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/55"
                 >
-                  <td className="fc-row-pad pr-3 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</td>
+                  <td className="fc-row-pad pr-3 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{p.id}</td>
                   <td className="fc-row-pad pr-3">
                     <button
                       type="button"

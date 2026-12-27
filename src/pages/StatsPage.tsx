@@ -4,7 +4,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
   XAxis,
@@ -18,11 +17,10 @@ import { Badge, EmptyState, UnderlineTabBar } from '../components/ui'
 import { useStoreShallow } from '../lib/store'
 import { useConfigStore } from '../stores/useConfigStore'
 
-type StatsTabKey = 'overview' | 'review' | 'history'
+type StatsTabKey = 'overview' | 'history'
 
 const TAB_ROUTES: Record<StatsTabKey, string> = {
   overview: '/stats',
-  review: '/stats/review',
   history: '/stats/history',
 }
 
@@ -37,6 +35,68 @@ function getWeekStartIso(): string {
   return monday.toISOString().slice(0, 10)
 }
 
+interface TooltipPayloadItem {
+  name?: string
+  value?: number
+  dataKey?: string
+}
+
+function StatsChartTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: TooltipPayloadItem[]
+  label?: string
+}) {
+  if (!active || !payload || payload.length === 0) return null
+  const done = Number(payload.find((p) => p.dataKey === '已完成')?.value ?? 0)
+  const pending = Number(payload.find((p) => p.dataKey === '未完成')?.value ?? 0)
+  const total = done + pending
+  const rate = total > 0 ? Math.round((done / total) * 100) : 0
+
+  return (
+    <div className="min-w-[144px] rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface-overlay)] px-3 py-2 text-[length:var(--text-xs)] shadow-[var(--shadow-raised)]">
+      <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-[var(--line)] pb-1">
+        <span className="font-medium text-[var(--ink)]">{label}</span>
+        <span className="font-mono text-[length:var(--text-micro)] text-[var(--muted)] num">{rate}%</span>
+      </div>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-[var(--ink-2)]">
+            <span className="h-2 w-2 rounded-[var(--radius-xs)] bg-[var(--accent)]" />
+            <span>已完成</span>
+          </span>
+          <span className="font-mono font-medium text-[var(--ink)] num">{done}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-[var(--ink-2)]">
+            <span className="h-2 w-2 rounded-[var(--radius-xs)] border border-[var(--line-2)] bg-[var(--surface-3)]" />
+            <span>未完成</span>
+          </span>
+          <span className="font-mono font-medium text-[var(--ink)] num">{pending}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ChartLegendInline() {
+  return (
+    <div className="flex items-center gap-3 text-[length:var(--text-xs)] text-[var(--muted)]">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-[var(--radius-xs)] bg-[var(--accent)]" />
+        <span>已完成</span>
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-[var(--radius-xs)] border border-[var(--line-2)] bg-[var(--surface-3)]" />
+        <span>未完成</span>
+      </span>
+    </div>
+  )
+}
+
 export default function StatsPage() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -47,24 +107,18 @@ export default function StatsPage() {
       dailyProblemGoal: s.config.dailyProblemGoal,
     })),
   )
-  const { problems, notesCount, studySessions, actionHistory, selectProblem } = useStoreShallow((s) => ({
+  const { problems, notesCount, studySessions, selectProblem } = useStoreShallow((s) => ({
     problems: s.problems,
     notesCount: s.notes.length,
     studySessions: s.studySessions,
-    actionHistory: s.actionHistory,
     selectProblem: s.selectProblem,
   }))
 
-  const activeTab: StatsTabKey = pathname.startsWith('/stats/review')
-    ? 'review'
-    : pathname.startsWith('/stats/history')
-      ? 'history'
-      : 'overview'
+  const activeTab: StatsTabKey = pathname.startsWith('/stats/history') ? 'history' : 'overview'
 
   const stats = useMemo(() => {
     const done = problems.filter((p) => p.status === '已完成').length
     const inProgress = problems.filter((p) => p.status === '进行中').length
-    const review = problems.filter((p) => p.status === '需复习' || p.status === '错题').length
 
     const allRuns = problems
       .flatMap((p) => p.runHistory.map((r) => ({ ...r, problemId: p.id, problemTitle: p.title })))
@@ -115,7 +169,6 @@ export default function StatsPage() {
     return {
       done,
       inProgress,
-      review,
       allRuns,
       passRate,
       byDifficulty,
@@ -127,20 +180,6 @@ export default function StatsPage() {
       todayDone,
     }
   }, [problems, studySessions])
-
-  const reviewQueue = useMemo(
-    () => problems.filter((p) => p.status === '需复习' || p.status === '错题' || p.nextReview),
-    [problems],
-  )
-
-  const tooltipStyle = {
-    background: 'var(--surface-overlay)',
-    borderColor: 'var(--line)',
-    borderRadius: 'var(--radius-md)',
-    boxShadow: 'var(--shadow-overlay)',
-    fontSize: '12px',
-    color: 'var(--ink)',
-  }
 
   return (
     <ModuleGuard moduleId="stats">
@@ -155,8 +194,7 @@ export default function StatsPage() {
               onValueChange={(next) => navigate(TAB_ROUTES[next])}
               items={[
                 { value: 'overview', label: '概览与分布' },
-                { value: 'review', label: '复习队列', count: reviewQueue.length },
-                { value: 'history', label: '运行与操作记录' },
+                { value: 'history', label: '运行记录', count: stats.allRuns.length },
               ]}
             />
           }
@@ -201,7 +239,7 @@ export default function StatsPage() {
               </div>
             </section>
 
-            {/* F7: Daily & Weekly Goal Progress Strip */}
+            {/* Daily & Weekly Goal Progress Strip */}
             <section aria-label="目标达成进度" className="grid grid-cols-1 gap-4 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4 sm:grid-cols-3">
               {[
                 { label: '今日专注目标', value: stats.todayMinutes, goal: dailyGoalMinutes, unit: '分钟' },
@@ -225,50 +263,76 @@ export default function StatsPage() {
               })}
             </section>
 
-            {/* Recharts Charts */}
+            {/* Recharts Charts (clean hover without gray column cursor, high-contrast custom tooltip) */}
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
               <section className="space-y-3">
-                <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
-                  难度分布
-                </h2>
-                <div className="h-[256px] w-full min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-4">
-                  <ResponsiveContainer width="100%" height={224} minWidth={0}>
-                    <BarChart data={stats.byDifficulty} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+                    难度分布
+                  </h2>
+                  <ChartLegendInline />
+                </div>
+                <div className="h-[256px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-4">
+                  <ResponsiveContainer width="100%" height={224} minWidth={0} debounce={50}>
+                    <BarChart data={stats.byDifficulty} margin={{ top: 8, right: 12, left: -16, bottom: 0 }} barCategoryGap="32%">
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                       <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <RechartsTooltip contentStyle={tooltipStyle} />
-                      <Legend
-                        wrapperStyle={{ fontSize: '12px' }}
-                        formatter={(value) => <span style={{ color: 'var(--ink-2)' }}>{value}</span>}
+                      <RechartsTooltip cursor={false} content={<StatsChartTooltip />} />
+                      <Bar
+                        dataKey="已完成"
+                        stackId="a"
+                        fill="var(--accent)"
+                        radius={[3, 3, 0, 0]}
+                        maxBarSize={36}
+                        activeBar={{ fillOpacity: 0.85 }}
                       />
-                      <Bar dataKey="已完成" stackId="a" fill="var(--accent)" maxBarSize={40} />
-                      <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                      <Bar
+                        dataKey="未完成"
+                        stackId="a"
+                        fill="var(--surface-3)"
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={36}
+                        activeBar={{ fillOpacity: 0.85 }}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
-                  高频标签题量
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+                    高频标签题量
+                  </h2>
+                  <ChartLegendInline />
+                </div>
                 {stats.byTag.length === 0 ? (
                   <EmptyState title="暂无标签数据" className="h-[256px] rounded-[var(--radius-lg)] bg-[var(--bg)]/60" />
                 ) : (
-                  <div className="h-[256px] w-full min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-4">
-                    <ResponsiveContainer width="100%" height={224} minWidth={0}>
-                      <BarChart data={stats.byTag} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <div className="h-[256px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] bg-[var(--bg)]/60 p-4">
+                    <ResponsiveContainer width="100%" height={224} minWidth={0} debounce={50}>
+                      <BarChart data={stats.byTag} margin={{ top: 8, right: 12, left: -16, bottom: 0 }} barCategoryGap="28%">
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                         <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                         <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                        <RechartsTooltip contentStyle={tooltipStyle} />
-                        <Legend
-                          wrapperStyle={{ fontSize: '12px' }}
-                          formatter={(value) => <span style={{ color: 'var(--ink-2)' }}>{value}</span>}
+                        <RechartsTooltip cursor={false} content={<StatsChartTooltip />} />
+                        <Bar
+                          dataKey="已完成"
+                          stackId="a"
+                          fill="var(--accent)"
+                          radius={[3, 3, 0, 0]}
+                          maxBarSize={28}
+                          activeBar={{ fillOpacity: 0.85 }}
                         />
-                        <Bar dataKey="已完成" stackId="a" fill="var(--accent)" maxBarSize={32} />
-                        <Bar dataKey="未完成" stackId="a" fill="var(--surface-3)" radius={[4, 4, 0, 0]} maxBarSize={32} />
+                        <Bar
+                          dataKey="未完成"
+                          stackId="a"
+                          fill="var(--surface-3)"
+                          radius={[4, 4, 0, 0]}
+                          maxBarSize={28}
+                          activeBar={{ fillOpacity: 0.85 }}
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -278,109 +342,49 @@ export default function StatsPage() {
           </div>
         )}
 
-        {activeTab === 'review' && (
-          <div>
-            {reviewQueue.length === 0 ? (
-              <EmptyState title="暂无待复习题目" description="在题库中把题目状态标为「需复习」或「错题」后会出现在这里。" />
+        {activeTab === 'history' && (
+          <section className="space-y-3">
+            <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+              运行记录
+            </h2>
+            {stats.allRuns.length === 0 ? (
+              <EmptyState title="暂无运行记录" description="在编码台运行代码后会自动记录在这里。" className="py-8" />
             ) : (
               <div className="divide-y divide-[var(--line)]">
-                {reviewQueue.map((p) => (
-                  <div key={p.id} className="fc-row-pad flex items-center justify-between gap-3">
+                {stats.allRuns.slice(0, 20).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      selectProblem(r.problemId)
+                      navigate(`/workspace/${r.problemId}`)
+                    }}
+                    className="fc-row-pad flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] px-2 text-left text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
+                  >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
-                        <span className="font-medium text-[var(--ink)]">{p.title}</span>
-                        <Badge tone="warn">{p.status}</Badge>
+                      <div className="truncate font-medium text-[var(--ink)]">
+                        <span className="mr-2 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{r.problemId}</span>
+                        {r.problemTitle}
                       </div>
-                      <p className="mt-1 text-[length:var(--text-xs)] text-[var(--muted)]">
-                        {p.reviewReason ?? p.nextReview ?? '建议重点复查边界用例与复杂度'}
-                      </p>
+                      <div className="text-[length:var(--text-xs)] text-[var(--muted)] num">
+                        {r.isoDate ? `${r.isoDate} ` : ''}
+                        {r.at}
+                        {r.ms > 0 ? ` · ${r.ms} ms` : ''}
+                        {r.mem !== '—' ? ` · ${r.mem}` : ''}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectProblem(p.id)
-                        navigate(`/workspace/${p.id}`)
-                      }}
-                      className="shrink-0 text-[length:var(--text-xs)] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer"
-                    >
-                      打开编码台
-                    </button>
-                  </div>
+                    <Badge tone={r.status === 'pass' ? 'ok' : r.status === 'skipped' ? 'outline' : 'bad'}>
+                      {r.status === 'compile_error'
+                        ? '编译失败'
+                        : r.status === 'skipped'
+                          ? '未执行'
+                          : `${r.passed}/${r.total}`}
+                    </Badge>
+                  </button>
                 ))}
               </div>
             )}
-          </div>
-        )}
-
-        {activeTab === 'history' && (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-            <section className="space-y-3">
-              <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
-                运行记录
-              </h2>
-              {stats.allRuns.length === 0 ? (
-                <EmptyState title="暂无运行记录" description="在编码台运行代码后会自动记录在这里。" className="py-8" />
-              ) : (
-                <div className="divide-y divide-[var(--line)]">
-                  {stats.allRuns.slice(0, 15).map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => {
-                        selectProblem(r.problemId)
-                        navigate(`/workspace/${r.problemId}`)
-                      }}
-                      className="fc-row-pad flex w-full items-center justify-between gap-3 text-left text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-[var(--ink)]">
-                          <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{r.problemId}</span>
-                          {r.problemTitle}
-                        </div>
-                        <div className="text-[length:var(--text-xs)] text-[var(--muted)] num">
-                          {r.isoDate ? `${r.isoDate} ` : ''}
-                          {r.at}
-                          {r.ms > 0 ? ` · ${r.ms} ms` : ''}
-                          {r.mem !== '—' ? ` · ${r.mem}` : ''}
-                        </div>
-                      </div>
-                      <Badge tone={r.status === 'pass' ? 'ok' : r.status === 'skipped' ? 'outline' : 'bad'}>
-                        {r.status === 'compile_error'
-                          ? '编译失败'
-                          : r.status === 'skipped'
-                            ? '未执行'
-                            : `${r.passed}/${r.total}`}
-                      </Badge>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
-                操作记录
-              </h2>
-              {actionHistory.length === 0 ? (
-                <EmptyState title="暂无操作记录" className="py-8" />
-              ) : (
-                <div className="divide-y divide-[var(--line)]">
-                  {actionHistory.map((act) => (
-                    <button
-                      key={act.id}
-                      type="button"
-                      onClick={() => navigate(act.route || '/overview')}
-                      className="fc-row-pad flex w-full items-center justify-between gap-3 text-left text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
-                    >
-                      <span className="truncate text-[var(--ink-2)]">{act.label}</span>
-                      <span className="shrink-0 font-mono text-[length:var(--text-xs)] text-[var(--faint)] num">{act.at}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
+          </section>
         )}
       </AppShell>
     </ModuleGuard>

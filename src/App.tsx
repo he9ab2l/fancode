@@ -146,7 +146,7 @@ export default function App() {
             <Route path="/templates" element={<NotesApp initialTab="templates" />} />
             <Route path="/playground" element={<PlaygroundApp />} />
             <Route path="/stats" element={<StatsPage />} />
-            <Route path="/stats/review" element={<StatsPage />} />
+            <Route path="/stats/review" element={<Navigate to="/stats" replace />} />
             <Route path="/stats/history" element={<StatsPage />} />
             <Route path="/stats/skills" element={<Navigate to="/stats" replace />} />
             <Route path="/settings" element={<SettingsPage />} />

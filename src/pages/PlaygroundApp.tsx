@@ -191,9 +191,6 @@ export default function PlaygroundApp() {
             <h1 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
               演草室
             </h1>
-            <span className="hidden text-[length:var(--text-xs)] text-[var(--muted)] xl:inline">
-              自由草稿区，运行结果不计入题库进度
-            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">

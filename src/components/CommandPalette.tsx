@@ -97,7 +97,7 @@ export default function CommandPalette({
       {
         id: 'act-run',
         group: '编码台',
-        title: `运行 #${activeProblem.id} ${activeProblem.title}`,
+        title: `运行 ${activeProblem.id} ${activeProblem.title}`,
         hint: '⌘Enter',
         keywords: ['run', 'execute', '编译'],
         kind: 'action',
@@ -181,7 +181,7 @@ export default function CommandPalette({
     const problemEntries: SearchEntry[] = problems.map((p) => ({
       id: `prob-${p.id}`,
       group: '题目',
-      title: `#${p.id} ${p.title}`,
+      title: `${p.id} ${p.title}`,
       hint: `${p.difficulty} · ${p.status}`,
       keywords: [p.slug, p.source, ...p.tags],
       kind: p.starred ? 'star' : 'problem',

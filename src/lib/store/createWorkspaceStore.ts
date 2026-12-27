@@ -422,6 +422,31 @@ export function createWorkspaceStore(initial?: PersistedState): WorkspaceStoreAp
         }))
       },
 
+      reorderOrMoveFile: (problemId, fileId, targetFolder, targetFileId, position = 'before') => {
+        const cleanFolder = targetFolder.trim()
+        commit((s) => ({
+          problems: s.problems.map((p) => {
+            if (p.id !== problemId) return p
+            const source = p.files.find((f) => f.id === fileId)
+            if (!source) return p
+            if (targetFileId && targetFileId === fileId) return p
+            const nextFolders =
+              cleanFolder && !p.folders.includes(cleanFolder) ? [...p.folders, cleanFolder] : p.folders
+            const moved = { ...source, folder: cleanFolder }
+            const remaining = p.files.filter((f) => f.id !== fileId)
+            if (targetFileId) {
+              const targetIdx = remaining.findIndex((f) => f.id === targetFileId)
+              if (targetIdx !== -1) {
+                const insertIdx = position === 'after' ? targetIdx + 1 : targetIdx
+                remaining.splice(insertIdx, 0, moved)
+                return { ...p, folders: nextFolders, files: remaining }
+              }
+            }
+            return { ...p, folders: nextFolders, files: [...remaining, moved] }
+          }),
+        }))
+      },
+
       deleteFile: (problemId, fileId) => {
         commit((s) => {
           const targetProb = s.problems.find((p) => p.id === problemId)

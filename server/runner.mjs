@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path'
+import { dirname, extname, join, posix, relative, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
 
@@ -60,8 +60,8 @@ export function sanitizeRelativePath(rawPath) {
   if (!trimmed || trimmed.includes('\0') || trimmed.includes('\\') || trimmed.startsWith('/')) {
     return null
   }
-  const normalized = normalize(trimmed)
-  if (!normalized || normalized === '.' || normalized.startsWith('..') || normalized.includes(`${sep}..`)) {
+  const normalized = posix.normalize(trimmed)
+  if (!normalized || normalized === '.' || normalized.startsWith('..') || normalized.includes('/..')) {
     return null
   }
   return normalized
