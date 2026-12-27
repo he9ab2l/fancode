@@ -30,7 +30,7 @@ const SHORTCUTS = [
   { keys: '⌘ / Ctrl + J', desc: '快速新建笔记、学习任务、源码文件或画板' },
   { keys: '⌘ / Ctrl + B', desc: '展开或收起编码台左侧栏' },
   { keys: '⌘ / Ctrl + S', desc: '保存当前源码快照' },
-  { keys: '⌘ / Ctrl + Enter', desc: '运行当前题目用例' },
+  { keys: '⌘ / Ctrl + Enter', desc: '运行当前题目用例或演草室草稿' },
 ]
 
 function SettingRow({
@@ -43,10 +43,10 @@ function SettingRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-4 py-2">
       <div className="min-w-0">
-        <div className="text-[13.5px] font-medium text-[var(--ink)]">{title}</div>
-        {description && <p className="mt-1 text-[12px] text-[var(--muted)]">{description}</p>}
+        <div className="text-[length:var(--text-sm)] font-medium text-[var(--ink)]">{title}</div>
+        {description && <p className="mt-1 text-[length:var(--text-xs)] text-[var(--muted)]">{description}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -159,15 +159,22 @@ export default function SettingsPage() {
   const testBackend = async () => {
     setCheckingHealth(true)
     const res = await checkBackendHealth(config.backend)
-    setHealth({ ok: res.ok, text: res.statusText })
+    const extra = res.compilers && res.compilers.length > 0 ? `（${res.compilers.join(' / ')}）` : ''
+    setHealth({ ok: res.ok, text: `${res.statusText}${extra}` })
     setCheckingHealth(false)
   }
 
+  const parseGoalInt = (raw: string, fallback: number, min: number, max: number) => {
+    const n = Number(raw)
+    if (!Number.isFinite(n)) return fallback
+    return Math.max(min, Math.min(max, Math.round(n)))
+  }
+
   return (
-    <AppShell>
+    <AppShell narrow>
       <PageHeader
         title="设置"
-        description="调整外观、功能模块、编辑器参数以及本地编译与模型接口。"
+        description="调整外观、学习目标、功能模块、编辑器参数以及本地编译与模型接口。"
         actions={
           <>
             <Button size="sm" variant="outline" onClick={handleExportAll}>
@@ -186,7 +193,7 @@ export default function SettingsPage() {
         <div
           role={notice.tone === 'err' ? 'alert' : 'status'}
           className={cn(
-            'mb-6 flex items-center justify-between rounded-[var(--radius-md)] px-3.5 py-2.5 text-[12.5px]',
+            'mb-6 flex items-center justify-between rounded-[var(--radius-md)] px-4 py-2 text-[length:var(--text-xs)]',
             notice.tone === 'ok'
               ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
               : 'bg-[var(--bad-soft)] text-[var(--bad)]',
@@ -199,18 +206,17 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="ml-3 text-[12px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+            className="ml-3 text-[length:var(--text-xs)] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
           >
             关闭
           </button>
         </div>
       )}
 
-      {/* Proximity-spaced flat sections inside AppShell (Cuvii settings pattern: no card cages or heavy dividers) */}
-      <div className="max-w-[760px] space-y-10 pb-12">
+      <div className="space-y-10 pb-12">
         {/* 1. Appearance */}
         <section className="space-y-4">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">外观</h2>
+          <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">外观</h2>
           <div className="space-y-3">
             <SettingRow title="主题模式" description="可跟随系统自动切换浅色与深色外观。">
               <SegmentedControl
@@ -225,7 +231,7 @@ export default function SettingsPage() {
               />
             </SettingRow>
 
-            <SettingRow title="强调色" description="用于主操作按钮、活动状态与焦点指示。">
+            <SettingRow title="强调色" description="用于主操作按钮、活动状态与焦点指示，自动保证 WCAG AA 对比度。">
               <div className="flex flex-wrap items-center gap-2">
                 {ACCENT_PRESETS.map((preset) => {
                   const active = config.accentPreset === preset.id
@@ -250,7 +256,7 @@ export default function SettingsPage() {
                     </button>
                   )
                 })}
-                <label className="ml-1 flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--line)] px-2 py-1 text-[12px] cursor-pointer">
+                <label className="ml-1 flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--line)] px-2 text-[length:var(--text-xs)] cursor-pointer">
                   <input
                     type="color"
                     aria-label="自定义强调色"
@@ -258,14 +264,14 @@ export default function SettingsPage() {
                     onChange={(e) => updateConfig({ accentPreset: 'custom', customAccentHex: e.target.value })}
                     className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
                   />
-                  <span className="font-mono text-[11px] text-[var(--muted)]">
+                  <span className="font-mono text-[length:var(--text-micro)] text-[var(--muted)]">
                     {config.accentPreset === 'custom' ? config.customAccentHex : '自定义'}
                   </span>
                 </label>
               </div>
             </SettingRow>
 
-            <SettingRow title="圆角风格" description="调整按钮、输入框与弹层的圆角幅度。">
+            <SettingRow title="圆角风格" description="按 Atlassian 圆角阶梯统一调整按钮、输入框与弹层圆角。">
               <SegmentedControl
                 aria-label="圆角风格"
                 value={config.radius}
@@ -278,7 +284,7 @@ export default function SettingsPage() {
               />
             </SettingRow>
 
-            <SettingRow title="界面密度" description="调节页面内边距、区块节奏与列表行高。">
+            <SettingRow title="界面密度" description="调节页面外边距、区块节奏与列表行高。">
               <SegmentedControl
                 aria-label="信息密度"
                 value={config.density}
@@ -313,14 +319,73 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* 2. Modules */}
+        {/* 2. Study Goals (F7) */}
+        <section className="space-y-4">
+          <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+            学习目标
+          </h2>
+          <div className="grid grid-cols-1 gap-4 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="cfg-goal-daily-min" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                每日专注时长（分钟）
+              </label>
+              <Input
+                id="cfg-goal-daily-min"
+                type="number"
+                min={10}
+                max={720}
+                value={config.dailyGoalMinutes}
+                onChange={(e) =>
+                  updateConfig({ dailyGoalMinutes: parseGoalInt(e.target.value, config.dailyGoalMinutes, 10, 720) })
+                }
+                className="font-mono num"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="cfg-goal-weekly-min" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                每周专注时长（分钟）
+              </label>
+              <Input
+                id="cfg-goal-weekly-min"
+                type="number"
+                min={30}
+                max={5000}
+                value={config.weeklyGoalMinutes}
+                onChange={(e) =>
+                  updateConfig({ weeklyGoalMinutes: parseGoalInt(e.target.value, config.weeklyGoalMinutes, 30, 5000) })
+                }
+                className="font-mono num"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="cfg-goal-daily-prob" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                每日目标题数
+              </label>
+              <Input
+                id="cfg-goal-daily-prob"
+                type="number"
+                min={1}
+                max={50}
+                value={config.dailyProblemGoal}
+                onChange={(e) =>
+                  updateConfig({ dailyProblemGoal: parseGoalInt(e.target.value, config.dailyProblemGoal, 1, 50) })
+                }
+                className="font-mono num"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Modules */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">功能模块</h2>
-              <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">按需启停页面与工具，或调整侧栏导航顺序。</p>
+              <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+                功能模块
+              </h2>
+              <p className="mt-1 text-[length:var(--text-xs)] text-[var(--muted)]">按需启停页面与工具，或调整侧栏导航顺序。</p>
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex gap-2">
               <Button
                 size="xs"
                 variant="outline"
@@ -344,7 +409,7 @@ export default function SettingsPage() {
 
           <div className="space-y-5">
             <div className="space-y-1">
-              <div className="mb-1.5 text-[12px] font-medium text-[var(--faint)]">导航页面</div>
+              <div className="mb-2 text-[length:var(--text-xs)] font-medium text-[var(--faint)]">导航页面</div>
               {navOrderList.map((id, idx) => {
                 const def = getModuleDef(id)
                 if (!def) return null
@@ -352,15 +417,15 @@ export default function SettingsPage() {
                 return (
                   <div
                     key={id}
-                    className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/50"
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2 transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/50"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-[13.5px] font-medium text-[var(--ink)]">{def.label}</span>
-                        <span className="font-mono text-[11px] text-[var(--faint)]">{def.route}</span>
+                        <span className="text-[length:var(--text-sm)] font-medium text-[var(--ink)]">{def.label}</span>
+                        <span className="font-mono text-[length:var(--text-micro)] text-[var(--faint)]">{def.route}</span>
                         {def.locked && <Badge tone="outline">必选</Badge>}
                       </div>
-                      <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{def.description}</p>
+                      <p className="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--muted)]">{def.description}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <Button
@@ -394,17 +459,17 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-1">
-              <div className="mb-1.5 text-[12px] font-medium text-[var(--faint)]">工作台与效率工具</div>
+              <div className="mb-2 text-[length:var(--text-xs)] font-medium text-[var(--faint)]">工作台与效率工具</div>
               {toolModules.map((def) => {
                 const enabled = config.enabledModules[def.id] ?? def.defaultEnabled
                 return (
                   <div
                     key={def.id}
-                    className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/50"
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2 transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/50"
                   >
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-medium text-[var(--ink)]">{def.label}</div>
-                      <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{def.description}</p>
+                      <div className="text-[length:var(--text-sm)] font-medium text-[var(--ink)]">{def.label}</div>
+                      <p className="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--muted)]">{def.description}</p>
                     </div>
                     <Switch
                       aria-label={`启用 ${def.label}`}
@@ -418,9 +483,9 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* 3. Editor */}
+        {/* 4. Editor */}
         <section className="space-y-4">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">编辑器</h2>
+          <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">编辑器</h2>
           <div className="space-y-3">
             <SettingRow title="代码字号" description="应用于编码台与演草室的 Monaco 编辑器。">
               <SegmentedControl
@@ -467,13 +532,15 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* 4. Backend & AI Adapter */}
+        {/* 5. Backend & AI Adapter (F1, F4) */}
         <section className="space-y-4">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">后端执行与 AI 接口</h2>
+          <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+            后端执行与 AI 接口
+          </h2>
           <div className="space-y-4">
             <SettingRow
               title="编译运行模式"
-              description="本地模式仅做词法与括号预检，不执行用例；接入后端服务后支持真实编译判题。"
+              description="本地模式仅做静态预检，不执行用例；运行 npm run server 并切换为后端 API 后支持真实多文件编译对拍。"
             >
               <SegmentedControl
                 aria-label="编译运行模式"
@@ -491,8 +558,8 @@ export default function SettingsPage() {
             </SettingRow>
 
             {config.backend.mode === 'api-server' && (
-              <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--bg)]/70 p-3.5">
-                <label htmlFor="cfg-api-url" className="block text-[12px] font-medium text-[var(--ink-2)]">
+              <div className="space-y-2 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4">
+                <label htmlFor="cfg-api-url" className="block text-[length:var(--text-xs)] font-medium text-[var(--ink-2)]">
                   编译服务地址
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -504,7 +571,7 @@ export default function SettingsPage() {
                       setHealth(null)
                     }}
                     placeholder="http://127.0.0.1:3456"
-                    className="max-w-xs flex-1 font-mono text-xs"
+                    className="max-w-xs flex-1 font-mono text-[length:var(--text-xs)]"
                   />
                   <Button size="sm" variant="outline" loading={checkingHealth} onClick={() => void testBackend()}>
                     <Server className="h-3.5 w-3.5" />
@@ -512,7 +579,7 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 {health && (
-                  <p className={cn('text-[12px]', health.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]')}>
+                  <p className={cn('text-[length:var(--text-xs)]', health.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]')}>
                     {health.text}
                   </p>
                 )}
@@ -535,42 +602,59 @@ export default function SettingsPage() {
             </SettingRow>
 
             {config.ai.provider === 'openai-compatible' && (
-              <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-md)] bg-[var(--bg)]/70 p-3.5 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <label htmlFor="cfg-ai-url" className="block text-[12px] text-[var(--muted)]">
-                    接口地址 (Base URL)
-                  </label>
-                  <Input
-                    id="cfg-ai-url"
-                    value={config.ai.baseUrl}
-                    onChange={(e) => updateAi({ baseUrl: e.target.value })}
-                    placeholder="https://api.openai.com/v1"
-                    className="font-mono text-xs"
-                  />
+              <div className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <label htmlFor="cfg-ai-url" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                      接口地址 (Base URL)
+                    </label>
+                    <Input
+                      id="cfg-ai-url"
+                      value={config.ai.baseUrl}
+                      onChange={(e) => updateAi({ baseUrl: e.target.value })}
+                      placeholder="https://api.openai.com/v1"
+                      className="font-mono text-[length:var(--text-xs)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="cfg-ai-model" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                      模型名称
+                    </label>
+                    <Input
+                      id="cfg-ai-model"
+                      value={config.ai.model}
+                      onChange={(e) => updateAi({ model: e.target.value })}
+                      placeholder="gpt-4o-mini"
+                      className="font-mono text-[length:var(--text-xs)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="cfg-ai-key" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                      API Key（仅存本机）
+                    </label>
+                    <Input
+                      id="cfg-ai-key"
+                      type="password"
+                      value={config.ai.apiKey}
+                      onChange={(e) => updateAi({ apiKey: e.target.value })}
+                      placeholder={config.ai.useLocalProxy ? '可留空以使用服务端环境变量' : '不会随配置导出外发'}
+                      className="font-mono text-[length:var(--text-xs)]"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label htmlFor="cfg-ai-model" className="block text-[12px] text-[var(--muted)]">
-                    模型名称
-                  </label>
-                  <Input
-                    id="cfg-ai-model"
-                    value={config.ai.model}
-                    onChange={(e) => updateAi({ model: e.target.value })}
-                    placeholder="gpt-4o-mini"
-                    className="font-mono text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="cfg-ai-key" className="block text-[12px] text-[var(--muted)]">
-                    API Key（仅存本机）
-                  </label>
-                  <Input
-                    id="cfg-ai-key"
-                    type="password"
-                    value={config.ai.apiKey}
-                    onChange={(e) => updateAi({ apiKey: e.target.value })}
-                    placeholder="不会随配置导出外发"
-                    className="font-mono text-xs"
+
+                {/* F4: Local Server AI Proxy Toggle */}
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--line)] pt-3">
+                  <div>
+                    <div className="text-[length:var(--text-xs)] font-medium text-[var(--ink)]">经本地服务转发（防 CORS）</div>
+                    <p className="mt-0.5 text-[length:var(--text-xs)] text-[var(--muted)]">
+                      通过 {config.backend.apiBaseUrl}/api/ai/chat 透传请求，优先读取服务端 OPENAI_API_KEY。
+                    </p>
+                  </div>
+                  <Switch
+                    aria-label="经本地服务转发 AI 请求"
+                    checked={Boolean(config.ai.useLocalProxy)}
+                    onCheckedChange={(v) => updateAi({ useLocalProxy: v })}
                   />
                 </div>
               </div>
@@ -578,11 +662,13 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* 5. Data & Shortcuts */}
+        {/* 6. Data & Shortcuts */}
         <section className="space-y-4">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">数据与备份</h2>
-          <p className="text-[12.5px] text-[var(--muted)]">
-            全部题库、源码、画板与笔记存储在当前浏览器本地。可随时导出 JSON 存档或从备份恢复。
+          <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
+            数据与备份
+          </h2>
+          <p className="text-[length:var(--text-xs)] text-[var(--muted)]">
+            全部题库、源码、模板、专注记录、画板与笔记存储在当前浏览器本地。可随时导出 JSON 存档或从备份恢复。
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={handleExportAll}>
@@ -600,12 +686,12 @@ export default function SettingsPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">快捷键</h2>
-          <div className="divide-y divide-[var(--line)] text-[13px]">
+          <h2 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">快捷键</h2>
+          <div className="divide-y divide-[var(--line)] text-[length:var(--text-sm)]">
             {SHORTCUTS.map((s) => (
               <div key={s.keys} className="flex items-center justify-between gap-4 py-2">
                 <span className="text-[var(--ink-2)]">{s.desc}</span>
-                <kbd className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[11.5px] text-[var(--muted)]">
+                <kbd className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[length:var(--text-micro)] text-[var(--muted)]">
                   {s.keys}
                 </kbd>
               </div>
@@ -621,7 +707,7 @@ export default function SettingsPage() {
         open={confirmResetConfig}
         onOpenChange={setConfirmResetConfig}
         title="恢复默认设置"
-        description="将重置外观、模块开关与导航顺序为默认值，你的题目、源码与笔记不受影响。"
+        description="将重置外观、学习目标、模块开关与导航顺序为默认值，你的题目、源码与笔记不受影响。"
         confirmLabel="恢复默认"
         onConfirm={() => {
           resetConfig()

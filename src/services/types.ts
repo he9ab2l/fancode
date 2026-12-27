@@ -1,8 +1,15 @@
 import type { ProblemEntry, SyntaxDiagnostic, TestCase } from '../types/domain'
 
+export interface ExecuteSourceFile {
+  path: string
+  content: string
+}
+
 export interface ExecuteRequest {
   problemId: string
   code: string
+  entryFile?: string
+  files?: ExecuteSourceFile[]
   language: string
   compiler: string
   flags: string

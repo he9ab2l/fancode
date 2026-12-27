@@ -126,7 +126,7 @@ export function ImportProblemDialog({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label htmlFor="imp-diff" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="imp-diff" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 难度
               </label>
               <Select
@@ -143,7 +143,7 @@ export function ImportProblemDialog({
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="imp-tags" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="imp-tags" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 标签（逗号分隔）
               </label>
               <Input id="imp-tags" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
@@ -154,7 +154,7 @@ export function ImportProblemDialog({
             <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label htmlFor="imp-title" className="block text-[12px] text-[var(--muted)]">
+                  <label htmlFor="imp-title" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                     题目标题
                   </label>
                   <Input
@@ -168,7 +168,7 @@ export function ImportProblemDialog({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="imp-source" className="block text-[12px] text-[var(--muted)]">
+                  <label htmlFor="imp-source" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                     来源
                   </label>
                   <Input
@@ -180,7 +180,7 @@ export function ImportProblemDialog({
                 </div>
               </div>
               <div className="space-y-1">
-                <label htmlFor="imp-stmt" className="block text-[12px] text-[var(--muted)]">
+                <label htmlFor="imp-stmt" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                   题面描述
                 </label>
                 <Textarea
@@ -193,13 +193,13 @@ export function ImportProblemDialog({
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label htmlFor="imp-in" className="block text-[12px] text-[var(--muted)]">
+                  <label htmlFor="imp-in" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                     样例输入
                   </label>
                   <Input id="imp-in" value={sampleIn} onChange={(e) => setSampleIn(e.target.value)} placeholder="nums = [1, 2]" />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="imp-out" className="block text-[12px] text-[var(--muted)]">
+                  <label htmlFor="imp-out" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                     样例输出
                   </label>
                   <Input id="imp-out" value={sampleOut} onChange={(e) => setSampleOut(e.target.value)} placeholder="3" />
@@ -210,7 +210,7 @@ export function ImportProblemDialog({
 
           {mode === 'markdown' && (
             <div className="space-y-1">
-              <label htmlFor="imp-md" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="imp-md" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 Markdown 题面
               </label>
               <Textarea
@@ -218,14 +218,14 @@ export function ImportProblemDialog({
                 rows={6}
                 value={mdText}
                 onChange={(e) => setMdText(e.target.value)}
-                className="font-mono text-[12px]"
+                className="font-mono text-[length:var(--text-xs)]"
               />
             </div>
           )}
 
           {mode === 'smart' && (
             <div className="space-y-1">
-              <label htmlFor="imp-raw" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="imp-raw" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 粘贴题目文本
               </label>
               <Textarea
@@ -239,7 +239,7 @@ export function ImportProblemDialog({
           )}
 
           {error && (
-            <p role="alert" className="text-[12px] text-[var(--bad)]">
+            <p role="alert" className="text-[length:var(--text-xs)] text-[var(--bad)]">
               {error}
             </p>
           )}
@@ -294,32 +294,32 @@ export function EditProblemDialog({
         <DialogBody className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label htmlFor="edit-p-title" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="edit-p-title" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 标题
               </label>
               <Input id="edit-p-title" value={title} onChange={(e) => setTitle(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <label htmlFor="edit-p-source" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="edit-p-source" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 来源
               </label>
               <Input id="edit-p-source" value={source} onChange={(e) => setSource(e.target.value)} />
             </div>
           </div>
           <div className="space-y-1">
-            <label htmlFor="edit-p-stmt" className="block text-[12px] text-[var(--muted)]">
+            <label htmlFor="edit-p-stmt" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
               题面描述
             </label>
             <Textarea id="edit-p-stmt" rows={4} value={statement} onChange={(e) => setStatement(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <label htmlFor="edit-p-io" className="block text-[12px] text-[var(--muted)]">
+            <label htmlFor="edit-p-io" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
               输入输出说明
             </label>
             <Input id="edit-p-io" value={ioSpec} onChange={(e) => setIoSpec(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <label htmlFor="edit-p-idea" className="block text-[12px] text-[var(--muted)]">
+            <label htmlFor="edit-p-idea" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
               解题思路
             </label>
             <Input id="edit-p-idea" value={ideaNote} onChange={(e) => setIdeaNote(e.target.value)} />
@@ -353,10 +353,12 @@ export function EditProblemDialog({
 export function AddSolutionDialog({
   open,
   onOpenChange,
+  initialSolution,
   onAdd,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  initialSolution?: { id: string; title: string; time: string; space: string; code: string } | null
   onAdd: (title: string, time: string, space: string, code: string) => void
 }) {
   const [title, setTitle] = useState('')
@@ -366,43 +368,43 @@ export function AddSolutionDialog({
 
   useEffect(() => {
     if (open) {
-      setTitle('')
-      setTime('O(n)')
-      setSpace('O(n)')
-      setCode('')
+      setTitle(initialSolution?.title ?? '')
+      setTime(initialSolution?.time ?? 'O(n)')
+      setSpace(initialSolution?.space ?? 'O(n)')
+      setCode(initialSolution?.code ?? '')
     }
-  }, [open])
+  }, [open, initialSolution])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>记录新解法</DialogTitle>
+          <DialogTitle>{initialSolution ? '编辑解法' : '记录新解法'}</DialogTitle>
           <DialogDescription>保存不同思路的实现与复杂度，便于横向比较复习。</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
           <div className="grid grid-cols-3 gap-2">
             <div className="space-y-1">
-              <label htmlFor="sol-title" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="sol-title" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 解法名称
               </label>
               <Input id="sol-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="哈希表一遍扫描" />
             </div>
             <div className="space-y-1">
-              <label htmlFor="sol-time" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="sol-time" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 时间复杂度
               </label>
               <Input id="sol-time" value={time} onChange={(e) => setTime(e.target.value)} placeholder="O(n)" />
             </div>
             <div className="space-y-1">
-              <label htmlFor="sol-space" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="sol-space" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 空间复杂度
               </label>
               <Input id="sol-space" value={space} onChange={(e) => setSpace(e.target.value)} placeholder="O(1)" />
             </div>
           </div>
           <div className="space-y-1">
-            <label htmlFor="sol-code" className="block text-[12px] text-[var(--muted)]">
+            <label htmlFor="sol-code" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
               源码
             </label>
             <Textarea
@@ -411,7 +413,7 @@ export function AddSolutionDialog({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="粘贴解法源码…"
-              className="font-mono text-[12px]"
+              className="font-mono text-[length:var(--text-xs)]"
             />
           </div>
         </DialogBody>
@@ -428,7 +430,7 @@ export function AddSolutionDialog({
               onOpenChange(false)
             }}
           >
-            保存解法
+            {initialSolution ? '保存修改' : '保存解法'}
           </Button>
         </DialogFooter>
       </DialogContent>

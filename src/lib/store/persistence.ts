@@ -1,7 +1,8 @@
 import { initialNotes, initialProblems, initialTasks } from '../data'
 import { asArray, asBool, asRecord, asString, nextProblemId } from '../state-ops'
+import { codeTemplates } from '../templates'
 import { getThemeMode } from '../theme'
-import type { ProblemAiSummary, ProblemEntry } from '../../types/domain'
+import type { CodeTemplate, ProblemAiSummary, ProblemEntry, StudySession } from '../../types/domain'
 import type { PersistedState, WorkspacePreferences, WorkspaceStoreState } from './types'
 
 export const STORAGE_KEY = 'fancode-state-v2'
@@ -18,7 +19,6 @@ const DEFAULT_AI_SUMMARY: ProblemAiSummary = {
 const defaultPrefs: WorkspacePreferences = {
   themeMode: getThemeMode(),
   editorFontSize: 13,
-  autoSave: true,
   dailyGoalMinutes: 120,
   weeklyGoalMinutes: 600,
   dailyProblemGoal: 3,
@@ -30,6 +30,8 @@ export function getDefaultState(): PersistedState {
     notes: initialNotes,
     tasks: initialTasks,
     collections: ['高频基础', '动态规划', '错题本', '收藏夹'],
+    templates: codeTemplates.map((t) => ({ ...t })),
+    studySessions: [],
     activeProblemId: '001',
     activeFileId: 'main',
     showCanvas: false,
@@ -200,11 +202,36 @@ export function repairPersistedState(parsed: Partial<PersistedState>, def: Persi
   const rawRecent = asArray<string>(parsed.recentIds, def.recentIds)
   const recentIds = rawRecent.filter((id) => ids.has(id))
 
+  const rawTemplates = asArray<CodeTemplate>(parsed.templates, def.templates)
+  const templates = rawTemplates
+    .filter((t) => t && typeof t === 'object' && typeof t.name === 'string' && typeof t.snippet === 'string')
+    .map((t, idx) => ({
+      id: typeof t.id === 'string' && t.id ? t.id : `tpl-${idx + 1}`,
+      name: t.name.trim() || `模板 ${idx + 1}`,
+      description: typeof t.description === 'string' ? t.description : '',
+      snippet: t.snippet,
+    }))
+
+  const rawSessions = asArray<StudySession>(parsed.studySessions, [])
+  const studySessions = rawSessions.filter(
+    (s) =>
+      s &&
+      typeof s === 'object' &&
+      typeof s.id === 'string' &&
+      typeof s.date === 'string' &&
+      typeof s.problemId === 'string' &&
+      typeof s.minutes === 'number' &&
+      Number.isFinite(s.minutes) &&
+      s.minutes > 0,
+  )
+
   return {
     problems: safeProblems,
     notes: asArray(parsed.notes, def.notes),
     tasks: asArray(parsed.tasks, def.tasks),
     collections: asArray(parsed.collections, def.collections),
+    templates: templates.length > 0 ? templates : def.templates,
+    studySessions,
     activeProblemId,
     activeFileId,
     showCanvas: asBool(parsed.showCanvas, def.showCanvas),
@@ -240,6 +267,8 @@ export function extractPersistedState(state: WorkspaceStoreState): PersistedStat
     notes: state.notes,
     tasks: state.tasks,
     collections: state.collections,
+    templates: state.templates,
+    studySessions: state.studySessions,
     activeProblemId: state.activeProblemId,
     activeFileId: state.activeFileId,
     showCanvas: state.showCanvas,

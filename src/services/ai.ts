@@ -169,9 +169,15 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
 export async function runAiAssist(
   req: AiAssistRequest,
   aiConfig: AiConfig,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; localApiBaseUrl?: string },
 ): Promise<AiAssistResponse> {
-  if (aiConfig.provider === 'openai-compatible' && aiConfig.apiKey.trim()) {
+  const canUseProxy =
+    aiConfig.provider === 'openai-compatible' &&
+    Boolean(aiConfig.useLocalProxy) &&
+    Boolean(options?.localApiBaseUrl?.trim())
+  const canCallDirect = aiConfig.provider === 'openai-compatible' && Boolean(aiConfig.apiKey.trim())
+
+  if (canUseProxy || canCallDirect) {
     const base = aiConfig.baseUrl.trim().replace(/\/+$/, '')
     const controller = new AbortController()
     const timer = globalThis.setTimeout(() => controller.abort(), AI_TIMEOUT_MS)
@@ -179,25 +185,34 @@ export async function runAiAssist(
     const onExternalAbort = () => controller.abort()
     options?.signal?.addEventListener('abort', onExternalAbort, { once: true })
 
+    const messages = [
+      {
+        role: 'system',
+        content: '你是 C/C++ 算法调试助手。直接输出简明准确的 Markdown 分析，不寒暄，不编造运行结果。',
+      },
+      { role: 'user', content: buildPrompt(req) },
+    ]
+    const model = aiConfig.model.trim() || 'gpt-4o-mini'
+
     try {
-      const res = await fetch(`${base}/chat/completions`, {
+      const endpoint = canUseProxy
+        ? `${options!.localApiBaseUrl!.trim().replace(/\/+$/, '')}/api/ai/chat`
+        : `${base}/chat/completions`
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (!canUseProxy) {
+        headers.Authorization = `Bearer ${aiConfig.apiKey.trim()}`
+      }
+
+      const payload = canUseProxy
+        ? { baseUrl: base, model, temperature: 0.2, messages, apiKey: aiConfig.apiKey.trim() || undefined }
+        : { model, temperature: 0.2, messages }
+
+      const res = await fetch(endpoint, {
         method: 'POST',
         signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${aiConfig.apiKey.trim()}`,
-        },
-        body: JSON.stringify({
-          model: aiConfig.model.trim() || 'gpt-4o-mini',
-          temperature: 0.2,
-          messages: [
-            {
-              role: 'system',
-              content: '你是 C/C++ 算法调试助手。直接输出简明准确的 Markdown 分析，不寒暄，不编造运行结果。',
-            },
-            { role: 'user', content: buildPrompt(req) },
-          ],
-        }),
+        headers,
+        body: JSON.stringify(payload),
       })
       if (!res.ok) {
         throw new Error(`模型接口返回异常（HTTP ${res.status}）`)
@@ -207,7 +222,7 @@ export async function runAiAssist(
       if (content) {
         return {
           mode: 'openai-compatible',
-          title: `${aiConfig.model.trim() || '在线模型'} 分析`,
+          title: `${model}${canUseProxy ? '（本地转发）' : ''} 分析`,
           markdown: content,
         }
       }

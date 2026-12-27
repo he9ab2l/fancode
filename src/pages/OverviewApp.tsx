@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, PenTool, Play, Plus, Trash2 } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import AppShell from '../components/AppShell'
 import ModuleGuard from '../components/ModuleGuard'
 import PageHeader from '../components/PageHeader'
@@ -11,13 +12,32 @@ import { cn } from '../lib/utils'
 import { useConfigStore } from '../stores/useConfigStore'
 import type { StudyTask } from '../types/domain'
 
+function getTodayIso(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function getWeekStartIso(): string {
+  const now = new Date()
+  const day = now.getDay() === 0 ? 7 : now.getDay()
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1))
+  return monday.toISOString().slice(0, 10)
+}
+
 export default function OverviewApp() {
   const navigate = useNavigate()
-  const canvasEnabled = useConfigStore((s) => isModuleEnabled(s.config, 'tool-canvas'))
+  const { canvasEnabled, dailyGoalMinutes, weeklyGoalMinutes, dailyProblemGoal } = useConfigStore(
+    useShallow((s) => ({
+      canvasEnabled: isModuleEnabled(s.config, 'tool-canvas'),
+      dailyGoalMinutes: s.config.dailyGoalMinutes,
+      weeklyGoalMinutes: s.config.weeklyGoalMinutes,
+      dailyProblemGoal: s.config.dailyProblemGoal,
+    })),
+  )
 
   const {
     problems,
     notesCount,
+    studySessions,
     activeProblem,
     activeBoard,
     recentIds,
@@ -32,6 +52,7 @@ export default function OverviewApp() {
   } = useStoreShallow((s) => ({
     problems: s.problems,
     notesCount: s.notes.length,
+    studySessions: s.studySessions,
     activeProblem: selectActiveProblem(s),
     activeBoard: selectActiveBoard(s),
     recentIds: s.recentIds,
@@ -60,8 +81,29 @@ export default function OverviewApp() {
         : null
     const totalBoards = problems.reduce((sum, p) => sum + p.boards.length, 0)
     const reviewList = problems.filter((p) => p.status === '需复习' || p.status === '错题' || p.nextReview)
-    return { doneCount, donePct, totalRuns: allRuns.length, passRate, totalBoards, reviewList }
-  }, [problems])
+
+    // F7: Real daily/weekly goal metrics derived exclusively from studySessions & completedAt
+    const todayIso = getTodayIso()
+    const todayLocale = new Date().toLocaleDateString('zh-CN')
+    const weekStartIso = getWeekStartIso()
+    const todayMinutes = studySessions.filter((s) => s.date === todayIso).reduce((sum, s) => sum + s.minutes, 0)
+    const weekMinutes = studySessions.filter((s) => s.date >= weekStartIso).reduce((sum, s) => sum + s.minutes, 0)
+    const todayDoneProblems = problems.filter(
+      (p) => p.status === '已完成' && (p.completedAt === todayLocale || p.completedAt === todayIso),
+    ).length
+
+    return {
+      doneCount,
+      donePct,
+      totalRuns: allRuns.length,
+      passRate,
+      totalBoards,
+      reviewList,
+      todayMinutes,
+      weekMinutes,
+      todayDoneProblems,
+    }
+  }, [problems, studySessions])
 
   const firstFile = activeProblem.files[0]
   const firstFilePath = firstFile ? (firstFile.folder ? `${firstFile.folder}/${firstFile.name}` : firstFile.name) : 'main.cpp'
@@ -90,6 +132,9 @@ export default function OverviewApp() {
     setTaskTitle('')
   }
 
+  const dailyMinPct = dailyGoalMinutes > 0 ? Math.min(100, Math.round((metrics.todayMinutes / dailyGoalMinutes) * 100)) : 0
+  const weekMinPct = weeklyGoalMinutes > 0 ? Math.min(100, Math.round((metrics.weekMinutes / weeklyGoalMinutes) * 100)) : 0
+
   return (
     <ModuleGuard moduleId="overview">
       <AppShell>
@@ -110,17 +155,20 @@ export default function OverviewApp() {
           >
             <div className="flex flex-col justify-between gap-4 p-5">
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--muted)]">
+                <div className="flex flex-wrap items-center gap-2 text-[length:var(--text-xs)] text-[var(--muted)]">
                   <span className="font-mono num">#{activeProblem.id}</span>
                   <span>·</span>
                   <span>最近编辑 {activeProblem.updatedAt}</span>
                   <span>·</span>
                   <span className="font-mono">{activeProblem.standard}</span>
                 </div>
-                <h2 id="ov-resume-title" className="text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                <h2
+                  id="ov-resume-title"
+                  className="text-[length:var(--text-lg)] font-semibold leading-7 tracking-[-0.02em] text-[var(--ink)]"
+                >
                   {activeProblem.title}
                 </h2>
-                <p className="font-mono text-[12px] text-[var(--muted)] num">
+                <p className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">
                   {firstFilePath} · {activeProblem.files.length} 个文件 ·{' '}
                   <span className="text-[var(--ok)]">
                     {passedCount}/{activeProblem.cases.length} 用例通过
@@ -150,7 +198,7 @@ export default function OverviewApp() {
             </div>
 
             <div className="border-t border-[var(--line)] p-4 lg:border-l lg:border-t-0">
-              <div className="mb-2 flex items-center justify-between text-[12px] text-[var(--muted)]">
+              <div className="mb-2 flex items-center justify-between text-[length:var(--text-xs)] text-[var(--muted)]">
                 <span className="font-mono">{firstFile?.name ?? 'main.cpp'}</span>
                 <Link
                   to={`/workspace/${activeProblem.id}`}
@@ -159,19 +207,19 @@ export default function OverviewApp() {
                   打开编码台
                 </Link>
               </div>
-              <pre className="m-0 overflow-x-auto font-mono text-[12px] leading-[1.65] text-[var(--ink-2)]">
+              <pre className="m-0 overflow-x-auto font-mono text-[length:var(--text-xs)] leading-6 text-[var(--ink-2)]">
                 {previewLines}
               </pre>
             </div>
           </section>
 
-          {/* Compact Metric Strip */}
+          {/* Compact Metric Strip (ADS 4-col KPI strip + F7 real study goals) */}
           <section aria-label="练习指标" className="grid grid-cols-2 gap-6 py-1 sm:grid-cols-4">
             <div>
-              <div className="text-[12px] text-[var(--muted)]">完成进度</div>
-              <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[20px] font-semibold text-[var(--ink)] num">
+              <div className="text-[length:var(--text-xs)] text-[var(--muted)]">完成进度</div>
+              <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[length:var(--text-lg)] font-semibold leading-7 text-[var(--ink)] num">
                 <span>{metrics.doneCount}</span>
-                <span className="text-[12.5px] font-normal text-[var(--muted)]">
+                <span className="text-[length:var(--text-xs)] font-normal text-[var(--muted)]">
                   / {problems.length} ({metrics.donePct}%)
                 </span>
               </div>
@@ -181,24 +229,38 @@ export default function OverviewApp() {
             </div>
 
             <div>
-              <div className="text-[12px] text-[var(--muted)]">验证通过率</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[var(--ink)] num">
-                {metrics.passRate !== null ? `${metrics.passRate}%` : '—'}
+              <div className="text-[length:var(--text-xs)] text-[var(--muted)]">今日专注 / 题量</div>
+              <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[length:var(--text-lg)] font-semibold leading-7 text-[var(--ink)] num">
+                <span>{metrics.todayMinutes}m</span>
+                <span className="text-[length:var(--text-xs)] font-normal text-[var(--muted)]">
+                  / {dailyGoalMinutes}m · {metrics.todayDoneProblems}/{dailyProblemGoal} 题
+                </span>
+              </div>
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+                <div className="h-full bg-[var(--accent)] transition-[width] duration-300" style={{ width: `${dailyMinPct}%` }} />
               </div>
             </div>
 
             <div>
-              <div className="text-[12px] text-[var(--muted)]">运行记录</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[var(--ink)] num">
-                {metrics.totalRuns} <span className="text-[12.5px] font-normal text-[var(--muted)]">次</span>
+              <div className="text-[length:var(--text-xs)] text-[var(--muted)]">本周专注进度</div>
+              <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[length:var(--text-lg)] font-semibold leading-7 text-[var(--ink)] num">
+                <span>{metrics.weekMinutes}m</span>
+                <span className="text-[length:var(--text-xs)] font-normal text-[var(--muted)]">
+                  / {weeklyGoalMinutes}m ({weekMinPct}%)
+                </span>
+              </div>
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+                <div className="h-full bg-[var(--info)] transition-[width] duration-300" style={{ width: `${weekMinPct}%` }} />
               </div>
             </div>
 
             <div>
-              <div className="text-[12px] text-[var(--muted)]">笔记与画板</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[var(--ink)] num">
-                {notesCount} <span className="text-[12.5px] font-normal text-[var(--muted)]">篇</span> ·{' '}
-                {metrics.totalBoards} <span className="text-[12.5px] font-normal text-[var(--muted)]">块</span>
+              <div className="text-[length:var(--text-xs)] text-[var(--muted)]">验证通过率 / 资产</div>
+              <div className="mt-1 font-mono text-[length:var(--text-lg)] font-semibold leading-7 text-[var(--ink)] num">
+                {metrics.passRate !== null ? `${metrics.passRate}%` : '—'}{' '}
+                <span className="text-[length:var(--text-xs)] font-normal text-[var(--muted)]">
+                  · {notesCount} 笔记 / {metrics.totalBoards} 画板
+                </span>
               </div>
             </div>
           </section>
@@ -210,10 +272,10 @@ export default function OverviewApp() {
               <section aria-labelledby="ov-task-title">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-baseline gap-2">
-                    <h2 id="ov-task-title" className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                    <h2 id="ov-task-title" className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
                       学习计划
                     </h2>
-                    <span className="font-mono text-[12px] text-[var(--muted)] num">{openTaskCount} 未完成</span>
+                    <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">{openTaskCount} 未完成</span>
                   </div>
                   <SegmentedControl
                     aria-label="筛选任务类型"
@@ -228,7 +290,7 @@ export default function OverviewApp() {
                   />
                 </div>
 
-                <form onSubmit={submitTask} className="mb-3 flex gap-1.5">
+                <form onSubmit={submitTask} className="mb-3 flex gap-2">
                   <Select
                     aria-label="任务分类"
                     value={taskKind}
@@ -256,7 +318,7 @@ export default function OverviewApp() {
                 ) : (
                   <ul className="divide-y divide-[var(--line)]">
                     {visibleTasks.map((t) => (
-                      <li key={t.id} className="fc-row-pad flex items-center justify-between gap-2 text-[13.5px]">
+                      <li key={t.id} className="fc-row-pad flex items-center justify-between gap-2 text-[length:var(--text-sm)]">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <button
                             type="button"
@@ -265,7 +327,7 @@ export default function OverviewApp() {
                             aria-label={t.done ? `标为未完成 ${t.title}` : `完成 ${t.title}`}
                             onClick={() => toggleTask(t.id)}
                             className={cn(
-                              'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors duration-[var(--m-in)] cursor-pointer',
+                              'flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-xs)] border transition-colors duration-[var(--m-in)] cursor-pointer',
                               t.done
                                 ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
                                 : 'border-[var(--line-2)] hover:border-[var(--ink)]',
@@ -279,7 +341,7 @@ export default function OverviewApp() {
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-[11.5px] text-[var(--faint)]">{t.due}</span>
+                          <span className="text-[length:var(--text-xs)] text-[var(--faint)]">{t.due}</span>
                           <button
                             type="button"
                             aria-label={`删除 ${t.title}`}
@@ -296,7 +358,7 @@ export default function OverviewApp() {
               </section>
 
               <section aria-labelledby="ov-daily-note">
-                <h2 id="ov-daily-note" className="mb-2 text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                <h2 id="ov-daily-note" className="mb-2 text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
                   今日备注
                 </h2>
                 <Textarea
@@ -313,13 +375,13 @@ export default function OverviewApp() {
             {/* Right: Review Queue & Recent Activity */}
             <div className="space-y-8">
               <section aria-labelledby="ov-review-title">
-                <div className="mb-2.5 flex items-baseline justify-between">
-                  <h2 id="ov-review-title" className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h2 id="ov-review-title" className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
                     待复习队列
                   </h2>
                   <Link
                     to="/problems"
-                    className="text-[12px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline"
+                    className="text-[length:var(--text-xs)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] no-underline"
                   >
                     全部题目
                   </Link>
@@ -339,15 +401,15 @@ export default function OverviewApp() {
                         className="fc-row-pad flex w-full items-center justify-between gap-2 text-left transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-[13.5px] font-medium text-[var(--ink)]">
-                            <span className="mr-1.5 font-mono text-[12px] text-[var(--muted)] num">#{p.id}</span>
+                          <div className="truncate text-[length:var(--text-sm)] font-medium text-[var(--ink)]">
+                            <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
                             {p.title}
                           </div>
-                          <div className="mt-0.5 truncate text-[12px] text-[var(--muted)]">
+                          <div className="mt-0.5 truncate text-[length:var(--text-xs)] text-[var(--muted)]">
                             {p.reviewReason ?? p.nextReview ?? p.status}
                           </div>
                         </div>
-                        <span className="shrink-0 text-[12px] text-[var(--accent-ink)]">打开</span>
+                        <span className="shrink-0 text-[length:var(--text-xs)] text-[var(--accent-ink)]">打开</span>
                       </button>
                     ))}
                   </div>
@@ -355,7 +417,7 @@ export default function OverviewApp() {
               </section>
 
               <section aria-labelledby="ov-recent-title">
-                <h2 id="ov-recent-title" className="mb-2.5 text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                <h2 id="ov-recent-title" className="mb-3 text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
                   最近练习
                 </h2>
                 <div className="divide-y divide-[var(--line)]">
@@ -367,13 +429,13 @@ export default function OverviewApp() {
                         selectProblem(p.id)
                         navigate(`/workspace/${p.id}`)
                       }}
-                      className="fc-row-pad flex w-full items-center justify-between text-left text-[13px] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
+                      className="fc-row-pad flex w-full items-center justify-between text-left text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/45 cursor-pointer"
                     >
                       <span className="truncate font-medium text-[var(--ink)]">
-                        <span className="mr-1.5 font-mono text-[12px] text-[var(--muted)] num">#{p.id}</span>
+                        <span className="mr-1.5 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</span>
                         {p.title}
                       </span>
-                      <span className="shrink-0 text-[11.5px] text-[var(--faint)]">{p.updatedAt}</span>
+                      <span className="shrink-0 text-[length:var(--text-xs)] text-[var(--faint)]">{p.updatedAt}</span>
                     </button>
                   ))}
                 </div>

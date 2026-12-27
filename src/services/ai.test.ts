@@ -72,4 +72,28 @@ describe('ai service & problem parser', () => {
     expect(res.mode).toBe('openai-compatible')
     expect(res.markdown).toBe('### 实时走查结果')
   })
+
+  it('F4：开启本地服务端 AI 代理后请求 {localApiBaseUrl}/api/ai/chat 且无需前端暴露 API Key', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ choices: [{ message: { content: '### 本地代理分析' } }] }), { status: 200 }),
+    )
+    const res = await runAiAssist(
+      { task: 'complexity', problem: sample, code: sample.files[0].content },
+      {
+        provider: 'openai-compatible',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini',
+        apiKey: '',
+        useLocalProxy: true,
+      },
+      { localApiBaseUrl: 'http://127.0.0.1:3456/' },
+    )
+    expect(res.mode).toBe('openai-compatible')
+    expect(res.markdown).toBe('### 本地代理分析')
+    expect(spy).toHaveBeenCalledTimes(1)
+    const [calledUrl, calledInit] = spy.mock.calls[0]
+    expect(calledUrl).toBe('http://127.0.0.1:3456/api/ai/chat')
+    const headers = (calledInit?.headers ?? {}) as Record<string, string>
+    expect(headers.Authorization).toBeUndefined()
+  })
 })

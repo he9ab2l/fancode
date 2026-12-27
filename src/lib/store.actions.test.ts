@@ -94,4 +94,132 @@ describe('WorkspaceStore CRUD 与状态不变量', () => {
     store.getState().resetDemo()
     expect(document.documentElement.dataset.theme).toBe('dark')
   })
+
+  it('F5：代码模板支持新建、编辑、删除与恢复内置默认模板', () => {
+    const store = createWorkspaceStore()
+    const initialCount = store.getState().templates.length
+    expect(initialCount).toBeGreaterThanOrEqual(4)
+
+    store.getState().addTemplate({
+      name: '线段树模板',
+      description: '区间求和 O(log n)',
+      snippet: 'struct SegTree {};',
+    })
+    const created = store.getState().templates.find((t) => t.name === '线段树模板')!
+    expect(created).toBeTruthy()
+    expect(store.getState().templates.length).toBe(initialCount + 1)
+
+    store.getState().updateTemplate(created.id, { name: '动态开点线段树' })
+    expect(store.getState().templates.find((t) => t.id === created.id)?.name).toBe('动态开点线段树')
+
+    store.getState().deleteTemplate(created.id)
+    expect(store.getState().templates.some((t) => t.id === created.id)).toBe(false)
+
+    // 删掉内置模板后可通过 resetDefaultTemplates 恢复
+    store.getState().deleteTemplate(store.getState().templates[0].id)
+    expect(store.getState().templates.length).toBe(initialCount - 1)
+    store.getState().resetDefaultTemplates()
+    expect(store.getState().templates.length).toBe(initialCount)
+  })
+
+  it('F6：支持文件跨目录移动、用例编辑、解法编辑删除、题单改名/删单与题目归属切换', () => {
+    const store = createWorkspaceStore()
+    const pid = store.getState().activeProblemId
+
+    // 1. 跨目录移动文件
+    const targetFile = store.getState().problems.find((p) => p.id === pid)!.files[0]
+    store.getState().moveFile(pid, targetFile.id, 'custom_dir')
+    const movedProblem = store.getState().problems.find((p) => p.id === pid)!
+    expect(movedProblem.files.find((f) => f.id === targetFile.id)?.folder).toBe('custom_dir')
+    expect(movedProblem.folders).toContain('custom_dir')
+
+    // 2. 用例就地编辑
+    const caseId = movedProblem.cases[0].id
+    store.getState().updateTestCase(pid, caseId, { label: '边界大数据', input: '100000', expect: '42' })
+    const editedCase = store.getState().problems.find((p) => p.id === pid)!.cases.find((c) => c.id === caseId)!
+    expect(editedCase.label).toBe('边界大数据')
+    expect(editedCase.input).toBe('100000')
+    expect(editedCase.expect).toBe('42')
+
+    // 3. 解法编辑与删除
+    store.getState().addSolution(pid, '双指针解法', 'O(n log n)', 'O(1)', 'int solve() { return 0; }')
+    const sol = store.getState().problems.find((p) => p.id === pid)!.solutions[0]
+    store.getState().updateSolution(pid, sol.id, { title: '排序+双指针', time: 'O(n log n)' })
+    expect(store.getState().problems.find((p) => p.id === pid)!.solutions.find((s) => s.id === sol.id)?.title).toBe(
+      '排序+双指针',
+    )
+    store.getState().deleteSolution(pid, sol.id)
+    expect(store.getState().problems.find((p) => p.id === pid)!.solutions.some((s) => s.id === sol.id)).toBe(false)
+
+    // 4. 题单改名、增删题目、删除题单
+    store.getState().addCollection('冲刺周赛')
+    expect(store.getState().collections).toContain('冲刺周赛')
+    store.getState().toggleProblemInCollection(pid, '冲刺周赛')
+    expect(store.getState().problems.find((p) => p.id === pid)!.collections).toContain('冲刺周赛')
+
+    store.getState().renameCollection('冲刺周赛', '蓝桥杯冲刺')
+    expect(store.getState().collections).toContain('蓝桥杯冲刺')
+    expect(store.getState().collections).not.toContain('冲刺周赛')
+    expect(store.getState().problems.find((p) => p.id === pid)!.collections).toContain('蓝桥杯冲刺')
+
+    store.getState().toggleProblemInCollection(pid, '蓝桥杯冲刺')
+    expect(store.getState().problems.find((p) => p.id === pid)!.collections).not.toContain('蓝桥杯冲刺')
+
+    store.getState().deleteCollection('蓝桥杯冲刺')
+    expect(store.getState().collections).not.toContain('蓝桥杯冲刺')
+  })
+
+  it('F7：logStudySession 记录真实专注时长并按日期归档', () => {
+    const store = createWorkspaceStore()
+    const beforeLen = store.getState().studySessions.length
+    store.getState().logStudySession('001', 25)
+    const sessions = store.getState().studySessions
+    expect(sessions.length).toBe(beforeLen + 1)
+    expect(sessions[0].minutes).toBe(25)
+    expect(sessions[0].problemId).toBe('001')
+    expect(sessions[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('F2：api-server 模式下 runProblemWithBackend 透传完整多文件源码树与入口文件', async () => {
+    const store = createWorkspaceStore()
+    let capturedBody: Record<string, unknown> | null = null
+
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          mode: 'api-server',
+          verified: true,
+          compileOk: true,
+          compileCommand: 'g++ -std=c++20 src/main.cpp',
+          diagnostics: [],
+          stdout: '0 1',
+          stderr: '',
+          passed: 1,
+          total: 1,
+          ms: 5,
+          mem: '2.0 MB',
+          caseResults: [{ caseId: 'case_01', status: 'pass', actual: '0 1', ms: 5, mem: '2.0 MB' }],
+          notice: '',
+        }),
+        { status: 200 },
+      )
+    }) as typeof fetch
+
+    try {
+      await store
+        .getState()
+        .runProblemWithBackend({ mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456' }, 'case_01')
+    } finally {
+      globalThis.fetch = origFetch
+    }
+
+    expect(capturedBody).not.toBeNull()
+    expect(capturedBody!.entryFile).toBe('src/main.cpp')
+    expect(Array.isArray(capturedBody!.files)).toBe(true)
+    const files = capturedBody!.files as Array<{ path: string; content: string }>
+    expect(files.some((f) => f.path === 'src/main.cpp')).toBe(true)
+    expect(files.some((f) => f.path === 'src/solution.h')).toBe(true)
+  })
 })

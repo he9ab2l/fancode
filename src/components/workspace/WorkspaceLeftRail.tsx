@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, FileCode, Folder, MoreHorizontal, Plus } from 'lucide-react'
-import { codeTemplates } from '../../lib/templates'
 import { cn } from '../../lib/utils'
-import type { ProblemEntry, WorkspaceFile } from '../../types/domain'
+import type { CodeTemplate, ProblemEntry, WorkspaceFile } from '../../types/domain'
 import MarkdownView from '../MarkdownView'
 import {
   Badge,
@@ -23,10 +22,13 @@ interface WorkspaceLeftRailProps {
   problem: ProblemEntry
   activeFile: WorkspaceFile | undefined
   openFileIds: string[]
+  templates: CodeTemplate[]
   templatesEnabled: boolean
+  widthPx?: number
   onSelectFile: (fileId: string) => void
   onCreateFile: (name: string, folder: string) => void
   onRenameFile: (fileId: string, name: string) => void
+  onMoveFile: (fileId: string, folder: string) => void
   onDeleteFile: (fileId: string) => void
   onCreateFolder: (folderName: string) => void
   onRequestImportCode: () => void
@@ -42,10 +44,13 @@ interface WorkspaceLeftRailProps {
 export default function WorkspaceLeftRail({
   problem,
   activeFile,
+  templates,
   templatesEnabled,
+  widthPx,
   onSelectFile,
   onCreateFile,
   onRenameFile,
+  onMoveFile,
   onDeleteFile,
   onCreateFolder,
   onRequestImportCode,
@@ -77,90 +82,105 @@ export default function WorkspaceLeftRail({
     [filteredFiles, problem.folders],
   )
 
-  const renderFileRow = (file: WorkspaceFile, indented: boolean) => (
-    <div
-      key={file.id}
-      className={cn(
-        'group flex items-center justify-between rounded-[var(--radius-sm)] px-2 py-1 text-[12.5px] transition-colors duration-[var(--m-in)]',
-        indented && 'ml-3',
-        file.id === activeFile?.id
-          ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-          : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/60',
-      )}
-    >
-      {renamingFileId === file.id ? (
-        <Input
-          value={renameDraft}
-          onChange={(e) => setRenameDraft(e.target.value)}
-          onBlur={() => {
-            onRenameFile(file.id, renameDraft)
-            setRenamingFileId(null)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+  const renderFileRow = (file: WorkspaceFile, indented: boolean) => {
+    const moveTargets = ['', ...problem.folders].filter((folder) => folder !== file.folder)
+    return (
+      <div
+        key={file.id}
+        className={cn(
+          'group flex items-center justify-between rounded-[var(--radius-sm)] px-2 py-1 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)]',
+          indented && 'ml-3',
+          file.id === activeFile?.id
+            ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+            : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)]/60',
+        )}
+      >
+        {renamingFileId === file.id ? (
+          <Input
+            value={renameDraft}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onBlur={() => {
               onRenameFile(file.id, renameDraft)
               setRenamingFileId(null)
-            }
-            if (e.key === 'Escape') setRenamingFileId(null)
-          }}
-          autoFocus
-          className="h-6 text-xs"
-        />
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={() => onSelectFile(file.id)}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
-          >
-            <FileCode className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-            <span className="truncate">{file.name}</span>
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={`${file.name} 操作`}
-                className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] opacity-100 transition-opacity duration-[var(--m-in)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-              >
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={() => {
-                  setRenamingFileId(file.id)
-                  setRenameDraft(file.name)
-                }}
-              >
-                重命名
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                destructive
-                disabled={problem.files.length <= 1}
-                onSelect={() => setPendingDeleteFile(file)}
-              >
-                删除文件
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
-      )}
-    </div>
-  )
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                onRenameFile(file.id, renameDraft)
+                setRenamingFileId(null)
+              }
+              if (e.key === 'Escape') setRenamingFileId(null)
+            }}
+            autoFocus
+            className="h-6 text-[length:var(--text-xs)]"
+          />
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => onSelectFile(file.id)}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+            >
+              <FileCode className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+              <span className="truncate">{file.name}</span>
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`${file.name} 操作`}
+                  className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] opacity-100 transition-opacity duration-[var(--m-in)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                >
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setRenamingFileId(file.id)
+                    setRenameDraft(file.name)
+                  }}
+                >
+                  重命名
+                </DropdownMenuItem>
+                {moveTargets.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {moveTargets.map((target) => (
+                      <DropdownMenuItem key={target || '__root__'} onSelect={() => onMoveFile(file.id, target)}>
+                        移动到「{target || '根目录'}」
+                      </DropdownMenuItem>
+                    ))}
+                  </>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  destructive
+                  disabled={problem.files.length <= 1}
+                  onSelect={() => setPendingDeleteFile(file)}
+                >
+                  删除文件
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <aside
       aria-label="题面与文件栏"
+      style={widthPx ? ({ '--ws-rail-w': `${widthPx}px` } as React.CSSProperties) : undefined}
       className={cn(
-        'w-full shrink-0 flex-col overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] lg:w-[272px]',
+        'w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-[var(--surface)] lg:w-[var(--ws-rail-w,280px)]',
         className,
       )}
     >
       <div
         role="tablist"
         aria-label="左侧栏切换"
-        className="flex h-9 shrink-0 items-center border-b border-[var(--line)] px-2 text-[12px]"
+        className="flex h-10 shrink-0 items-center border-b border-[var(--line)] px-2 text-[length:var(--text-xs)]"
       >
         {(
           [
@@ -176,9 +196,9 @@ export default function WorkspaceLeftRail({
             aria-selected={railTab === key}
             onClick={() => setRailTab(key)}
             className={cn(
-              'relative flex h-9 items-center px-2.5 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+              'relative flex h-10 items-center px-3 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
               railTab === key
-                ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
+                ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--ink)]',
             )}
           >
@@ -187,57 +207,57 @@ export default function WorkspaceLeftRail({
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3.5 text-[13px]">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 text-[length:var(--text-sm)]">
         {railTab === 'problem' && (
           <div className="space-y-5">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11.5px] text-[var(--muted)] num">
+                <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">
                   #{problem.id} · {problem.source}
                 </span>
                 <Badge tone={problem.difficulty === '简单' ? 'ok' : problem.difficulty === '中等' ? 'warn' : 'bad'}>
                   {problem.difficulty}
                 </Badge>
               </div>
-              <h1 className="text-[16px] font-semibold leading-[1.3] tracking-[-0.02em] text-[var(--ink)]">
+              <h1 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.02em] text-[var(--ink)]">
                 {problem.title}
               </h1>
               {problem.tags.length > 0 && (
-                <p className="text-[12px] text-[var(--muted)]">{problem.tags.join(' · ')}</p>
+                <p className="text-[length:var(--text-xs)] text-[var(--muted)]">{problem.tags.join(' · ')}</p>
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <h2 className="text-[11.5px] font-medium text-[var(--muted)]">题目描述</h2>
-              <MarkdownView content={problem.statement} className="text-[13px]" />
+            <div className="space-y-2">
+              <h2 className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">题目描述</h2>
+              <MarkdownView content={problem.statement} className="text-[length:var(--text-sm)]" />
             </div>
 
             {(problem.ioSpec || problem.constraintNote) && (
               <div className="space-y-1">
-                <h2 className="text-[11.5px] font-medium text-[var(--muted)]">输入与约定</h2>
-                {problem.ioSpec && <p className="text-[12.5px] leading-relaxed text-[var(--ink-2)]">{problem.ioSpec}</p>}
+                <h2 className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">输入与约定</h2>
+                {problem.ioSpec && <p className="text-[length:var(--text-xs)] leading-5 text-[var(--ink-2)]">{problem.ioSpec}</p>}
                 {problem.constraintNote && (
-                  <p className="text-[12px] leading-relaxed text-[var(--muted)]">{problem.constraintNote}</p>
+                  <p className="text-[length:var(--text-xs)] leading-5 text-[var(--muted)]">{problem.constraintNote}</p>
                 )}
               </div>
             )}
 
             {problem.samples.length > 0 && (
-              <div className="space-y-2.5">
-                <h2 className="text-[11.5px] font-medium text-[var(--muted)]">样例</h2>
+              <div className="space-y-3">
+                <h2 className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">样例</h2>
                 {problem.samples.map((s, idx) => (
-                  <div key={idx} className="space-y-1 border-l-2 border-[var(--line-2)] pl-2.5 text-[12px]">
+                  <div key={idx} className="space-y-1 border-l-2 border-[var(--line-2)] pl-3 text-[length:var(--text-xs)]">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-[11px] text-[var(--faint)] num">样例 {idx + 1}</span>
+                      <span className="font-mono text-[length:var(--text-micro)] text-[var(--faint)] num">样例 {idx + 1}</span>
                       <button
                         type="button"
                         onClick={() => onFillStdin(s.input)}
-                        className="text-[11.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] cursor-pointer"
+                        className="text-[length:var(--text-xs)] text-[var(--accent-ink)] transition-colors duration-[var(--m-in)] hover:underline cursor-pointer"
                       >
                         填入输入
                       </button>
                     </div>
-                    <div className="space-y-0.5 font-mono text-[11.5px]">
+                    <div className="space-y-0.5 font-mono text-[length:var(--text-xs)]">
                       <div className="text-[var(--muted)]">
                         输入：<span className="text-[var(--ink)]">{s.input}</span>
                       </div>
@@ -252,10 +272,10 @@ export default function WorkspaceLeftRail({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label htmlFor="ws-idea-note" className="text-[11.5px] font-medium text-[var(--muted)]">
+                <label htmlFor="ws-idea-note" className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">
                   个人思路
                 </label>
-                <span className="font-mono text-[11px] text-[var(--faint)]">
+                <span className="font-mono text-[length:var(--text-micro)] text-[var(--faint)]">
                   {problem.timeComplexity} · {problem.spaceComplexity}
                 </span>
               </div>
@@ -265,14 +285,14 @@ export default function WorkspaceLeftRail({
                 value={problem.ideaNote}
                 onChange={(e) => onUpdateIdeaNote(e.target.value)}
                 placeholder="记录解题思路与易错边界…"
-                className="bg-transparent text-[12.5px]"
+                className="bg-transparent text-[length:var(--text-xs)]"
               />
             </div>
           </div>
         )}
 
         {railTab === 'files' && (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             <div className="flex items-center gap-1.5">
               <SearchInput value={treeQuery} onValueChange={setTreeQuery} placeholder="筛选文件…" className="flex-1" />
               <DropdownMenu>
@@ -297,9 +317,9 @@ export default function WorkspaceLeftRail({
                 <Input
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
-                  placeholder="helper.cpp"
+                  placeholder="helper.h / helper.cpp"
                   aria-label="新文件名"
-                  className="h-7 text-xs"
+                  className="h-7 text-[length:var(--text-xs)]"
                   autoFocus
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -340,12 +360,14 @@ export default function WorkspaceLeftRail({
                           prev.includes(folder) ? prev.filter((x) => x !== folder) : [...prev, folder],
                         )
                       }
-                      className="flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 py-1 text-[12px] font-medium text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                      className="flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-1.5 py-1 text-[length:var(--text-xs)] font-medium text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                     >
                       {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       <Folder className="h-3.5 w-3.5" />
                       <span>{folder}</span>
-                      <span className="ml-auto font-mono text-[11px] text-[var(--faint)] num">{files.length}</span>
+                      <span className="ml-auto font-mono text-[length:var(--text-micro)] text-[var(--faint)] num">
+                        {files.length}
+                      </span>
                     </button>
                     {!collapsed && files.map((file) => renderFileRow(file, true))}
                   </div>
@@ -367,19 +389,19 @@ export default function WorkspaceLeftRail({
               )}
             </div>
 
-            {templatesEnabled && activeFile && (
-              <div className="space-y-1.5 pt-2">
-                <div className="text-[11.5px] font-medium text-[var(--muted)]">插入常用模板</div>
+            {templatesEnabled && activeFile && templates.length > 0 && (
+              <div className="space-y-2 pt-2">
+                <div className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">插入常用模板</div>
                 <div className="space-y-1">
-                  {codeTemplates.map((tpl) => (
+                  {templates.map((tpl) => (
                     <button
                       key={tpl.id}
                       type="button"
                       onClick={() => onInsertSnippet(tpl.snippet)}
-                      className="flex w-full items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                      className="flex w-full items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                     >
-                      <span>{tpl.name}</span>
-                      <Plus className="h-3 w-3 text-[var(--muted)]" />
+                      <span className="truncate">{tpl.name}</span>
+                      <Plus className="h-3 w-3 shrink-0 text-[var(--muted)]" />
                     </button>
                   ))}
                 </div>
@@ -391,7 +413,7 @@ export default function WorkspaceLeftRail({
         {railTab === 'history' && (
           <div className="space-y-5">
             <div className="space-y-2">
-              <label htmlFor="ws-snap-note" className="block text-[12px] font-medium text-[var(--muted)]">
+              <label htmlFor="ws-snap-note" className="block text-[length:var(--text-xs)] font-medium text-[var(--muted)]">
                 保存当前代码快照
               </label>
               <div className="flex gap-1.5">
@@ -400,7 +422,7 @@ export default function WorkspaceLeftRail({
                   value={snapNote}
                   onChange={(e) => setSnapNote(e.target.value)}
                   placeholder="快照说明…"
-                  className="h-7 text-xs"
+                  className="h-7 text-[length:var(--text-xs)]"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       onSaveSnapshot(snapNote)
@@ -421,22 +443,22 @@ export default function WorkspaceLeftRail({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-[12px] font-medium text-[var(--muted)]">
+            <div className="space-y-2">
+              <div className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">
                 代码快照（<span className="num">{problem.versions.length}</span>）
               </div>
               {problem.versions.length === 0 ? (
-                <p className="text-[12px] text-[var(--faint)]">暂无历史快照，可按 ⌘S 快速保存。</p>
+                <p className="text-[length:var(--text-xs)] text-[var(--faint)]">暂无历史快照，可按 ⌘S 快速保存。</p>
               ) : (
                 <div className="space-y-1.5">
                   {problem.versions.map((ver) => (
                     <div
                       key={ver.id}
-                      className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--bg)] px-2.5 py-2 text-[12px]"
+                      className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--bg)] px-3 py-2 text-[length:var(--text-xs)]"
                     >
                       <div className="min-w-0">
                         <div className="truncate font-mono font-medium text-[var(--ink)]">{ver.fileName}</div>
-                        <div className="truncate text-[11px] text-[var(--muted)] num">
+                        <div className="truncate text-[length:var(--text-micro)] text-[var(--muted)] num">
                           {ver.note} · {ver.savedAt}
                         </div>
                       </div>
@@ -458,18 +480,18 @@ export default function WorkspaceLeftRail({
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-[12px] font-medium text-[var(--muted)]">
+            <div className="space-y-2">
+              <div className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">
                 运行记录（<span className="num">{problem.runHistory.length}</span>）
               </div>
               {problem.runHistory.length === 0 ? (
-                <p className="text-[12px] text-[var(--faint)]">暂无运行记录。</p>
+                <p className="text-[length:var(--text-xs)] text-[var(--faint)]">暂无运行记录。</p>
               ) : (
                 <div className="space-y-1">
                   {problem.runHistory.map((rh) => (
                     <div
                       key={rh.id}
-                      className="flex items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px]"
+                      className="flex items-center justify-between rounded-[var(--radius-sm)] bg-[var(--bg)] px-3 py-1.5 text-[length:var(--text-xs)]"
                     >
                       <span
                         className={
@@ -486,7 +508,7 @@ export default function WorkspaceLeftRail({
                             ? `未执行 · ${rh.total} 条用例`
                             : `${rh.passed}/${rh.total} 通过`}
                       </span>
-                      <span className="font-mono text-[11px] text-[var(--muted)] num">
+                      <span className="font-mono text-[length:var(--text-micro)] text-[var(--muted)] num">
                         {rh.at}
                         {rh.ms > 0 ? ` · ${rh.ms} ms` : ''}
                       </span>

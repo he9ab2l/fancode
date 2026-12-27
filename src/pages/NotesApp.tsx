@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Fuse from 'fuse.js'
-import { Check, Code2, Copy, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Check, Code2, Copy, Pencil, Plus, RotateCcw, Star, Trash2 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import MarkdownView from '../components/MarkdownView'
 import ModuleGuard from '../components/ModuleGuard'
@@ -11,6 +11,13 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   EmptyState,
   Input,
   SearchInput,
@@ -20,10 +27,9 @@ import {
 } from '../components/ui'
 import { isModuleEnabled } from '../core/config'
 import { selectActiveProblem, useStoreShallow } from '../lib/store'
-import { codeTemplates } from '../lib/templates'
 import { cn } from '../lib/utils'
 import { useConfigStore } from '../stores/useConfigStore'
-import type { NoteCategory, NoteEntry } from '../types/domain'
+import type { CodeTemplate, NoteCategory, NoteEntry } from '../types/domain'
 
 const FILTER_CATEGORIES = [
   '全部',
@@ -59,6 +65,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
 
   const {
     notes,
+    templates,
     problems,
     activeProblem,
     activeFileId,
@@ -67,8 +74,13 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
     updateNote,
     deleteNote,
     updateFileContent,
+    addTemplate,
+    updateTemplate,
+    deleteTemplate,
+    resetDefaultTemplates,
   } = useStoreShallow((s) => ({
     notes: s.notes,
+    templates: s.templates,
     problems: s.problems,
     activeProblem: selectActiveProblem(s),
     activeFileId: s.activeFileId,
@@ -77,6 +89,10 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
     updateNote: s.updateNote,
     deleteNote: s.deleteNote,
     updateFileContent: s.updateFileContent,
+    addTemplate: s.addTemplate,
+    updateTemplate: s.updateTemplate,
+    deleteTemplate: s.deleteTemplate,
+    resetDefaultTemplates: s.resetDefaultTemplates,
   }))
 
   const resolvedTab: 'notes' | 'templates' =
@@ -96,6 +112,15 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<NoteEntry | null>(null)
+
+  // F5: Custom Code Templates CRUD state
+  const [tplDialogOpen, setTplDialogOpen] = useState(false)
+  const [editingTpl, setEditingTpl] = useState<CodeTemplate | null>(null)
+  const [tplName, setTplName] = useState('')
+  const [tplDesc, setTplDesc] = useState('')
+  const [tplSnippet, setTplSnippet] = useState('')
+  const [pendingDeleteTpl, setPendingDeleteTpl] = useState<CodeTemplate | null>(null)
+  const [confirmResetTpls, setConfirmResetTpls] = useState(false)
 
   useEffect(() => {
     setView(resolvedTab)
@@ -156,6 +181,40 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
     setEditing(false)
   }
 
+  const openCreateTemplate = () => {
+    setEditingTpl(null)
+    setTplName('')
+    setTplDesc('')
+    setTplSnippet('')
+    setTplDialogOpen(true)
+  }
+
+  const openEditTemplate = (tpl: CodeTemplate) => {
+    setEditingTpl(tpl)
+    setTplName(tpl.name)
+    setTplDesc(tpl.description)
+    setTplSnippet(tpl.snippet)
+    setTplDialogOpen(true)
+  }
+
+  const saveTemplate = () => {
+    if (!tplName.trim() || !tplSnippet.trim()) return
+    if (editingTpl) {
+      updateTemplate(editingTpl.id, {
+        name: tplName,
+        description: tplDesc,
+        snippet: tplSnippet,
+      })
+    } else {
+      addTemplate({
+        name: tplName,
+        description: tplDesc,
+        snippet: tplSnippet,
+      })
+    }
+    setTplDialogOpen(false)
+  }
+
   const insertToWorkspace = (snippet: string) => {
     const file = activeProblem.files.find((f) => f.id === activeFileId) ?? activeProblem.files[0]
     if (file) {
@@ -177,7 +236,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
   const tabItems = templatesEnabled
     ? [
         { value: 'notes' as const, label: '全部笔记', count: notes.length },
-        { value: 'templates' as const, label: '代码模板', count: codeTemplates.length },
+        { value: 'templates' as const, label: '代码模板', count: templates.length },
       ]
     : undefined
 
@@ -187,10 +246,23 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
         <PageHeader
           title="知识库"
           actions={
-            <Button size="sm" variant="primary" onClick={() => setCaptureOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              <span>新建笔记</span>
-            </Button>
+            view === 'templates' && templatesEnabled ? (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmResetTpls(true)}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>恢复内置模板</span>
+                </Button>
+                <Button size="sm" variant="primary" onClick={openCreateTemplate}>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>新建模板</span>
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => setCaptureOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>新建笔记</span>
+              </Button>
+            )
           }
           tabs={
             tabItems && (
@@ -209,8 +281,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
 
         {view === 'notes' && (
           <div className="space-y-5">
-            {/* Compact Filter Row (clean dropdowns instead of 9 noisy pill buttons) */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <SearchInput value={query} onValueChange={setQuery} placeholder="搜索标题、正文或标签…" className="w-60" />
                 <Select
@@ -229,11 +300,10 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                   ]}
                 />
               </div>
-              <span className="font-mono text-[12px] text-[var(--muted)] num">共 {filteredNotes.length} 篇</span>
+              <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">共 {filteredNotes.length} 篇</span>
             </div>
 
-            <div className="grid min-h-[500px] grid-cols-1 gap-7 lg:grid-cols-[296px_minmax(0,1fr)]">
-              {/* Left Note Index (accessible button rows) */}
+            <div className="grid min-h-[500px] grid-cols-1 gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
               <div className="min-w-0 overflow-hidden lg:border-r lg:border-[var(--line)] lg:pr-4">
                 {filteredNotes.length === 0 ? (
                   <EmptyState
@@ -256,7 +326,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                     }
                   />
                 ) : (
-                  <div className="space-y-0.5">
+                  <div className="space-y-1">
                     {filteredNotes.map((n) => {
                       const active = selected?.id === n.id
                       return (
@@ -268,19 +338,19 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                             setEditing(false)
                           }}
                           className={cn(
-                            'w-full rounded-[var(--radius-md)] px-3 py-2.5 text-left transition-colors duration-[var(--m-in)] cursor-pointer',
+                            'w-full rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors duration-[var(--m-in)] cursor-pointer',
                             active ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/50',
                           )}
                         >
-                          <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--muted)]">
+                          <div className="flex items-center justify-between gap-2 text-[length:var(--text-micro)] text-[var(--muted)]">
                             <span>{n.category}</span>
                             <span className="text-[var(--faint)]">{n.updatedAt}</span>
                           </div>
                           <div className="mt-1 flex items-center justify-between gap-2">
-                            <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">{n.title}</span>
+                            <span className="truncate text-[length:var(--text-sm)] font-medium text-[var(--ink)]">{n.title}</span>
                             {n.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-[var(--warn)] text-[var(--warn)]" />}
                           </div>
-                          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-[var(--muted)]">{n.body}</p>
+                          <p className="mt-1 line-clamp-2 text-[length:var(--text-xs)] leading-5 text-[var(--muted)]">{n.body}</p>
                         </button>
                       )
                     })}
@@ -288,15 +358,14 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                 )}
               </div>
 
-              {/* Right Reader / Split Editor */}
               <div className="min-w-0">
                 {!selected ? (
                   <EmptyState title="暂无选中笔记" description="在左侧选择一篇笔记，或点击右上角新建。" />
                 ) : editing ? (
-                  <div className="space-y-3.5">
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label htmlFor="note-edit-title" className="block text-[12px] text-[var(--muted)]">
+                        <label htmlFor="note-edit-title" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                           标题
                         </label>
                         <Input
@@ -307,7 +376,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                         />
                       </div>
                       <div className="space-y-1">
-                        <label htmlFor="note-edit-cat" className="block text-[12px] text-[var(--muted)]">
+                        <label htmlFor="note-edit-cat" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                           分类
                         </label>
                         <Select
@@ -321,9 +390,9 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label htmlFor="note-edit-tags" className="block text-[12px] text-[var(--muted)]">
+                        <label htmlFor="note-edit-tags" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                           标签（逗号分隔）
                         </label>
                         <Input
@@ -334,7 +403,7 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                         />
                       </div>
                       <div className="space-y-1">
-                        <label htmlFor="note-edit-prob" className="block text-[12px] text-[var(--muted)]">
+                        <label htmlFor="note-edit-prob" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                           关联题目
                         </label>
                         <Select
@@ -357,9 +426,9 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                         aria-label="笔记 Markdown 正文"
                         value={eBody}
                         onChange={(e) => setEBody(e.target.value)}
-                        className="bg-[var(--bg)] font-mono text-[12.5px]"
+                        className="bg-[var(--bg)] font-mono text-[length:var(--text-xs)]"
                       />
-                      <div className="max-h-[300px] overflow-y-auto rounded-[var(--radius-md)] bg-[var(--bg)] p-3.5">
+                      <div className="max-h-[300px] overflow-y-auto rounded-[var(--radius-md)] bg-[var(--bg)] p-4">
                         <MarkdownView content={eBody} />
                       </div>
                     </div>
@@ -377,15 +446,15 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
                   <article className="space-y-5">
                     <div className="flex flex-wrap items-start justify-between gap-2 pb-1">
                       <div>
-                        <div className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
+                        <div className="flex items-center gap-2 text-[length:var(--text-xs)] text-[var(--muted)]">
                           <Badge tone={selected.category === '错题' ? 'warn' : 'outline'}>{selected.category}</Badge>
                           <span className="text-[var(--faint)]">更新于 {selected.updatedAt}</span>
                         </div>
-                        <h2 className="mt-2 text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                        <h2 className="mt-2 text-[length:var(--text-lg)] font-semibold leading-7 tracking-[-0.02em] text-[var(--ink)]">
                           {selected.title}
                         </h2>
                         {selected.tags.length > 0 && (
-                          <p className="mt-1 text-[12px] text-[var(--muted)]">
+                          <p className="mt-1 text-[length:var(--text-xs)] text-[var(--muted)]">
                             {selected.tags.map((t) => `#${t}`).join('  ')}
                           </p>
                         )}
@@ -446,33 +515,120 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
         )}
 
         {view === 'templates' && templatesEnabled && (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {codeTemplates.map((tpl) => (
-              <section key={tpl.id} className="space-y-2.5 rounded-[var(--radius-lg)] bg-[var(--bg)]/65 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">{tpl.name}</h2>
-                    <p className="mt-0.5 text-[12px] text-[var(--muted)]">{tpl.description}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="xs" variant="outline" onClick={() => void copyText(tpl.id, tpl.snippet)}>
-                      {copiedId === tpl.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
-                      <span>{copiedId === tpl.id ? '已复制' : '复制'}</span>
-                    </Button>
-                    <Button size="xs" variant="primary" onClick={() => insertToWorkspace(tpl.snippet)}>
-                      插入编码台
-                    </Button>
-                  </div>
-                </div>
-                <pre className="m-0 overflow-x-auto rounded-[var(--radius-md)] bg-[var(--surface)] p-3 font-mono text-[12px] leading-relaxed text-[var(--ink-2)]">
-                  {tpl.snippet}
-                </pre>
-              </section>
-            ))}
+          <div className="space-y-4">
+            {templates.length === 0 ? (
+              <EmptyState
+                title="暂无代码模板"
+                description="点击右上角「新建模板」添加自己的常用算法骨架，或恢复内置模板。"
+                action={
+                  <Button size="sm" variant="outline" onClick={openCreateTemplate}>
+                    新建模板
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {templates.map((tpl) => (
+                  <section key={tpl.id} className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="truncate text-[length:var(--text-base)] font-semibold leading-5 tracking-[-0.015em] text-[var(--ink)]">
+                          {tpl.name}
+                        </h2>
+                        <p className="mt-1 text-[length:var(--text-xs)] text-[var(--muted)]">{tpl.description}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button size="xs" variant="outline" onClick={() => void copyText(tpl.id, tpl.snippet)}>
+                          {copiedId === tpl.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
+                          <span>{copiedId === tpl.id ? '已复制' : '复制'}</span>
+                        </Button>
+                        <Button size="xs" variant="secondary" onClick={() => insertToWorkspace(tpl.snippet)}>
+                          插入编码台
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`编辑模板 ${tpl.name}`}
+                          onClick={() => openEditTemplate(tpl)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`删除模板 ${tpl.name}`}
+                          onClick={() => setPendingDeleteTpl(tpl)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-[var(--muted)] hover:text-[var(--bad)]" />
+                        </Button>
+                      </div>
+                    </div>
+                    <pre className="m-0 overflow-x-auto rounded-[var(--radius-md)] bg-[var(--surface)] p-3 font-mono text-[length:var(--text-xs)] leading-5 text-[var(--ink-2)]">
+                      {tpl.snippet}
+                    </pre>
+                  </section>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {captureOpen && <QuickCapture open={captureOpen} onOpenChange={setCaptureOpen} initialMode="note" />}
+
+        {/* F5: Create / Edit Template Dialog */}
+        <Dialog open={tplDialogOpen} onOpenChange={setTplDialogOpen}>
+          <DialogContent size="md">
+            <DialogHeader>
+              <DialogTitle>{editingTpl ? '编辑代码模板' : '新建代码模板'}</DialogTitle>
+              <DialogDescription>保存后会同步到编码台左侧「插入常用模板」面板。</DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="tpl-name" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                  模板名称
+                </label>
+                <Input
+                  id="tpl-name"
+                  value={tplName}
+                  onChange={(e) => setTplName(e.target.value)}
+                  placeholder="例如：线段树 · 区间求和"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="tpl-desc" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                  简要说明
+                </label>
+                <Input
+                  id="tpl-desc"
+                  value={tplDesc}
+                  onChange={(e) => setTplDesc(e.target.value)}
+                  placeholder="适用场景与复杂度备注"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="tpl-snippet" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
+                  代码片段
+                </label>
+                <Textarea
+                  id="tpl-snippet"
+                  rows={8}
+                  value={tplSnippet}
+                  onChange={(e) => setTplSnippet(e.target.value)}
+                  placeholder="粘贴 C/C++ 算法模板代码…"
+                  className="font-mono text-[length:var(--text-xs)]"
+                />
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setTplDialogOpen(false)}>
+                取消
+              </Button>
+              <Button variant="primary" disabled={!tplName.trim() || !tplSnippet.trim()} onClick={saveTemplate}>
+                保存模板
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <ConfirmDialog
           open={Boolean(pendingDelete)}
@@ -483,6 +639,26 @@ export default function NotesApp({ initialTab }: { initialTab?: 'notes' | 'templ
             if (pendingDelete) deleteNote(pendingDelete.id)
             setPendingDelete(null)
           }}
+        />
+
+        <ConfirmDialog
+          open={Boolean(pendingDeleteTpl)}
+          onOpenChange={(open) => !open && setPendingDeleteTpl(null)}
+          title="删除代码模板"
+          description={`确定删除模板「${pendingDeleteTpl?.name ?? ''}」？删除后无法撤销。`}
+          onConfirm={() => {
+            if (pendingDeleteTpl) deleteTemplate(pendingDeleteTpl.id)
+            setPendingDeleteTpl(null)
+          }}
+        />
+
+        <ConfirmDialog
+          open={confirmResetTpls}
+          onOpenChange={setConfirmResetTpls}
+          title="恢复内置模板"
+          description="将使用内置的 4 份算法模板覆盖当前自定义模板列表，确定继续吗？"
+          confirmLabel="恢复内置"
+          onConfirm={resetDefaultTemplates}
         />
       </AppShell>
     </ModuleGuard>

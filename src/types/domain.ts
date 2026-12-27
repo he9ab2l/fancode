@@ -244,3 +244,11 @@ export interface SyntaxDiagnostic {
   level: 'error' | 'warn'
   text: string
 }
+
+export interface StudySession {
+  id: string
+  /** YYYY-MM-DD 本地日期 */
+  date: string
+  problemId: string
+  minutes: number
+}

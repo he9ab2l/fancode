@@ -3,6 +3,7 @@ import { executeCode, resolveCompilerCommand } from '../../services/execution'
 import type { ExecuteResponse } from '../../services/types'
 import type { ProblemEntry, WorkspaceFile } from '../../types/domain'
 import { nextProblemId, nextTestCaseId, pushAction, stampId } from '../state-ops'
+import { codeTemplates } from '../templates'
 import {
   extractPersistedState,
   getDefaultState,
@@ -405,6 +406,22 @@ export function createWorkspaceStore(initial?: PersistedState): WorkspaceStoreAp
         }))
       },
 
+      moveFile: (problemId, fileId, folder) => {
+        const targetFolder = folder.trim()
+        commit((s) => ({
+          problems: s.problems.map((p) => {
+            if (p.id !== problemId) return p
+            const nextFolders =
+              targetFolder && !p.folders.includes(targetFolder) ? [...p.folders, targetFolder] : p.folders
+            return {
+              ...p,
+              folders: nextFolders,
+              files: p.files.map((f) => (f.id === fileId ? { ...f, folder: targetFolder } : f)),
+            }
+          }),
+        }))
+      },
+
       deleteFile: (problemId, fileId) => {
         commit((s) => {
           const targetProb = s.problems.find((p) => p.id === problemId)
@@ -527,11 +544,24 @@ export function createWorkspaceStore(initial?: PersistedState): WorkspaceStoreAp
         const snapshot = get()
         const p = snapshot.problems.find((x) => x.id === snapshot.activeProblemId) ?? snapshot.problems[0]
         const activeFile = p.files.find((f) => f.id === snapshot.activeFileId) ?? p.files[0]
+        const entryFile = activeFile
+          ? activeFile.folder
+            ? `${activeFile.folder}/${activeFile.name}`
+            : activeFile.name
+          : 'main.cpp'
+        const sourceFiles = p.files
+          .filter((f) => f.lang === 'cpp' || f.lang === 'h')
+          .map((f) => ({
+            path: f.folder ? `${f.folder}/${f.name}` : f.name,
+            content: f.content,
+          }))
         try {
           const res = await executeCode(
             {
               problemId: p.id,
               code: activeFile?.content ?? '',
+              entryFile,
+              files: sourceFiles.length > 0 ? sourceFiles : undefined,
               language: p.standard,
               compiler: p.compiler,
               flags: p.flags,
@@ -591,6 +621,30 @@ export function createWorkspaceStore(initial?: PersistedState): WorkspaceStoreAp
               ],
             }
           }),
+        }))
+      },
+
+      updateTestCase: (problemId, caseId, patch) => {
+        commit((s) => ({
+          problems: s.problems.map((p) =>
+            p.id === problemId
+              ? {
+                  ...p,
+                  cases: p.cases.map((c) =>
+                    c.id === caseId
+                      ? {
+                          ...c,
+                          label: patch.label !== undefined ? patch.label.trim() || c.label : c.label,
+                          input: patch.input !== undefined ? patch.input : c.input,
+                          expect: patch.expect !== undefined ? patch.expect : c.expect,
+                          status: 'idle',
+                          actual: '—',
+                        }
+                      : c,
+                  ),
+                }
+              : p,
+          ),
         }))
       },
 
@@ -854,12 +908,154 @@ export function createWorkspaceStore(initial?: PersistedState): WorkspaceStoreAp
         }))
       },
 
+      updateSolution: (problemId, solutionId, patch) => {
+        commit((s) => ({
+          problems: s.problems.map((p) =>
+            p.id === problemId
+              ? {
+                  ...p,
+                  solutions: p.solutions.map((sol) =>
+                    sol.id === solutionId
+                      ? {
+                          ...sol,
+                          title: patch.title !== undefined ? patch.title.trim() || sol.title : sol.title,
+                          time: patch.time !== undefined ? patch.time.trim() || sol.time : sol.time,
+                          space: patch.space !== undefined ? patch.space.trim() || sol.space : sol.space,
+                          code: patch.code !== undefined ? patch.code : sol.code,
+                          updatedAt: '刚刚',
+                        }
+                      : sol,
+                  ),
+                }
+              : p,
+          ),
+        }))
+      },
+
+      deleteSolution: (problemId, solutionId) => {
+        commit((s) => ({
+          problems: s.problems.map((p) =>
+            p.id === problemId
+              ? { ...p, solutions: p.solutions.filter((sol) => sol.id !== solutionId) }
+              : p,
+          ),
+        }))
+      },
+
       addCollection: (name) => {
         const clean = name.trim()
         if (!clean) return
         commit((s) => ({
           collections: s.collections.includes(clean) ? s.collections : [...s.collections, clean],
         }))
+      },
+
+      renameCollection: (oldName, newName) => {
+        const clean = newName.trim()
+        if (!clean || oldName === '收藏夹' || oldName === clean) return
+        commit((s) => {
+          if (!s.collections.includes(oldName) || s.collections.includes(clean)) return null
+          return {
+            collections: s.collections.map((c) => (c === oldName ? clean : c)),
+            problems: s.problems.map((p) => ({
+              ...p,
+              collections: p.collections.map((c) => (c === oldName ? clean : c)),
+            })),
+          }
+        })
+      },
+
+      deleteCollection: (name) => {
+        if (name === '收藏夹') return
+        commit((s) => ({
+          collections: s.collections.filter((c) => c !== name),
+          problems: s.problems.map((p) => ({
+            ...p,
+            collections: p.collections.filter((c) => c !== name),
+          })),
+        }))
+      },
+
+      toggleProblemInCollection: (problemId, collectionName) => {
+        const clean = collectionName.trim()
+        if (!clean) return
+        commit((s) => ({
+          problems: s.problems.map((p) => {
+            if (p.id !== problemId) return p
+            const has = p.collections.includes(clean)
+            const nextCols = has ? p.collections.filter((c) => c !== clean) : [...p.collections, clean]
+            return {
+              ...p,
+              collections: nextCols,
+              starred: clean === '收藏夹' ? !has : p.starred,
+            }
+          }),
+        }))
+      },
+
+      addTemplate: (tpl) => {
+        const name = tpl.name.trim()
+        const snippet = tpl.snippet.trim()
+        if (!name || !snippet) return
+        commit((s) => ({
+          templates: [
+            {
+              id: stampId('tpl'),
+              name,
+              description: tpl.description.trim() || '自定义代码模板',
+              snippet: tpl.snippet,
+            },
+            ...s.templates,
+          ],
+          actionHistory: pushAction(s.actionHistory, `新增代码模板「${name}」`, '/templates'),
+        }))
+      },
+
+      updateTemplate: (templateId, patch) => {
+        commit((s) => ({
+          templates: s.templates.map((t) =>
+            t.id === templateId
+              ? {
+                  ...t,
+                  name: patch.name !== undefined ? patch.name.trim() || t.name : t.name,
+                  description: patch.description !== undefined ? patch.description.trim() : t.description,
+                  snippet: patch.snippet !== undefined ? patch.snippet : t.snippet,
+                }
+              : t,
+          ),
+        }))
+      },
+
+      deleteTemplate: (templateId) => {
+        commit((s) => ({
+          templates: s.templates.filter((t) => t.id !== templateId),
+        }))
+      },
+
+      resetDefaultTemplates: () => {
+        commit((s) => ({
+          templates: codeTemplates.map((t) => ({ ...t })),
+          actionHistory: pushAction(s.actionHistory, '恢复内置代码模板', '/templates'),
+        }))
+      },
+
+      logStudySession: (problemId, minutes, date) => {
+        const safeMin = Math.max(1, Math.round(minutes))
+        const day = date || new Date().toISOString().slice(0, 10)
+        commit((s) => {
+          const target = s.problems.find((p) => p.id === problemId)
+          return {
+            studySessions: [{ id: stampId('ss'), date: day, problemId, minutes: safeMin }, ...s.studySessions].slice(
+              0,
+              365,
+            ),
+            actionHistory: pushAction(
+              s.actionHistory,
+              `记录专注计时 ${safeMin} 分钟${target ? ` (#${target.id})` : ''}`,
+              `/workspace/${problemId}`,
+            ),
+          }
+        })
       },
 
       addNote: (note) => {

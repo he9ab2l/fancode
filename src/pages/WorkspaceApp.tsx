@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bug, FileCode, List, MoreHorizontal, PanelLeft, PenTool, Play, Save, Sparkles, X } from 'lucide-react'
+import {
+  Bug,
+  Check,
+  Clock,
+  FileCode,
+  List,
+  MoreHorizontal,
+  PanelLeft,
+  Pause,
+  PenTool,
+  Play,
+  Save,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import AppShell from '../components/AppShell'
 import { CodeDiffViewer, CodeEditor } from '../components/CodeEditor'
@@ -28,6 +42,12 @@ import { cn } from '../lib/utils'
 import { checkCppSyntax } from '../services/syntax'
 import { useConfigStore } from '../stores/useConfigStore'
 
+function formatTimerClock(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+  const secs = seconds % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
 export default function WorkspaceApp() {
   const { id: routeProblemId } = useParams()
   const navigate = useNavigate()
@@ -44,6 +64,7 @@ export default function WorkspaceApp() {
 
   const {
     problems,
+    templates,
     activeProblem,
     activeBoard,
     activeFileId,
@@ -58,6 +79,7 @@ export default function WorkspaceApp() {
     updateFileContent,
     createFile,
     renameFile,
+    moveFile,
     deleteFile,
     createFolder,
     saveVersionSnapshot,
@@ -69,6 +91,7 @@ export default function WorkspaceApp() {
     updateStdin,
     runProblemWithBackend,
     addTestCase,
+    updateTestCase,
     deleteTestCase,
     setActiveBoard,
     createBoard,
@@ -78,10 +101,12 @@ export default function WorkspaceApp() {
     restoreBoardSnapshot,
     updateBoardContent,
     updateProblem,
+    logStudySession,
     lastRun,
     saving,
   } = useStoreShallow((s) => ({
     problems: s.problems,
+    templates: s.templates,
     activeProblem: selectActiveProblem(s),
     activeBoard: selectActiveBoard(s),
     activeFileId: s.activeFileId,
@@ -96,6 +121,7 @@ export default function WorkspaceApp() {
     updateFileContent: s.updateFileContent,
     createFile: s.createFile,
     renameFile: s.renameFile,
+    moveFile: s.moveFile,
     deleteFile: s.deleteFile,
     createFolder: s.createFolder,
     saveVersionSnapshot: s.saveVersionSnapshot,
@@ -107,6 +133,7 @@ export default function WorkspaceApp() {
     updateStdin: s.updateStdin,
     runProblemWithBackend: s.runProblemWithBackend,
     addTestCase: s.addTestCase,
+    updateTestCase: s.updateTestCase,
     deleteTestCase: s.deleteTestCase,
     setActiveBoard: s.setActiveBoard,
     createBoard: s.createBoard,
@@ -116,6 +143,7 @@ export default function WorkspaceApp() {
     restoreBoardSnapshot: s.restoreBoardSnapshot,
     updateBoardContent: s.updateBoardContent,
     updateProblem: s.updateProblem,
+    logStudySession: s.logStudySession,
     lastRun: s.lastRun,
     saving: s.saving,
   }))
@@ -134,19 +162,45 @@ export default function WorkspaceApp() {
   }, [routeProblemId, activeProblem.id, problems, selectProblem, navigate])
 
   const [railOpen, setRailOpen] = useState(true)
+  const [railWidth, setRailWidth] = useState(280)
+  const [companionWidth, setCompanionWidth] = useState(440)
   const [openFileIds, setOpenFileIds] = useState<string[]>([])
   const [selectedLine, setSelectedLine] = useState(1)
   const [diffVersionCode, setDiffVersionCode] = useState<{ title: string; code: string } | null>(null)
 
   const [dockOpen, setDockOpen] = useState(false)
   const [dockTab, setDockTab] = useState<WorkspaceDockTab>('cases')
-  const [dockHeight, setDockHeight] = useState(204)
+  const [dockHeight, setDockHeight] = useState(208)
 
   const [frameIndex, setFrameIndex] = useState(0)
   const [running, setRunning] = useState(false)
   const [companionExpanded, setCompanionExpanded] = useState(false)
   const [mobilePane, setMobilePane] = useState<'code' | 'rail' | 'companion'>('code')
   const importCodeRef = useRef<HTMLInputElement>(null)
+
+  // F7: Focus study timer
+  const [timerRunning, setTimerRunning] = useState(false)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [loggedToast, setLoggedToast] = useState('')
+
+  useEffect(() => {
+    if (!timerRunning) return
+    const id = window.setInterval(() => setElapsedSeconds((s) => s + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [timerRunning])
+
+  const commitTimerSession = () => {
+    const mins = Math.max(1, Math.round(elapsedSeconds / 60))
+    logStudySession(activeProblem.id, mins)
+    setTimerRunning(false)
+    setElapsedSeconds(0)
+    setLoggedToast(`已记录 ${mins} 分钟`)
+    window.setTimeout(() => setLoggedToast(''), 1800)
+  }
+
+  // Resizable split panes (ported from dev, clamped cleanly to viewport)
+  const railDragRef = useRef<{ x: number; w: number } | null>(null)
+  const compDragRef = useRef<{ x: number; w: number } | null>(null)
 
   const activeFile = useMemo(
     () => activeProblem.files.find((f) => f.id === activeFileId) ?? activeProblem.files[0],
@@ -204,7 +258,6 @@ export default function WorkspaceApp() {
         setRailOpen((v) => !v)
         return
       }
-      // Monaco 内部已接管 ⌘S / ⌘Enter，避免在编辑器获得焦点时重复触发
       const target = e.target as HTMLElement | null
       if (target?.closest('.monaco-editor')) return
 
@@ -325,8 +378,8 @@ export default function WorkspaceApp() {
 
   return (
     <AppShell flush>
-      {/* Borderless Top Action Bar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 bg-transparent px-3 lg:pl-0 lg:pr-2">
+      {/* Borderless Top Action Bar (ADS 48px = 6x8px) */}
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 bg-transparent px-3 lg:pl-0 lg:pr-2">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <Button
             size="icon-sm"
@@ -348,10 +401,12 @@ export default function WorkspaceApp() {
               navigate(`/workspace/${id}`)
             }}
             items={problemSelectItems}
-            className="max-w-[165px] border-transparent bg-transparent hover:bg-[var(--surface)] sm:max-w-[230px]"
+            className="max-w-[168px] border-transparent bg-transparent hover:bg-[var(--surface)] sm:max-w-[232px]"
           />
 
-          <span className="hidden font-mono text-[11px] text-[var(--faint)] md:inline">{activeProblem.standard}</span>
+          <span className="hidden font-mono text-[length:var(--text-micro)] text-[var(--faint)] md:inline">
+            {activeProblem.standard}
+          </span>
 
           <Button size="icon-sm" variant="ghost" aria-label="全部工作空间" title="全部工作空间" asChild>
             <Link to="/workspace">
@@ -361,7 +416,32 @@ export default function WorkspaceApp() {
         </div>
 
         <div className="flex items-center gap-1">
-          {saving && <span className="mr-1 hidden text-[11.5px] text-[var(--faint)] sm:inline">已保存</span>}
+          {saving && <span className="mr-1 hidden text-[length:var(--text-xs)] text-[var(--faint)] xl:inline">已保存</span>}
+
+          {/* F7: Focus Study Timer */}
+          <div className="hidden items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--surface-2)]/70 px-1.5 py-0.5 md:flex">
+            <button
+              type="button"
+              aria-label={timerRunning ? '暂停专注计时' : '开始专注计时'}
+              title={timerRunning ? '暂停专注计时' : '开始专注计时'}
+              onClick={() => setTimerRunning((v) => !v)}
+              className="flex h-6 items-center gap-1 rounded-[var(--radius-xs)] px-1.5 font-mono text-[length:var(--text-xs)] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface)] hover:text-[var(--ink)] cursor-pointer num"
+            >
+              {timerRunning ? <Pause className="h-3 w-3 text-[var(--accent-ink)]" /> : <Clock className="h-3 w-3 text-[var(--muted)]" />}
+              <span>{loggedToast || formatTimerClock(elapsedSeconds)}</span>
+            </button>
+            {elapsedSeconds > 0 && (
+              <button
+                type="button"
+                aria-label="记录本次专注时长"
+                title="记录到今日学习时长"
+                onClick={commitTimerSession}
+                className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-xs)] text-[var(--ok)] transition-colors duration-[var(--m-in)] hover:bg-[var(--ok-soft)] cursor-pointer"
+              >
+                <Check className="h-3 w-3" />
+              </button>
+            )}
+          </div>
 
           <Button size="xs" variant={dockOpen ? 'secondary' : 'ghost'} onClick={() => setDockOpen((v) => !v)}>
             <span className="num">
@@ -376,7 +456,7 @@ export default function WorkspaceApp() {
               onClick={() => toggleCompanion('canvas')}
             >
               <PenTool className="h-3.5 w-3.5" />
-              <span>画板</span>
+              <span className="hidden sm:inline">画板</span>
             </Button>
           )}
 
@@ -387,7 +467,9 @@ export default function WorkspaceApp() {
               onClick={() => toggleCompanion('debug')}
             >
               {debugEnabled ? <Bug className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              <span>{debugEnabled && aiEnabled ? '调试 / AI' : debugEnabled ? '调试' : 'AI 走查'}</span>
+              <span className="hidden sm:inline">
+                {debugEnabled && aiEnabled ? '调试 / AI' : debugEnabled ? '调试' : 'AI 走查'}
+              </span>
             </Button>
           )}
 
@@ -408,7 +490,7 @@ export default function WorkspaceApp() {
       />
 
       {/* Narrow-screen view switcher (< lg) */}
-      <div className="flex items-center gap-1 px-3 pb-1.5 text-[12px] lg:hidden">
+      <div className="flex items-center gap-1 px-3 pb-2 text-[length:var(--text-xs)] lg:hidden">
         {(
           [
             ['code', '代码'],
@@ -421,7 +503,7 @@ export default function WorkspaceApp() {
             type="button"
             onClick={() => setMobilePane(k as 'code' | 'rail' | 'companion')}
             className={cn(
-              'rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+              'rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
               mobilePane === k ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--muted)]',
             )}
           >
@@ -430,40 +512,81 @@ export default function WorkspaceApp() {
         ))}
       </div>
 
-      {/* Main Floating Split Panes */}
+      {/* Main Floating Split Panes (ADS Fluid Grid + 8px gap + draggable dividers) */}
       <div className="flex min-h-0 flex-1 gap-2 overflow-hidden px-2 pb-2 lg:pl-0">
         {(railOpen || mobilePane === 'rail') && !companionExpanded && (
-          <WorkspaceLeftRail
-            problem={activeProblem}
-            activeFile={activeFile}
-            openFileIds={openFileIds}
-            templatesEnabled={templatesEnabled}
-            onSelectFile={(fid) => {
-              setActiveFileId(fid)
-              if (!openFileIds.includes(fid)) setOpenFileIds((p) => [...p, fid])
-            }}
-            onCreateFile={(name, folder) => createFile(activeProblem.id, name, folder)}
-            onRenameFile={(fid, name) => renameFile(activeProblem.id, fid, name)}
-            onDeleteFile={(fid) => deleteFile(activeProblem.id, fid)}
-            onCreateFolder={(name) => createFolder(activeProblem.id, name)}
-            onRequestImportCode={() => importCodeRef.current?.click()}
-            onInsertSnippet={(snippet) => {
-              if (!activeFile) return
-              updateFileContent(activeProblem.id, activeFile.id, `${activeFile.content.trimEnd()}\n\n${snippet}\n`)
-            }}
-            onUpdateIdeaNote={(ideaNote) => updateProblem(activeProblem.id, { ideaNote })}
-            onFillStdin={(input) => {
-              updateStdin(activeProblem.id, input)
-              setDockOpen(true)
-              setDockTab('stdin')
-            }}
-            onSaveSnapshot={(note) => {
-              if (activeFile) saveVersionSnapshot(activeProblem.id, activeFile.id, note)
-            }}
-            onRestoreVersion={(vid) => restoreVersion(activeProblem.id, vid)}
-            onOpenDiff={setDiffVersionCode}
-            className={cn(mobilePane === 'rail' ? 'flex lg:flex' : 'hidden', railOpen && 'lg:flex')}
-          />
+          <>
+            <WorkspaceLeftRail
+              problem={activeProblem}
+              activeFile={activeFile}
+              openFileIds={openFileIds}
+              templates={templates}
+              templatesEnabled={templatesEnabled}
+              widthPx={railWidth}
+              onSelectFile={(fid) => {
+                setActiveFileId(fid)
+                if (!openFileIds.includes(fid)) setOpenFileIds((p) => [...p, fid])
+              }}
+              onCreateFile={(name, folder) => createFile(activeProblem.id, name, folder)}
+              onRenameFile={(fid, name) => renameFile(activeProblem.id, fid, name)}
+              onMoveFile={(fid, folder) => moveFile(activeProblem.id, fid, folder)}
+              onDeleteFile={(fid) => deleteFile(activeProblem.id, fid)}
+              onCreateFolder={(name) => createFolder(activeProblem.id, name)}
+              onRequestImportCode={() => importCodeRef.current?.click()}
+              onInsertSnippet={(snippet) => {
+                if (!activeFile) return
+                updateFileContent(activeProblem.id, activeFile.id, `${activeFile.content.trimEnd()}\n\n${snippet}\n`)
+              }}
+              onUpdateIdeaNote={(ideaNote) => updateProblem(activeProblem.id, { ideaNote })}
+              onFillStdin={(input) => {
+                updateStdin(activeProblem.id, input)
+                setDockOpen(true)
+                setDockTab('stdin')
+              }}
+              onSaveSnapshot={(note) => {
+                if (activeFile) saveVersionSnapshot(activeProblem.id, activeFile.id, note)
+              }}
+              onRestoreVersion={(vid) => restoreVersion(activeProblem.id, vid)}
+              onOpenDiff={setDiffVersionCode}
+              className={cn(mobilePane === 'rail' ? 'flex lg:flex' : 'hidden', railOpen && 'lg:flex')}
+            />
+            {railOpen && (
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-orientation="vertical"
+                aria-label="调整左侧栏宽度"
+                aria-valuemin={220}
+                aria-valuemax={420}
+                aria-valuenow={railWidth}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    setRailWidth((w) => Math.min(420, w + 16))
+                  }
+                  if (e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    setRailWidth((w) => Math.max(220, w - 16))
+                  }
+                }}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  railDragRef.current = { x: e.clientX, w: railWidth }
+                }}
+                onPointerMove={(e) => {
+                  if (!railDragRef.current) return
+                  const next = railDragRef.current.w + (e.clientX - railDragRef.current.x)
+                  setRailWidth(Math.max(220, Math.min(420, next)))
+                }}
+                onPointerUp={() => {
+                  railDragRef.current = null
+                }}
+                className="-mx-1 hidden w-2 shrink-0 cursor-col-resize items-center justify-center lg:flex group"
+              >
+                <span className="h-8 w-0.5 rounded-full bg-transparent transition-colors duration-[var(--m-in)] group-hover:bg-[var(--accent)]/60" />
+              </div>
+            )}
+          </>
         )}
 
         {/* Center Monaco Editor + Bottom Dock */}
@@ -471,20 +594,20 @@ export default function WorkspaceApp() {
           <section
             aria-label="代码编辑区"
             className={cn(
-              'min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] lg:flex lg:min-w-[380px]',
+              'min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-[var(--surface)] lg:flex lg:min-w-[360px]',
               mobilePane === 'code' ? 'flex' : 'hidden',
             )}
           >
             {/* Editor Tabs Bar */}
-            <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2">
-              <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+            <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2">
+              <div className="fc-no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 {openTabs.map((file) => {
                   const active = file.id === activeFile?.id
                   return (
                     <div
                       key={file.id}
                       className={cn(
-                        'flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[12px] transition-colors duration-[var(--m-in)]',
+                        'flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)]',
                         active
                           ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
                           : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/50 hover:text-[var(--ink)]',
@@ -573,6 +696,7 @@ export default function WorkspaceApp() {
                 onClose={() => setDockOpen(false)}
                 onRunSingleCase={(cid) => void triggerRun(cid)}
                 onAddCase={(label, input, expect) => addTestCase(activeProblem.id, label, input, expect)}
+                onUpdateCase={(cid, patch) => updateTestCase(activeProblem.id, cid, patch)}
                 onDeleteCase={(cid) => deleteTestCase(activeProblem.id, cid)}
                 onUpdateStdin={(val) => updateStdin(activeProblem.id, val)}
                 onUpdateCompilerConfig={(patch) => updateCompilerConfig(activeProblem.id, patch)}
@@ -583,54 +707,90 @@ export default function WorkspaceApp() {
 
         {/* Right Companion Pane */}
         {hasCompanion && (
-          <aside
-            aria-label="辅助推演与调试面板"
-            className={cn(
-              'min-h-0 flex-col overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--surface)] lg:flex',
-              mobilePane === 'companion' ? 'flex w-full' : 'hidden',
-              companionExpanded
-                ? 'flex-1'
-                : showCanvasPane
-                  ? 'w-full shrink-0 lg:w-[460px] xl:w-[520px]'
-                  : 'w-full shrink-0 lg:w-[390px] xl:w-[430px]',
-            )}
-          >
-            {showCanvasPane && (
-              <ExcalidrawBoard
-                boards={activeProblem.boards}
-                activeBoard={activeBoard}
-                expanded={companionExpanded}
-                onToggleExpand={() => setCompanionExpanded((v) => !v)}
-                onSelectBoard={(bid) => setActiveBoard(activeProblem.id, bid)}
-                onCreateBoard={(name) => createBoard(activeProblem.id, name)}
-                onDuplicateBoard={(bid) => duplicateBoard(activeProblem.id, bid)}
-                onDeleteBoard={(bid) => deleteBoard(activeProblem.id, bid)}
-                onSaveSnapshot={(bid) => saveBoardSnapshot(activeProblem.id, bid)}
-                onRestoreSnapshot={(bid, idx) => restoreBoardSnapshot(activeProblem.id, bid, idx)}
-                onUpdateScene={(sceneData) => updateBoardContent(activeProblem.id, activeBoard.id, { sceneData })}
-              />
+          <>
+            {!companionExpanded && (
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-orientation="vertical"
+                aria-label="调整右侧辅助面板宽度"
+                aria-valuemin={320}
+                aria-valuemax={680}
+                aria-valuenow={companionWidth}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') {
+                    e.preventDefault()
+                    setCompanionWidth((w) => Math.min(680, w + 16))
+                  }
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault()
+                    setCompanionWidth((w) => Math.max(320, w - 16))
+                  }
+                }}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  compDragRef.current = { x: e.clientX, w: companionWidth }
+                }}
+                onPointerMove={(e) => {
+                  if (!compDragRef.current) return
+                  const next = compDragRef.current.w + (compDragRef.current.x - e.clientX)
+                  setCompanionWidth(Math.max(320, Math.min(680, next)))
+                }}
+                onPointerUp={() => {
+                  compDragRef.current = null
+                }}
+                className="-mx-1 hidden w-2 shrink-0 cursor-col-resize items-center justify-center lg:flex group"
+              >
+                <span className="h-8 w-0.5 rounded-full bg-transparent transition-colors duration-[var(--m-in)] group-hover:bg-[var(--accent)]/60" />
+              </div>
             )}
 
-            {showDebugPane && (
-              <DebugUnderstandPane
-                problem={activeProblem}
-                activeCode={activeFile?.content ?? ''}
-                selectedLine={selectedLine}
-                lastStderr={scopedLastStderr}
-                frames={activeProblem.debugFrames}
-                breakpoints={activeProblem.breakpoints}
-                frameIndex={frameIndex}
-                showDebugTab={debugEnabled}
-                showAiTab={aiEnabled}
-                preferAiTab={showAi && !showDebug}
-                expanded={companionExpanded}
-                onToggleExpand={() => setCompanionExpanded((v) => !v)}
-                onFrameChange={setFrameIndex}
-                onToggleBreakpointEnabled={(ln) => toggleBreakpointEnabled(activeProblem.id, ln)}
-                onUpdateBreakpointCondition={(ln, cond) => updateBreakpointCondition(activeProblem.id, ln, cond)}
-              />
-            )}
-          </aside>
+            <aside
+              aria-label="辅助推演与调试面板"
+              style={!companionExpanded ? ({ '--ws-comp-w': `${companionWidth}px` } as React.CSSProperties) : undefined}
+              className={cn(
+                'min-h-0 flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--line)] bg-[var(--surface)] lg:flex',
+                mobilePane === 'companion' ? 'flex w-full' : 'hidden',
+                companionExpanded ? 'flex-1' : 'w-full shrink-0 lg:w-[var(--ws-comp-w,440px)]',
+              )}
+            >
+              {showCanvasPane && (
+                <ExcalidrawBoard
+                  boards={activeProblem.boards}
+                  activeBoard={activeBoard}
+                  expanded={companionExpanded}
+                  onToggleExpand={() => setCompanionExpanded((v) => !v)}
+                  onSelectBoard={(bid) => setActiveBoard(activeProblem.id, bid)}
+                  onCreateBoard={(name) => createBoard(activeProblem.id, name)}
+                  onDuplicateBoard={(bid) => duplicateBoard(activeProblem.id, bid)}
+                  onDeleteBoard={(bid) => deleteBoard(activeProblem.id, bid)}
+                  onSaveSnapshot={(bid) => saveBoardSnapshot(activeProblem.id, bid)}
+                  onRestoreSnapshot={(bid, idx) => restoreBoardSnapshot(activeProblem.id, bid, idx)}
+                  onUpdateScene={(sceneData) => updateBoardContent(activeProblem.id, activeBoard.id, { sceneData })}
+                />
+              )}
+
+              {showDebugPane && (
+                <DebugUnderstandPane
+                  problem={activeProblem}
+                  activeCode={activeFile?.content ?? ''}
+                  selectedLine={selectedLine}
+                  lastStderr={scopedLastStderr}
+                  frames={activeProblem.debugFrames}
+                  breakpoints={activeProblem.breakpoints}
+                  frameIndex={frameIndex}
+                  showDebugTab={debugEnabled}
+                  showAiTab={aiEnabled}
+                  preferAiTab={showAi && !showDebug}
+                  expanded={companionExpanded}
+                  onToggleExpand={() => setCompanionExpanded((v) => !v)}
+                  onFrameChange={setFrameIndex}
+                  onToggleBreakpointEnabled={(ln) => toggleBreakpointEnabled(activeProblem.id, ln)}
+                  onUpdateBreakpointCondition={(ln, cond) => updateBreakpointCondition(activeProblem.id, ln, cond)}
+                />
+              )}
+            </aside>
+          </>
         )}
       </div>
 

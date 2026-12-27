@@ -5,11 +5,13 @@ import type {
   CanvasEdge,
   CanvasNode,
   CanvasStroke,
+  CodeTemplate,
   CodeVersion,
   Difficulty,
   NoteEntry,
   ProblemEntry,
   ProblemStatus,
+  StudySession,
   StudyTask,
   WorkspaceFile,
 } from '../../types/domain'
@@ -18,7 +20,6 @@ import type { ThemeMode } from '../theme'
 export interface WorkspacePreferences {
   themeMode: ThemeMode
   editorFontSize: 12 | 13 | 14 | 15
-  autoSave: boolean
   dailyGoalMinutes: number
   weeklyGoalMinutes: number
   dailyProblemGoal: number
@@ -29,6 +30,8 @@ export interface PersistedState {
   notes: NoteEntry[]
   tasks: StudyTask[]
   collections: string[]
+  templates: CodeTemplate[]
+  studySessions: StudySession[]
   activeProblemId: string
   activeFileId: string
   showCanvas: boolean
@@ -72,6 +75,7 @@ export interface StoreActions {
   updateFileContent: (problemId: string, fileId: string, content: string) => void
   createFile: (problemId: string, name: string, folder: string) => void
   renameFile: (problemId: string, fileId: string, name: string) => void
+  moveFile: (problemId: string, fileId: string, folder: string) => void
   deleteFile: (problemId: string, fileId: string) => void
   createFolder: (problemId: string, folderName: string) => void
   saveVersionSnapshot: (problemId: string, fileId: string, note: string) => void
@@ -91,6 +95,11 @@ export interface StoreActions {
   updateStdin: (problemId: string, stdin: string) => void
   runProblemWithBackend: (backend: BackendConfig, singleCaseId?: string) => Promise<void>
   addTestCase: (problemId: string, label: string, input: string, expect: string) => void
+  updateTestCase: (
+    problemId: string,
+    caseId: string,
+    patch: Partial<{ label: string; input: string; expect: string }>,
+  ) => void
   deleteTestCase: (problemId: string, caseId: string) => void
   setActiveBoard: (problemId: string, boardId: string) => void
   createBoard: (problemId: string, name: string) => void
@@ -111,7 +120,21 @@ export interface StoreActions {
   updateProblemStatus: (problemId: string, status: ProblemStatus) => void
   batchUpdateProblemStatus: (problemIds: string[], status: ProblemStatus) => void
   addSolution: (problemId: string, title: string, time: string, space: string, code: string) => void
+  updateSolution: (
+    problemId: string,
+    solutionId: string,
+    patch: Partial<{ title: string; time: string; space: string; code: string }>,
+  ) => void
+  deleteSolution: (problemId: string, solutionId: string) => void
   addCollection: (name: string) => void
+  renameCollection: (oldName: string, newName: string) => void
+  deleteCollection: (name: string) => void
+  toggleProblemInCollection: (problemId: string, collectionName: string) => void
+  addTemplate: (tpl: Omit<CodeTemplate, 'id'>) => void
+  updateTemplate: (templateId: string, patch: Partial<Omit<CodeTemplate, 'id'>>) => void
+  deleteTemplate: (templateId: string) => void
+  resetDefaultTemplates: () => void
+  logStudySession: (problemId: string, minutes: number, date?: string) => void
   addNote: (note: Omit<NoteEntry, 'id' | 'updatedAt'>) => void
   updateNote: (
     noteId: string,

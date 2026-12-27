@@ -15,6 +15,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import { cn } from '../lib/utils'
 import { runAiAssist } from '../services/ai'
 import type { AiAssistResponse, AiTaskKind } from '../services/types'
@@ -63,7 +64,12 @@ export default function DebugUnderstandPane({
   onToggleBreakpointEnabled: (line: number) => void
   onUpdateBreakpointCondition: (line: number, condition: string) => void
 }) {
-  const aiConfig = useConfigStore((s) => s.config.ai)
+  const { aiConfig, localApiBaseUrl } = useConfigStore(
+    useShallow((s) => ({
+      aiConfig: s.config.ai,
+      localApiBaseUrl: s.config.backend.apiBaseUrl,
+    })),
+  )
   const [primaryTab, setPrimaryTab] = useState<'debug' | 'ai'>(
     preferAiTab && showAiTab ? 'ai' : showDebugTab ? 'debug' : 'ai',
   )
@@ -80,6 +86,7 @@ export default function DebugUnderstandPane({
   }, [primaryTab, showDebugTab, showAiTab])
 
   const [playing, setPlaying] = useState(false)
+  const [hitBreakpointLine, setHitBreakpointLine] = useState<number | null>(null)
   const [speed, setSpeed] = useState(1)
   const [debugSubTab, setDebugSubTab] = useState('vars')
   const [watchInput, setWatchInput] = useState('')
@@ -98,13 +105,23 @@ export default function DebugUnderstandPane({
   const safeIdx = Math.min(Math.max(0, frameIndex), Math.max(0, frames.length - 1))
   const frame = frames[safeIdx]
 
+  // F8: 播放到下一帧时若命中已启用断点，自动暂停并提示「命中断点 Lxx」
   useEffect(() => {
     if (!playing || frames.length <= 1) return
     const timer = window.setInterval(() => {
-      onFrameChange(safeIdx + 1 >= frames.length ? 0 : safeIdx + 1)
+      const nextIdx = safeIdx + 1 >= frames.length ? 0 : safeIdx + 1
+      const nextFrame = frames[nextIdx]
+      const hitBp = nextFrame && breakpoints.find((bp) => bp.enabled && bp.line === nextFrame.line)
+      onFrameChange(nextIdx)
+      if (hitBp) {
+        setPlaying(false)
+        setHitBreakpointLine(hitBp.line)
+      } else {
+        setHitBreakpointLine(null)
+      }
     }, 900 / speed)
     return () => window.clearInterval(timer)
-  }, [playing, safeIdx, frames.length, onFrameChange, speed])
+  }, [playing, safeIdx, frames, breakpoints, onFrameChange, speed])
 
   const runAnalysis = async (task: AiTaskKind) => {
     abortRef.current?.abort()
@@ -126,7 +143,10 @@ export default function DebugUnderstandPane({
           failedCase,
         },
         aiConfig,
-        { signal: controller.signal },
+        {
+          signal: controller.signal,
+          localApiBaseUrl: aiConfig.useLocalProxy ? localApiBaseUrl : undefined,
+        },
       )
       if (seq !== requestSeqRef.current) return
       setAiResult(res)
@@ -139,11 +159,11 @@ export default function DebugUnderstandPane({
     }
   }
 
-  // 切换题目时中止在途分析并重置播放与状态
   useEffect(() => {
     abortRef.current?.abort()
     requestSeqRef.current += 1
     setPlaying(false)
+    setHitBreakpointLine(null)
     setAiLoading(false)
     setAiError('')
     setAiResult(null)
@@ -188,17 +208,19 @@ export default function DebugUnderstandPane({
     setWatchInput('')
   }
 
-  // 渐进提示按教学顺序排列：切入思路 -> 易错边界 -> 复杂度与精简
   const hints = [
     { label: '切入思路', text: problem.aiSummary.approach },
     { label: '易错边界', text: problem.aiSummary.pitfall },
     { label: '复杂度参考', text: `${problem.aiSummary.complexity} ${problem.aiSummary.refactorTip}` },
   ]
 
+  const aiOnlineReady =
+    aiConfig.provider === 'openai-compatible' && (Boolean(aiConfig.apiKey.trim()) || Boolean(aiConfig.useLocalProxy))
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--surface)]">
       {/* Top Bar */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--line)] px-2.5 text-[12px]">
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--line)] px-3 text-[length:var(--text-xs)]">
         <div role="tablist" aria-label="调试与分析面板" className="flex items-center gap-1">
           {showDebugTab && (
             <button
@@ -207,9 +229,9 @@ export default function DebugUnderstandPane({
               aria-selected={primaryTab === 'debug'}
               onClick={() => setPrimaryTab('debug')}
               className={cn(
-                'relative flex h-9 items-center gap-1.5 px-2.5 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+                'relative flex h-10 items-center gap-1.5 px-3 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
                 primaryTab === 'debug'
-                  ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
+                  ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]',
               )}
             >
@@ -227,9 +249,9 @@ export default function DebugUnderstandPane({
                 if (!aiResult && aiMode !== 'hints') void runAnalysis(aiMode)
               }}
               className={cn(
-                'relative flex h-9 items-center gap-1.5 px-2.5 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
+                'relative flex h-10 items-center gap-1.5 px-3 font-medium transition-colors duration-[var(--m-in)] cursor-pointer',
                 primaryTab === 'ai'
-                  ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[1.5px] after:bg-[var(--ink)]'
+                  ? 'text-[var(--ink)] after:absolute after:inset-x-1 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]',
               )}
             >
@@ -265,7 +287,10 @@ export default function DebugUnderstandPane({
                       size="icon-sm"
                       variant="secondary"
                       aria-label={playing ? '暂停' : '播放'}
-                      onClick={() => setPlaying((v) => !v)}
+                      onClick={() => {
+                        setHitBreakpointLine(null)
+                        setPlaying((v) => !v)
+                      }}
                     >
                       {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                     </Button>
@@ -276,6 +301,7 @@ export default function DebugUnderstandPane({
                       disabled={safeIdx === 0}
                       onClick={() => {
                         setPlaying(false)
+                        setHitBreakpointLine(null)
                         onFrameChange(Math.max(0, safeIdx - 1))
                       }}
                     >
@@ -288,6 +314,7 @@ export default function DebugUnderstandPane({
                       disabled={safeIdx >= frames.length - 1}
                       onClick={() => {
                         setPlaying(false)
+                        setHitBreakpointLine(null)
                         onFrameChange(Math.min(frames.length - 1, safeIdx + 1))
                       }}
                     >
@@ -300,6 +327,7 @@ export default function DebugUnderstandPane({
                       disabled={safeIdx >= frames.length - 1}
                       onClick={() => {
                         setPlaying(false)
+                        setHitBreakpointLine(null)
                         onFrameChange(frames.length - 1)
                       }}
                     >
@@ -311,6 +339,7 @@ export default function DebugUnderstandPane({
                       aria-label="回到首帧"
                       onClick={() => {
                         setPlaying(false)
+                        setHitBreakpointLine(null)
                         onFrameChange(0)
                       }}
                     >
@@ -318,20 +347,39 @@ export default function DebugUnderstandPane({
                     </Button>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       aria-label="切换播放倍速"
                       onClick={() => setSpeed((v) => (v === 0.5 ? 1 : v === 1 ? 2 : v === 2 ? 4 : 0.5))}
-                      className="rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] cursor-pointer num"
+                      className="rounded-[var(--radius-sm)] border border-[var(--line)] px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:text-[var(--ink)] cursor-pointer num"
                     >
                       {speed}×
                     </button>
-                    <span className="font-mono text-[11.5px] text-[var(--muted)] num">
+                    <span className="font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">
                       L{frame.line} · {safeIdx + 1}/{frames.length}
                     </span>
                   </div>
                 </div>
+
+                {hitBreakpointLine !== null && (
+                  <div
+                    role="status"
+                    className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--warn-soft)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--warn)]"
+                  >
+                    <span className="font-mono font-medium num">命中断点 L{hitBreakpointLine}（已自动暂停）</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHitBreakpointLine(null)
+                        setPlaying(true)
+                      }}
+                      className="font-medium underline cursor-pointer"
+                    >
+                      继续播放
+                    </button>
+                  </div>
+                )}
 
                 {frames.length > 1 && (
                   <input
@@ -342,18 +390,19 @@ export default function DebugUnderstandPane({
                     aria-label="执行时间轴"
                     onChange={(e) => {
                       setPlaying(false)
+                      setHitBreakpointLine(null)
                       onFrameChange(Number(e.target.value))
                     }}
                     className="h-1 w-full cursor-pointer accent-[var(--accent)]"
                   />
                 )}
 
-                <div className="space-y-0.5 text-[12.5px]">
+                <div className="space-y-1 text-[length:var(--text-xs)]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-[var(--ink)]">{frame.label}</span>
-                    <span className="font-mono text-[11px] text-[var(--faint)] num">{frame.elapsed}</span>
+                    <span className="font-mono text-[length:var(--text-micro)] text-[var(--faint)] num">{frame.elapsed}</span>
                   </div>
-                  <p className="text-[12px] leading-relaxed text-[var(--muted)]">{frame.detail}</p>
+                  <p className="text-[length:var(--text-xs)] leading-5 text-[var(--muted)]">{frame.detail}</p>
                 </div>
 
                 <SegmentedControl
@@ -369,7 +418,7 @@ export default function DebugUnderstandPane({
                 />
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-3 text-[12.5px]">
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 text-[length:var(--text-xs)]">
                 {debugSubTab === 'vars' && (
                   <div className="space-y-4">
                     <div className="divide-y divide-[var(--line)] rounded-[var(--radius-md)] border border-[var(--line)]">
@@ -389,9 +438,9 @@ export default function DebugUnderstandPane({
                                 <span className="w-3 shrink-0" />
                               )}
                               <span className="font-mono font-medium text-[var(--ink)]">{v.name}</span>
-                              <span className="text-[11px] text-[var(--faint)]">{v.type}</span>
+                              <span className="text-[length:var(--text-micro)] text-[var(--faint)]">{v.type}</span>
                             </span>
-                            <code className="truncate font-mono text-[12px] text-[var(--ink-2)]">{v.value}</code>
+                            <code className="truncate font-mono text-[length:var(--text-xs)] text-[var(--ink-2)]">{v.value}</code>
                           </>
                         )
                         return (
@@ -405,22 +454,22 @@ export default function DebugUnderstandPane({
                                     prev.includes(v.name) ? prev.filter((x) => x !== v.name) : [...prev, v.name],
                                   )
                                 }
-                                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left cursor-pointer"
+                                className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left cursor-pointer"
                               >
                                 {rowContent}
                               </button>
                             ) : (
-                              <div className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5">
+                              <div className="flex w-full items-center justify-between gap-2 px-3 py-1.5">
                                 {rowContent}
                               </div>
                             )}
                             {hasKids && isOpen && (
-                              <div className="space-y-0.5 border-t border-[var(--line)] bg-[var(--bg)] px-7 py-1.5">
+                              <div className="space-y-1 border-t border-[var(--line)] bg-[var(--bg)] px-7 py-2">
                                 {v.children!.length === 0 ? (
-                                  <div className="text-[11px] text-[var(--faint)]">空</div>
+                                  <div className="text-[length:var(--text-micro)] text-[var(--faint)]">空</div>
                                 ) : (
                                   v.children!.map((c) => (
-                                    <div key={c.key} className="flex justify-between font-mono text-[11.5px]">
+                                    <div key={c.key} className="flex justify-between font-mono text-[length:var(--text-xs)]">
                                       <span className="text-[var(--muted)]">{c.key}</span>
                                       <span className="text-[var(--ink)]">{c.val}</span>
                                     </div>
@@ -432,7 +481,7 @@ export default function DebugUnderstandPane({
                         )
                       })}
                       {frame.ptr && (
-                        <div className="flex items-center justify-between px-2.5 py-1.5 font-mono text-[12px]">
+                        <div className="flex items-center justify-between px-3 py-1.5 font-mono text-[length:var(--text-xs)]">
                           <span className="text-[var(--info)]">*{frame.ptr.name}</span>
                           <span className="text-[var(--ink-2)]">
                             {frame.ptr.addr} → {frame.ptr.deref}
@@ -441,15 +490,15 @@ export default function DebugUnderstandPane({
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="text-[11.5px] font-medium text-[var(--muted)]">监视表达式</div>
+                    <div className="space-y-2">
+                      <div className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">监视表达式</div>
                       <div className="flex gap-1.5">
                         <Input
                           value={watchInput}
                           onChange={(e) => setWatchInput(e.target.value)}
                           placeholder="输入变量名，例如 nums 或 need"
                           aria-label="添加监视表达式"
-                          className="h-7 font-mono text-xs"
+                          className="h-7 font-mono text-[length:var(--text-xs)]"
                           onKeyDown={(e) => e.key === 'Enter' && addWatch()}
                         />
                         <Button size="xs" variant="secondary" onClick={addWatch} aria-label="添加监视">
@@ -459,10 +508,10 @@ export default function DebugUnderstandPane({
                       {watches.length > 0 && (
                         <div className="divide-y divide-[var(--line)] rounded-[var(--radius-md)] border border-[var(--line)]">
                           {watches.map((expr) => (
-                            <div key={expr} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                              <code className="font-mono text-[12px] text-[var(--ink)]">{expr}</code>
+                            <div key={expr} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                              <code className="font-mono text-[length:var(--text-xs)] text-[var(--ink)]">{expr}</code>
                               <span className="flex items-center gap-2">
-                                <code className="font-mono text-[11.5px] text-[var(--muted)]">{evalWatch(expr)}</code>
+                                <code className="font-mono text-[length:var(--text-xs)] text-[var(--muted)]">{evalWatch(expr)}</code>
                                 <button
                                   type="button"
                                   aria-label={`移除监视 ${expr}`}
@@ -487,12 +536,12 @@ export default function DebugUnderstandPane({
                         <div
                           key={`${s.fn}-${idx}`}
                           className={cn(
-                            'flex items-center justify-between px-2.5 py-1.5 font-mono text-[12px]',
+                            'flex items-center justify-between px-3 py-1.5 font-mono text-[length:var(--text-xs)]',
                             s.active && 'bg-[var(--surface-2)] font-medium',
                           )}
                         >
                           <span className="text-[var(--ink)]">{s.fn}</span>
-                          <span className="text-[11px] text-[var(--muted)]">
+                          <span className="text-[length:var(--text-micro)] text-[var(--muted)]">
                             {s.at} · {s.params}
                           </span>
                         </div>
@@ -502,7 +551,7 @@ export default function DebugUnderstandPane({
                       {frame.events.map((ev, idx) => (
                         <li
                           key={idx}
-                          className="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px]"
+                          className="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--bg)] px-3 py-1.5 text-[length:var(--text-xs)]"
                         >
                           <Badge tone={ev.kind === 'return' ? 'ok' : ev.kind === 'branch' ? 'warn' : 'neutral'}>
                             {EVENT_KIND_LABEL[ev.kind]}
@@ -522,7 +571,7 @@ export default function DebugUnderstandPane({
                       breakpoints.map((bp) => (
                         <div
                           key={bp.line}
-                          className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] px-2.5 py-1.5"
+                          className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] px-3 py-1.5"
                         >
                           <div className="flex items-center gap-2">
                             <Switch
@@ -530,13 +579,13 @@ export default function DebugUnderstandPane({
                               checked={bp.enabled}
                               onCheckedChange={() => onToggleBreakpointEnabled(bp.line)}
                             />
-                            <span className="font-mono text-[12px] font-medium num">L{bp.line}</span>
+                            <span className="font-mono text-[length:var(--text-xs)] font-medium num">L{bp.line}</span>
                           </div>
                           <Input
                             value={bp.condition}
                             onChange={(e) => onUpdateBreakpointCondition(bp.line, e.target.value)}
                             aria-label={`第 ${bp.line} 行断点条件`}
-                            className="h-7 max-w-[170px] font-mono text-xs"
+                            className="h-7 max-w-[168px] font-mono text-[length:var(--text-xs)]"
                           />
                         </div>
                       ))
@@ -564,20 +613,20 @@ export default function DebugUnderstandPane({
                 { value: 'hints', label: '提示' },
               ]}
             />
-            <span className="font-mono text-[11px] text-[var(--faint)] num">
-              {aiConfig.provider === 'openai-compatible' && aiConfig.apiKey ? aiConfig.model : '离线'} · L{selectedLine}
+            <span className="font-mono text-[length:var(--text-micro)] text-[var(--faint)] num">
+              {aiOnlineReady ? aiConfig.model : '离线'} · L{selectedLine}
             </span>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
             {aiMode === 'hints' ? (
               <div className="space-y-3">
                 {hints.slice(0, hintLevel).map((h, i) => (
                   <div key={h.label} className="space-y-1">
-                    <div className="text-[11.5px] font-medium text-[var(--muted)]">
+                    <div className="text-[length:var(--text-xs)] font-medium text-[var(--muted)]">
                       提示 {i + 1} · {h.label}
                     </div>
-                    <p className="text-[13px] leading-[1.65] text-[var(--ink-2)]">{h.text}</p>
+                    <p className="text-[length:var(--text-sm)] leading-6 text-[var(--ink-2)]">{h.text}</p>
                   </div>
                 ))}
                 {hintLevel < hints.length && (
@@ -591,14 +640,14 @@ export default function DebugUnderstandPane({
                 {aiError && (
                   <div
                     role="alert"
-                    className="rounded-[var(--radius-md)] border border-[var(--bad)]/40 bg-[var(--bad-soft)] p-2.5 text-[12px] text-[var(--bad)]"
+                    className="rounded-[var(--radius-md)] border border-[var(--bad)]/40 bg-[var(--bad-soft)] p-3 text-[length:var(--text-xs)] text-[var(--bad)]"
                   >
                     {aiError}
                   </div>
                 )}
 
                 {aiLoading ? (
-                  <div className="py-8 text-center text-[12.5px] text-[var(--muted)]">正在分析当前代码…</div>
+                  <div className="py-8 text-center text-[length:var(--text-xs)] text-[var(--muted)]">正在分析当前代码…</div>
                 ) : aiResult ? (
                   <MarkdownView content={aiResult.markdown} />
                 ) : (

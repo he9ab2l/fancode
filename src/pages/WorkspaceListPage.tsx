@@ -119,8 +119,8 @@ export default function WorkspaceListPage() {
         }
       />
 
-      {/* Filter Toolbar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+      {/* Filter Toolbar (uniform h-8 control row) */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             value={query}
@@ -153,18 +153,18 @@ export default function WorkspaceListPage() {
         />
       </div>
 
-      {/* Flat hairline table directly on shell surface (no double-boxed card cage) */}
+      {/* Flat hairline table directly on shell surface */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-[13.5px]">
+        <table className="w-full border-collapse text-left text-[length:var(--text-sm)]">
           <thead>
-            <tr className="border-b border-[var(--line)] text-[12px] font-medium text-[var(--muted)]">
-              <th className="w-20 py-2.5 pr-3 font-medium">编号</th>
-              <th className="py-2.5 pr-3 font-medium">题目</th>
-              <th className="w-20 py-2.5 pr-3 font-medium">难度</th>
-              <th className="w-24 py-2.5 pr-3 font-medium">状态</th>
-              <th className="w-24 py-2.5 pr-3 font-medium">用例</th>
-              <th className="w-28 py-2.5 pr-3 font-medium">最近编辑</th>
-              <th className="w-24 py-2.5 text-right font-medium">操作</th>
+            <tr className="border-b border-[var(--line)] text-[length:var(--text-xs)] font-medium text-[var(--muted)]">
+              <th scope="col" className="w-20 py-2 pr-3 font-medium">编号</th>
+              <th scope="col" className="py-2 pr-3 font-medium">题目</th>
+              <th scope="col" className="w-20 py-2 pr-3 font-medium">难度</th>
+              <th scope="col" className="w-24 py-2 pr-3 font-medium">状态</th>
+              <th scope="col" className="w-24 py-2 pr-3 font-medium">用例</th>
+              <th scope="col" className="w-28 py-2 pr-3 font-medium">最近编辑</th>
+              <th scope="col" className="w-24 py-2 text-right font-medium">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
@@ -175,7 +175,7 @@ export default function WorkspaceListPage() {
                   key={p.id}
                   className="group transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)]/55"
                 >
-                  <td className="fc-row-pad pr-3 font-mono text-[12px] text-[var(--muted)] num">#{p.id}</td>
+                  <td className="fc-row-pad pr-3 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">#{p.id}</td>
                   <td className="fc-row-pad pr-3">
                     <button
                       type="button"
@@ -191,11 +191,11 @@ export default function WorkspaceListPage() {
                       {p.difficulty}
                     </Badge>
                   </td>
-                  <td className="fc-row-pad pr-3 text-[12.5px] text-[var(--ink-2)]">{p.status}</td>
-                  <td className="fc-row-pad pr-3 font-mono text-[12px] text-[var(--muted)] num">
+                  <td className="fc-row-pad pr-3 text-[length:var(--text-xs)] text-[var(--ink-2)]">{p.status}</td>
+                  <td className="fc-row-pad pr-3 font-mono text-[length:var(--text-xs)] text-[var(--muted)] num">
                     {passed}/{p.cases.length}
                   </td>
-                  <td className="fc-row-pad pr-3 text-[12px] text-[var(--faint)]">{p.updatedAt}</td>
+                  <td className="fc-row-pad pr-3 text-[length:var(--text-xs)] text-[var(--faint)]">{p.updatedAt}</td>
                   <td className="fc-row-pad text-right">
                     <div className="inline-flex items-center gap-1">
                       <button
@@ -255,7 +255,7 @@ export default function WorkspaceListPage() {
           </DialogHeader>
           <DialogBody className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="ws-new-title" className="block text-[12.5px] font-medium text-[var(--ink-2)]">
+              <label htmlFor="ws-new-title" className="block text-[length:var(--text-xs)] font-medium text-[var(--ink-2)]">
                 题目名称
               </label>
               <Input
@@ -268,7 +268,7 @@ export default function WorkspaceListPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="ws-new-diff" className="block text-[12.5px] font-medium text-[var(--ink-2)]">
+              <label htmlFor="ws-new-diff" className="block text-[length:var(--text-xs)] font-medium text-[var(--ink-2)]">
                 难度
               </label>
               <Select
