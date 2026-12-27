@@ -1,60 +1,55 @@
 # 视觉、排版与动效规范
 
-**fancode** 保持克制、干净、低视觉噪声的桌面工作台美学。视觉与交互细节融合了两套核心实践：
-- **排版与空间秩序**：参考 `cuvii.dev/notes/zh/typography/` 的亲密间距（内紧外松）、精密桌面字阶、光学字重、行宽与行内代码比例；
-- **反模板与动效克制**：参考 `Leonxlnx/taste-skill`（含 `taste-copywriting`）的明确视觉边界、快关慢开控件动效与平实中文文案规范。
+> 本文件为 [DESIGN.md](../DESIGN.md)（Atlassian Design System 唯一设计体系主规范）的精简速查版。每次修改或新建前端页面前，必须先阅读 [DESIGN.md](../DESIGN.md) 并调用 `fancode-design-system` Skill。
 
-## 1. 核心设计原则
+## 1. 核心设计原则（Atlassian Design System）
 
-1. **间距优先于分隔线**：关联内容收紧（标签与说明隔 `4px`），区块之间放宽（`24–32px`），不滥用水平横线与卡片嵌套边框。
-2. **平铺表面，杜绝卡片套盒**：标准页面在桌面端收入 `AppShell` 的单个 `12px` 圆角 `--surface` 容器内，内部区块通过留白与极轻背景色差（`bg-[var(--bg)]/65`）区分，不再叠套第二层边框卡片；编码台与演草室（`AppShell flush`）采用独立浮动分栏卡片，以 `8px` 外缝分隔。
-3. **单区单主按钮**：同一操作区域最多保留一个实心强调按钮（如编码台右上角「运行」、落地页主入口）。多状态切换一律使用中性 `SegmentedControl` 或下划线标签栏。
-4. **内容即主角**：克制使用 `Badge`（仅表达难度或明确状态），不用多枚边框胶囊堆砌列表行；全站统一 `lucide-react` 单线图标，禁用 Emoji 图标与毛玻璃遮罩。
+1. **三类标准页面栅格**：
+   - `Fixed-wide`（`1232px`，`.fc-grid-wide`）：概览、题库、知识库、统计、工作空间列表；
+   - `Fixed-narrow`（`800px`，`.fc-grid-narrow`）：设置与线性表单页；
+   - `Fluid`（`AppShell flush`）：编码台、演草室与白板全屏工作区。
+2. **8px 基准 / 4px 子网格间距，少分隔线**：关联内容收紧（标签与说明隔 `4px`），区块之间放宽（`24–32px`）；禁止随意写死非标像素高度或间距。
+3. **4 层扁平海拔，杜绝卡片套盒**：仅使用 `--surface-sunken`（`--bg`）、`--surface-default`（`--surface`）、`--surface-raised`（`--surface-2`）与 `--surface-overlay` 四层表面；标准页面在桌面端收入单个 `12px` 圆角 `--surface` 容器内，内部不再叠套第二层带边框卡片。
+4. **单区单主按钮与克制视觉**：同一操作区域最多保留一个实心强调按钮；全站统一 `lucide-react` 单线图标，禁用 Emoji 图标与毛玻璃遮罩（`backdrop-blur`）。
 
-## 2. 色彩与对比度 Token（`src/styles/index.css`）
+## 2. 色彩与 WCAG AA 对比度 Token（`src/styles/index.css`）
 
-### 2.1 中性表面与文字色阶
+### 2.1 四层表面与中性文字色阶
 
 | Token | 浅色模式 | 深色模式 | 用途 |
 | --- | --- | --- | --- |
-| `--bg` | `#f6f6f7` | `#09090b` | 外层壳画布、轻背景信息块、代码块底色 |
-| `--surface` | `#ffffff` | `#111114` | 主工作表面、Monaco 与 Excalidraw 画布底色 |
-| `--surface-2` | `#f1f2f4` | `#18181d` | 选中项、悬停态、分段控件轨道 |
-| `--surface-3` | `#e7e8ec` | `#222229` | 强悬停、开关关闭轨道、图表未完成柱 |
-| `--ink` | `#0f1012` | `#f4f4f6` | 主标题与核心正文 |
-| `--ink-2` | `#3b3d44` | `#d2d3da` | 次级正文、代码预览文本 |
-| `--muted` | `#666872` | `#9a9ba6` | 辅助说明与标签（浅/深色均满足 WCAG AA） |
-| `--faint` | `#8e909b` | `#6c6d78` | 快捷键提示、行号、弱辅助信息 |
-| `--line` | `rgba(15,16,18,0.08)` | `rgba(255,255,255,0.085)` | 极轻发丝边框与表格行线 |
-| `--line-2` | `rgba(15,16,18,0.15)` | `rgba(255,255,255,0.16)` | 控件悬停边框与引用竖线 |
+| `--surface-sunken` / `--bg` | `#f5f6f8` | `#0b0c0e` | 外层壳画布、轻背景信息块、代码块底色 |
+| `--surface-default` / `--surface` | `#ffffff` | `#121316` | 主工作表面、Monaco 与 Excalidraw 画布底色 |
+| `--surface-raised` / `--surface-2` | `#f0f1f4` | `#1b1d23` | 选中项、悬停态、分段控件轨道 |
+| `--surface-overlay` | `#ffffff` | `#22252d` | 弹窗、下拉菜单与弹出面板（深色提亮区分层级） |
+| `--surface-3` | `#e4e6eb` | `#272a32` | 强悬停、开关关闭轨道、图表未完成柱 |
+| `--ink` | `#101216` | `#f4f5f7` | 主标题与核心正文 |
+| `--ink-2` | `#3a3d46` | `#d0d2da` | 次级正文、代码预览与图表图例文本 |
+| `--muted` | `#5c606d` | `#9a9da8` | 辅助说明与标签（浅/深色均满足 WCAG AA） |
+| `--faint` | `#6d717e` | `#8b8f9c` | 快捷键提示、行号、弱辅助信息（在 `--surface-overlay` 上亦 >= 4.5:1） |
 
-### 2.2 强调色与对比文字色（`--accent` / `--accent-ink`）
+### 2.2 动态 WCAG AA 强调色引擎（`src/core/config.ts` & `index.html`）
 
-- 6 套预设（`emerald`、`graphite`、`cobalt`、`indigo`、`amber`、`rose`）均配备独立的浅/深色填充色（`light` / `dark`）与文字对比色（`inkLight` / `inkDark`），确保链接、激活图标与强调文字在浅色与深色表面均清晰可读。
-- 自定义 HEX 强调色自动计算相对亮度决定 `--on-accent`（白字或深黑），并对过亮/过暗自定义色自动微调 `--accent-ink`。
+- 6 套预设（`emerald`、`graphite`、`cobalt`、`indigo`、`amber`、`rose`）及任意自定义 HEX 均通过 `resolveOnAccent`（`#ffffff` vs `#000000`，任意色相下对比度 >= 4.58:1）与 `resolveAccentInk`（自动混色直至相对当前表面 >= 4.6:1）动态计算，由 `theme-tokens.test.tsx` 与 `theme-css.test.ts` 自动守护。
 
-## 3. 排版、圆角与真实生效的密度档位
+## 3. 排版字阶、控件高度与圆角/密度档位
 
-- **字体栈**：西文与数字 UI 使用 `Inter Variable`（正文字重 `--font-weight-body: 430`，兼顾浅色与深色下的版面灰度）；中文回落系统无衬线；代码使用 `JetBrains Mono Variable`。
-- **字阶与细节**：
-  - 精细桌面小字阶：`11.5px` / `12px` / `12.5px` / `13.5px` / `15px` / `21px` / 落地页标题 `30–42px`。
-  - 标题收紧字距（`-0.02em` ~ `-0.03em`）并启用 `text-wrap: balance`；段落启用 `text-wrap: pretty`。
-  - Markdown 正文（`.fc-prose`）限定舒适行宽 `max-width: min(65ch, 42ic)`、行高 `1.7`，标题上距 `1.45em` / 下距 `0.45em`。
-  - 行内代码（`.fc-prose code`）光学缩放为 `0.86em`，避免等宽字体在正文中显得过粗过宽。
-  - 所有数字、编号、计时、用例比与快捷键使用 `.num`（`tabular-nums`）防止跳动。
-- **圆角档位（`[data-radius]`）**：`sharp`（锐利：`6/4/3px`）、`balanced`（均衡：`10/7/5px`）、`soft`（柔和：`14/10/7px`）。
-- **密度档位（`[data-density]`）**：`compact`（紧凑）与 `comfortable`（舒适）通过 `--density-shell-px/py`、`--density-section-gap`、`--density-row-py` 与 `--ui-text-base` 真实驱动页面呼吸感与列表行高。
+- **字体栈**：`Inter Variable` + 系统中文无衬线 + `JetBrains Mono Variable`（正文字重 `--font-weight-body: 430`）。
+- **4px 网格字阶（Tailwind v4 显式长度前缀）**：
+  - 统一使用 `text-[length:var(--text-micro)]`（11px/16px）、`text-[length:var(--text-xs)]`（12px/16px）、`text-[length:var(--text-sm)]`（13px/20px）、`text-[length:var(--text-base)]`（14px/20px）、`text-[length:var(--text-md)]`（16px/24px）、`text-[length:var(--text-lg)]`（20px/28px）、`text-[length:var(--text-xl)]`（24px/32px）、`text-[length:var(--text-display)]`。
+  - **严格禁止省略 `length:` 前缀**（Tailwind v4 会将无前缀的 CSS 变量 `text-[...]` 编译为 `color:`）；由 `theme-css.test.ts` 静态扫描守卫。
+  - Markdown 正文（`.fc-prose`）限定行宽 `min(65ch, 42ic)`；所有数字、编号、计时器、用例比与快捷键使用 `.num`（`tabular-nums`）。
+- **标准控件高度**：严格采用 `h-7 (28px)` / `h-8 (32px)` / `h-9 (36px)` / `h-10 (40px)`，同一工具栏相邻控件保持一致高度。
+- **圆角档位（`[data-radius]`）**：`sharp`（`2/2/4/6/8px`）、`balanced`（ADS 默认：`2/4/6/8/12px`）、`soft`（`4/6/8/12/16px`）。
+- **密度档位（`[data-density]`）**：`compact`（紧凑）与 `comfortable`（舒适）通过 `--density-shell-px/py`、`--density-section-gap`、`--density-row-py` 驱动全局留白节奏。
 
 ## 4. 动效、编辑反馈与可访问性
 
-- **动效曲线与节奏**：统一使用 `--m-ease: cubic-bezier(0.22, 1, 0.36, 1)`，仅对显式属性（`background-color`、`border-color`、`color`、`transform`、`opacity`）过渡，严禁 `transition: all`。
-  - 按压反馈：`100ms`（`scale(0.975)`）；控件悬停：`130ms`；菜单/选择框弹出：`180ms` 开 / `120ms` 关；弹窗：`220ms` 开 / `120ms` 关（关比开快）。
-  - 尊重 `@media (prefers-reduced-motion: reduce)`，减弱动态环境下直接归位。
-- **Monaco 断点与调试视觉**：`index.css` 明确提供 `.fc-bp-glyph`（红色断点圆点）、`.fc-bp-glyph.is-disabled`（空心灰环）、`.fc-debug-active-line`（当前帧高亮条）与 `.fc-debug-glyph`（行首执行指示箭头）。
-- **可访问性**：所有交互控件保留清晰的 `:focus-visible` 焦点环；表单字段提供 `htmlFor`/`id` 或 `aria-label`；危险删除与重置操作统一经 `ConfirmDialog` 二次确认；底部抽屉拖拽条支持键盘 `↑ / ↓` 调高。
+- **动效曲线与节奏**：统一使用 `--m-ease: cubic-bezier(0.22, 1, 0.36, 1)` 与 GPU 滑动指示条（`sliding-indicator.tsx`），仅过渡显式属性，严禁 `transition-all`；弹层遵守「开 180–200ms、关 120ms」，保留 `prefers-reduced-motion` 降级。
+- **Monaco 断点与调试视觉**：`.fc-bp-glyph`（实心红点）、`.fc-bp-glyph.is-disabled`（空心灰环）、`.fc-debug-active-line`（执行高亮行）与 `.fc-debug-glyph`（行首箭头）。
+- **可访问性**：保留 `:focus-visible` 焦点环；表单控件配 `htmlFor` 或 `aria-label`；弹窗必含 `<DialogDescription>`；危险删除与重置统一经 `ConfirmDialog` 确认；分栏与底部抽屉分隔条支持鼠标拖拽与键盘方向键调宽/调高。
 
 ## 5. 文案守则
 
-- 直接陈述动作与事实：按钮写清「动词 + 对象」（如「打开编码台」「导出备份」「清空筛选」），不在按钮或链接后机械附加 `→`。
-- 不使用空洞营销词或内部开发黑话（如“真实训练指标”“运行评测流水”“模块化配置方案”“重置示例数据”），不向用户暴露设计参考对象名。
-- 错误提示必须配明确错误态视觉与最小修复说明，绝不把报错放进绿色成功提示条。
+- 直接陈述动作与事实，不在按钮或链接后机械附加 `→`，不堆砌营销词，不暴露内部开发术语或参考产品名。
+- 错误状态必须用语义错误色（`--bad`）与明确修复说明呈现，不混用绿色成功提示。
