@@ -287,13 +287,13 @@ export default function ExcalidrawBoard({
       {showHistory && (
         <div className="max-h-36 overflow-y-auto border-b border-[var(--line)] bg-[var(--bg)] p-2">
           {activeBoard.historySnapshots.length === 0 ? (
-            <p className="py-2 text-center text-[12px] text-[var(--muted)]">暂无画板快照，点击「快照」保存当前进度。</p>
+            <p className="py-2 text-center text-[length:var(--text-xs)] text-[var(--muted)]">暂无画板快照，点击「快照」保存当前进度。</p>
           ) : (
             <div className="space-y-1">
               {activeBoard.historySnapshots.map((snap, idx) => (
                 <div
                   key={`${snap.savedAt}-${idx}`}
-                  className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[12px]"
+                  className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[length:var(--text-xs)]"
                 >
                   <span className="num text-[var(--ink-2)]">
                     快照 #{idx + 1} · {snap.savedAt}
@@ -324,14 +324,14 @@ export default function ExcalidrawBoard({
               Excalidraw 画板 ({activeBoard.name})
             </div>
           ) : loadError ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center">
-              <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
+              <p className="text-[length:var(--text-xs)] text-[var(--muted)]">{loadError}</p>
               <Button size="xs" variant="outline" onClick={() => setRetrySeed((n) => n + 1)}>
                 重新加载画板
               </Button>
             </div>
           ) : !ExcalidrawComp ? (
-            <div className="flex h-full items-center justify-center text-xs text-[var(--muted)]">
+            <div className="flex h-full items-center justify-center text-[length:var(--text-xs)] text-[var(--muted)]">
               正在准备画板…
             </div>
           ) : (
@@ -345,7 +345,7 @@ export default function ExcalidrawBoard({
               initialData={{
                 elements: initialElements as never,
                 appState: {
-                  viewBackgroundColor: resolvedTheme === 'dark' ? '#111114' : '#ffffff',
+                  viewBackgroundColor: resolvedTheme === 'dark' ? '#121316' : '#ffffff',
                 },
               }}
               onChange={(elements) => handleSceneChange(elements)}

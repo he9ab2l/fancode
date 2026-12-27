@@ -4,11 +4,13 @@
 
 ## 1. 界面、排版与交互
 
+- **先读规范再改界面**：每次新建或修改前端页面、布局或 UI 组件前，**必须先阅读根目录 [DESIGN.md](DESIGN.md) 并调用 `fancode-design-system` Skill**；完成后必须在浏览器中实际渲染并截图检查桌面/移动端对齐、留白、视觉层级与对比度，发现问题立即自动修正。
+- **唯一设计体系与 Token 纪律**：全站唯一采用 Atlassian Design System 体系（`Fixed-wide 1232px` / `Fixed-narrow 800px` / `Fluid` 三类栅格、8px 基准 / 4px 子网格间距、4 层扁平海拔与 4px 对齐字阶）。严禁随意写死非标字号（如 `11.5px`/`12.5px`/`13.5px`/`21px`）、非标圆角（`rounded-[12px]` 等）或非标控件高度，统一使用 `src/styles/index.css` 中的语义 Design Tokens。
 - **少分隔线、多亲密间距**：关联文字收紧（如标签与说明 `4px`），区块间拉开（`24–32px`）。不要在标准页面内部再叠套第二层带边框卡片。
 - **单区单主按钮**：同一操作区域只保留一个实心强调按钮；多选项/筛选使用 `SegmentedControl`、`Select` 或 `UnderlineTabBar`。
 - **克制徽章与图标**：列表行不堆叠多枚边框胶囊；全站统一 `lucide-react` 单线图标，禁止 Emoji 图标与毛玻璃遮罩。
 - **排版纪律**：标题启用 `text-wrap: balance` 与负字距，长正文控制在 `min(65ch, 42ic)`，所有数值/编号/时间加 `.num`（`tabular-nums`）。
-- **动效纪律**：仅过渡显式属性，禁用 `transition: all`；弹层遵守“开 180–220ms、关 120ms”的 `var(--m-ease)` 节奏，并保留 `prefers-reduced-motion` 降级。
+- **动效纪律**：仅过渡显式属性，禁用 `transition: all`；弹层遵守“开 180–200ms、关 120ms”的 `var(--m-ease)` 节奏，并保留 `prefers-reduced-motion` 降级。
 - **可访问性**：不移除未替代的 `:focus-visible` 焦点环；表单控件必须配 `<label htmlFor>` 或 `aria-label`；弹窗必含 `<DialogDescription>`；删除/重置等破坏性操作统一经 `ConfirmDialog` 确认。
 
 ## 2. 文案与诚实边界

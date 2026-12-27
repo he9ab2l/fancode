@@ -179,7 +179,7 @@ export function CodeEditor({
         readOnly={readOnly}
         onChange={(e) => onChange?.(e.target.value)}
         className={cn(
-          'h-full w-full resize-none bg-transparent p-3 font-mono text-[13px] text-[var(--ink)] focus:outline-none',
+          'h-full w-full resize-none bg-transparent p-3 font-mono text-[length:var(--text-sm)] text-[var(--ink)] focus:outline-none',
           className,
         )}
       />
@@ -189,7 +189,7 @@ export function CodeEditor({
   if (loadError) {
     return (
       <div className={cn('flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center', className)}>
-        <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+        <p className="text-[length:var(--text-sm)] text-[var(--muted)]">{loadError}</p>
         <Button size="xs" variant="outline" onClick={() => setRetrySeed((n) => n + 1)}>
           重新加载编辑器
         </Button>
@@ -199,7 +199,7 @@ export function CodeEditor({
 
   if (!monacoReady) {
     return (
-      <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
+      <div className={cn('flex h-full items-center justify-center text-[length:var(--text-sm)] text-[var(--muted)]', className)}>
         正在准备编辑器…
       </div>
     )
@@ -241,7 +241,7 @@ export function CodeEditor({
         onChange={(next) => onChange?.(next ?? '')}
         onMount={handleMount}
         loading={
-          <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+          <div className="flex h-full items-center justify-center text-[length:var(--text-sm)] text-[var(--muted)]">
             正在准备编辑器…
           </div>
         }
@@ -315,7 +315,7 @@ export function CodeDiffViewer({
   if (loadError) {
     return (
       <div className={cn('flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center', className)}>
-        <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+        <p className="text-[length:var(--text-sm)] text-[var(--muted)]">{loadError}</p>
         <Button size="xs" variant="outline" onClick={() => setRetrySeed((n) => n + 1)}>
           重新加载对比视图
         </Button>
@@ -325,7 +325,7 @@ export function CodeDiffViewer({
 
   if (!monacoReady) {
     return (
-      <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
+      <div className={cn('flex h-full items-center justify-center text-[length:var(--text-sm)] text-[var(--muted)]', className)}>
         正在准备对比视图…
       </div>
     )

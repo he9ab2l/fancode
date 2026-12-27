@@ -23,16 +23,16 @@ export default function ModuleGuard({
   return (
     <AppShell>
       <div className="mx-auto flex max-w-md flex-col items-center py-20 text-center">
-        <div className="mb-3.5 flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-[var(--surface-2)] text-[var(--muted)]">
+        <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--surface-2)] text-[var(--muted)]">
           <SlidersHorizontal className="h-4 w-4" />
         </div>
-        <h1 className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+        <h1 className="text-[length:var(--text-md)] font-semibold leading-6 tracking-[-0.015em] text-[var(--ink)]">
           「{def?.label ?? moduleId}」模块已停用
         </h1>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--muted)]">
+        <p className="mt-2 text-[length:var(--text-sm)] leading-5 text-[var(--muted)]">
           该模块已在设置中关闭。随时可以前往「设置 → 功能模块」重新开启。
         </p>
-        <div className="mt-5 flex items-center justify-center gap-2">
+        <div className="mt-6 flex items-center justify-center gap-2">
           <Button variant="primary" size="sm" asChild>
             <Link to="/settings">前往设置开启</Link>
           </Button>

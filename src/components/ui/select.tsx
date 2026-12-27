@@ -43,7 +43,7 @@ export function Select({
         aria-label={ariaLabel}
         className={cn(
           'inline-flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] transition-[border-color,box-shadow,background-color] duration-[var(--m-in)] ease-[var(--m-ease)] hover:border-[var(--line-2)] focus-visible:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20 cursor-pointer whitespace-nowrap',
-          size === 'xs' ? 'h-7 px-2 text-[12px]' : 'h-8 px-2.5 text-[13px]',
+          size === 'xs' ? 'h-7 px-2 text-[length:var(--text-xs)]' : 'h-8 px-3 text-[length:var(--text-sm)]',
           className,
         )}
       >
@@ -56,7 +56,7 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="fc-pop z-50 max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] p-1 text-[var(--ink)] shadow-[var(--shadow-md)]"
+          className="fc-pop z-[var(--z-popover)] max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface-overlay)] p-1 text-[var(--ink)] shadow-[var(--shadow-overlay)]"
         >
           <SelectPrimitive.Viewport>
             {items.map((item) => {
@@ -65,7 +65,7 @@ export function Select({
                 <SelectPrimitive.Item
                   key={encoded}
                   value={encoded}
-                  className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[var(--radius-sm)] py-1.5 pl-2.5 pr-7 text-[12.5px] outline-none transition-colors duration-[var(--m-in)] data-[highlighted]:bg-[var(--surface-2)] data-[state=checked]:font-medium data-[state=checked]:text-[var(--ink)]"
+                  className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[var(--radius-sm)] py-1.5 pl-3 pr-8 text-[length:var(--text-sm)] outline-none transition-colors duration-[var(--m-in)] data-[highlighted]:bg-[var(--surface-2)] data-[state=checked]:font-medium data-[state=checked]:text-[var(--ink)]"
                 >
                   <SelectPrimitive.ItemText>{item.label}</SelectPrimitive.ItemText>
                   <SelectPrimitive.ItemIndicator className="absolute right-2 flex items-center">

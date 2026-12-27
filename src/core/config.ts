@@ -11,19 +11,15 @@ export interface AccentPreset {
   label: string
   light: string
   dark: string
-  /** 浅色表面上的强调文字色（满足 >= 4.5:1 对比度） */
-  inkLight: string
-  /** 深色表面上的强调文字色（满足 >= 4.5:1 对比度） */
-  inkDark: string
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: 'emerald', label: '翡翠绿', light: '#10a37f', dark: '#10a37f', inkLight: '#0b7a5f', inkDark: '#34d399' },
-  { id: 'graphite', label: '石墨灰', light: '#18181b', dark: '#e4e4e7', inkLight: '#18181b', inkDark: '#e4e4e7' },
-  { id: 'cobalt', label: '精密钴蓝', light: '#2563eb', dark: '#3b82f6', inkLight: '#1d4ed8', inkDark: '#60a5fa' },
-  { id: 'indigo', label: '克制靛蓝', light: '#4f46e5', dark: '#6366f1', inkLight: '#4338ca', inkDark: '#818cf8' },
-  { id: 'amber', label: '暖琥珀', light: '#b45309', dark: '#d97706', inkLight: '#92400e', inkDark: '#fbbf24' },
-  { id: 'rose', label: '深玫红', light: '#be123c', dark: '#e11d48', inkLight: '#9f1239', inkDark: '#fb7185' },
+  { id: 'emerald', label: '翡翠绿', light: '#0e8064', dark: '#10a37f' },
+  { id: 'graphite', label: '石墨灰', light: '#18181b', dark: '#e4e4e7' },
+  { id: 'cobalt', label: '精密钴蓝', light: '#2563eb', dark: '#3b82f6' },
+  { id: 'indigo', label: '克制靛蓝', light: '#4f46e5', dark: '#6366f1' },
+  { id: 'amber', label: '暖琥珀', light: '#b45309', dark: '#d97706' },
+  { id: 'rose', label: '深玫红', light: '#be123c', dark: '#e11d48' },
 ]
 
 export interface BackendConfig {
@@ -36,11 +32,11 @@ export interface AiConfig {
   baseUrl: string
   model: string
   apiKey: string
+  useLocalProxy?: boolean
 }
 
 export interface AppConfig {
   brandName: string
-  brandSubtitle: string
   defaultRoute: DefaultLandingRoute
   themeMode: ThemeMode
   accentPreset: AccentPresetId
@@ -52,7 +48,6 @@ export interface AppConfig {
   showLineNumbers: boolean
   codeFolding: boolean
   sidebarCollapsed: boolean
-  autoSave: boolean
   dailyGoalMinutes: number
   weeklyGoalMinutes: number
   dailyProblemGoal: number
@@ -61,6 +56,12 @@ export interface AppConfig {
   backend: BackendConfig
   ai: AiConfig
 }
+
+export const SURFACE_LIGHT = '#ffffff'
+export const SURFACE_DARK = '#121316'
+export const BG_LIGHT = '#f5f6f8'
+export const BG_DARK = '#0b0c0e'
+const AA_TEXT = 4.5
 
 export function createDefaultEnabledMap(): Record<ModuleId, boolean> {
   const map = {} as Record<ModuleId, boolean>
@@ -77,11 +78,10 @@ export const DEFAULT_NAV_ORDER: ModuleId[] = MODULE_REGISTRY.filter((m) => m.cat
 export function getDefaultAppConfig(): AppConfig {
   return {
     brandName: 'fancode',
-    brandSubtitle: '算法工作台',
     defaultRoute: '/overview',
     themeMode: 'system',
     accentPreset: 'emerald',
-    customAccentHex: '#10a37f',
+    customAccentHex: '#0e8064',
     radius: 'balanced',
     density: 'compact',
     codeFontSize: 13,
@@ -89,7 +89,6 @@ export function getDefaultAppConfig(): AppConfig {
     showLineNumbers: true,
     codeFolding: true,
     sidebarCollapsed: false,
-    autoSave: true,
     dailyGoalMinutes: 120,
     weeklyGoalMinutes: 600,
     dailyProblemGoal: 3,
@@ -104,6 +103,7 @@ export function getDefaultAppConfig(): AppConfig {
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-4o-mini',
       apiKey: '',
+      useLocalProxy: false,
     },
   }
 }
@@ -115,10 +115,10 @@ export function resolveThemeMode(mode: ThemeMode): ResolvedTheme {
 function normalizeHex(hex: string): string {
   const clean = hex.trim()
   if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean
-  return '#10a37f'
+  return '#0e8064'
 }
 
-function relativeLuminance(hex: string): number {
+export function relativeLuminance(hex: string): number {
   const clean = normalizeHex(hex).slice(1)
   const [r, g, b] = [0, 2, 4].map((i) => {
     const v = parseInt(clean.slice(i, i + 2), 16) / 255
@@ -127,14 +127,39 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-function shiftHexLightness(hex: string, factor: number): string {
-  const clean = normalizeHex(hex).slice(1)
-  const channels = [0, 2, 4].map((i) => {
-    const v = parseInt(clean.slice(i, i + 2), 16)
-    const next = factor >= 0 ? Math.round(v + (255 - v) * factor) : Math.round(v * (1 + factor))
-    return Math.max(0, Math.min(255, next)).toString(16).padStart(2, '0')
-  })
-  return `#${channels.join('')}`
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** 按比例向目标色混合，在保持色相的前提下按需加深或提亮 */
+export function mixHex(hex: string, target: string, amount: number): string {
+  const from = normalizeHex(hex)
+    .slice(1)
+    .match(/../g)!
+    .map((c) => parseInt(c, 16))
+  const to = normalizeHex(target)
+    .slice(1)
+    .match(/../g)!
+    .map((c) => parseInt(c, 16))
+  const mixed = from.map((v, i) => Math.round(v + (to[i] - v) * amount))
+  return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** 实心强调色底上的文字：白或纯黑二选一，取对比度更高者（任意色相下均 >= 4.58:1） */
+export function resolveOnAccent(accent: string): string {
+  return contrastRatio(accent, '#ffffff') >= contrastRatio(accent, '#000000') ? '#ffffff' : '#000000'
+}
+
+/** 强调色作为文字时的颜色：按需向黑/白混色直至满足 WCAG AA（>= 4.6:1） */
+export function resolveAccentInk(accent: string, resolvedTheme: ResolvedTheme): string {
+  const surface = resolvedTheme === 'dark' ? SURFACE_DARK : SURFACE_LIGHT
+  const toward = resolvedTheme === 'dark' ? '#ffffff' : '#000000'
+  for (let step = 0; step <= 100; step += 1) {
+    const candidate = mixHex(accent, toward, step / 100)
+    if (contrastRatio(candidate, surface) >= AA_TEXT + 0.1) return candidate
+  }
+  return resolvedTheme === 'dark' ? '#ffffff' : '#000000'
 }
 
 export function resolveAccentHex(
@@ -146,22 +171,25 @@ export function resolveAccentHex(
   return resolvedTheme === 'dark' ? preset.dark : preset.light
 }
 
-export function resolveAccentInkHex(
-  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
-  resolvedTheme: ResolvedTheme,
-): string {
-  if (config.accentPreset === 'custom') {
-    const hex = normalizeHex(config.customAccentHex)
-    const lum = relativeLuminance(hex)
-    if (resolvedTheme === 'light' && lum > 0.22) return shiftHexLightness(hex, -0.24)
-    if (resolvedTheme === 'dark' && lum < 0.28) return shiftHexLightness(hex, 0.32)
-    return hex
-  }
-  const preset = ACCENT_PRESETS.find((p) => p.id === config.accentPreset) ?? ACCENT_PRESETS[0]
-  return resolvedTheme === 'dark' ? preset.inkDark : preset.inkLight
+export interface AccentTokens {
+  accent: string
+  accentInk: string
+  onAccent: string
 }
 
-/** 将可调外观配置同步到 DOM 属性与 CSS 自定义变量 */
+export function resolveAccentTokens(
+  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
+  resolvedTheme: ResolvedTheme,
+): AccentTokens {
+  const accent = resolveAccentHex(config, resolvedTheme)
+  return {
+    accent,
+    accentInk: resolveAccentInk(accent, resolvedTheme),
+    onAccent: resolveOnAccent(accent),
+  }
+}
+
+/** 将可调外观配置同步到 DOM 属性与 CSS 自定义变量（唯一主题链路） */
 export function applyConfigToDom(config: AppConfig, suppressTransitions = false): ResolvedTheme {
   const resolved = resolveThemeMode(config.themeMode)
   if (typeof document === 'undefined') return resolved
@@ -177,10 +205,7 @@ export function applyConfigToDom(config: AppConfig, suppressTransitions = false)
   root.dataset.radius = config.radius
   root.dataset.density = config.density
 
-  const accent = resolveAccentHex(config, resolved)
-  const accentInk = resolveAccentInkHex(config, resolved)
-  const lum = relativeLuminance(accent)
-  const onAccent = lum > 0.42 ? '#09090b' : '#ffffff'
+  const { accent, accentInk, onAccent } = resolveAccentTokens(config, resolved)
 
   root.style.setProperty('--accent', accent)
   root.style.setProperty('--accent-ink', accentInk)
@@ -189,13 +214,7 @@ export function applyConfigToDom(config: AppConfig, suppressTransitions = false)
   root.style.setProperty('--code-lh', String(config.codeLineHeight))
 
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#09090b' : '#f6f6f7')
-
-  try {
-    localStorage.setItem('fancode-theme', config.themeMode)
-  } catch {
-    // Ignore storage errors
-  }
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? BG_DARK : BG_LIGHT)
 
   if (suppressTransitions) {
     window.setTimeout(() => root.classList.remove('theme-switching'), 40)

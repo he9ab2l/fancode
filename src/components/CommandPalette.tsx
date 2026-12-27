@@ -264,41 +264,41 @@ export default function CommandPalette({
         <DialogTitle className="sr-only">全局命令面板</DialogTitle>
         <DialogDescription className="sr-only">搜索页面、题目、笔记或执行快捷指令</DialogDescription>
         <Command shouldFilter={false} className="flex flex-col">
-          <div className="flex items-center gap-2 border-b border-[var(--line)] px-3.5 py-2.5">
+          <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-3">
             <Search className="h-4 w-4 text-[var(--muted)]" />
             <Command.Input
               value={query}
               onValueChange={setQuery}
               placeholder="输入页面、题号、笔记或命令…"
               autoFocus
-              className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
+              className="w-full bg-transparent text-[length:var(--text-sm)] text-[var(--ink)] placeholder:text-[var(--faint)] focus:outline-none"
             />
-            <kbd className="rounded border border-[var(--line)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--faint)]">
+            <kbd className="rounded-[var(--radius-xs)] border border-[var(--line)] px-1.5 py-0.5 font-mono text-[length:var(--text-micro)] text-[var(--faint)]">
               ESC
             </kbd>
           </div>
           <Command.List className="max-h-[360px] overflow-y-auto overscroll-contain p-2">
             {groups.length === 0 && (
-              <div className="py-10 text-center text-[13px] text-[var(--muted)]">没有匹配的页面、题目或命令</div>
+              <div className="py-10 text-center text-[length:var(--text-sm)] text-[var(--muted)]">没有匹配的页面、题目或命令</div>
             )}
             {groups.map(([groupName, items]) => (
               <Command.Group
                 key={groupName}
                 heading={groupName}
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--faint)]"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[length:var(--text-micro)] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--faint)]"
               >
                 {items.map((item) => (
                   <Command.Item
                     key={item.id}
                     value={item.id}
                     onSelect={() => item.run()}
-                    className="flex cursor-pointer items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-[13px] text-[var(--ink-2)] outline-none transition-colors duration-[var(--m-in)] data-[selected=true]:bg-[var(--surface-2)] data-[selected=true]:text-[var(--ink)]"
+                    className="flex cursor-pointer items-center justify-between rounded-[var(--radius-md)] px-3 py-2 text-[length:var(--text-sm)] text-[var(--ink-2)] outline-none transition-colors duration-[var(--m-in)] data-[selected=true]:bg-[var(--surface-2)] data-[selected=true]:text-[var(--ink)]"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       {renderIcon(item)}
                       <span className="truncate">{item.title}</span>
                     </span>
-                    <span className="ml-3 shrink-0 font-mono text-[11px] text-[var(--faint)]">{item.hint}</span>
+                    <span className="ml-3 shrink-0 font-mono text-[length:var(--text-micro)] text-[var(--faint)]">{item.hint}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

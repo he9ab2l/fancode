@@ -14,9 +14,9 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-4 py-10 text-center', className)}>
-      <p className="text-[13.5px] font-medium text-[var(--ink-2)]">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-[12.5px] text-[var(--muted)]">{description}</p>}
-      {action && <div className="mt-3.5">{action}</div>}
+      <p className="text-[length:var(--text-base)] font-medium leading-5 text-[var(--ink-2)]">{title}</p>
+      {description && <p className="mt-1 max-w-sm text-[length:var(--text-xs)] leading-5 text-[var(--muted)]">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   )
 }

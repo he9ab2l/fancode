@@ -46,7 +46,7 @@ if (typeof Storage !== 'undefined' && !globalThis.localStorage) {
 
 // jsdom 缺少浏览器 API，这里补上 store/theme 依赖的最小实现。
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-if (!window.matchMedia) {
+if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = ((query: string) => ({
     matches: false,
     media: query,
@@ -82,5 +82,9 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 }
 
 // jsdom 不实现滚动（调用只会打 not-implemented 警告）；路由切换会重置滚动位置。
-window.scrollTo = () => {}
-Element.prototype.scrollTo = () => {}
+if (typeof window !== 'undefined') {
+  window.scrollTo = () => {}
+}
+if (typeof Element !== 'undefined') {
+  Element.prototype.scrollTo = () => {}
+}

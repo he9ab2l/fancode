@@ -169,7 +169,7 @@ export default function QuickCapture({
           {mode === 'note' && (
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1.5">
-                <label htmlFor="qc-note-cat" className="block text-[12px] text-[var(--muted)]">
+                <label htmlFor="qc-note-cat" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                   分类
                 </label>
                 <Select
@@ -182,7 +182,7 @@ export default function QuickCapture({
                 />
               </div>
               <div className="flex items-end justify-between rounded-[var(--radius-md)] border border-[var(--line)] px-2.5 py-1.5">
-                <label htmlFor="qc-link-prob" className="text-[12px] text-[var(--ink-2)] cursor-pointer">
+                <label htmlFor="qc-link-prob" className="text-[length:var(--text-xs)] text-[var(--ink-2)] cursor-pointer">
                   关联当前题目
                 </label>
                 <Switch
@@ -197,7 +197,7 @@ export default function QuickCapture({
 
           {mode === 'task' && (
             <div className="space-y-1.5">
-              <label htmlFor="qc-task-kind" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="qc-task-kind" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 任务类型
               </label>
               <Select
@@ -217,7 +217,7 @@ export default function QuickCapture({
 
           {mode === 'file' && (
             <div className="space-y-1.5">
-              <label htmlFor="qc-file-folder" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="qc-file-folder" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 目标目录
               </label>
               <Input
@@ -230,7 +230,7 @@ export default function QuickCapture({
           )}
 
           <div className="space-y-1.5">
-            <label htmlFor="qc-title" className="block text-[12px] text-[var(--muted)]">
+            <label htmlFor="qc-title" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
               {mode === 'note' ? '标题（可选）' : mode === 'task' ? '任务内容' : mode === 'file' ? '文件名' : '画板名称'}
             </label>
             <Input
@@ -254,7 +254,7 @@ export default function QuickCapture({
 
           {(mode === 'note' || mode === 'task') && (
             <div className="space-y-1.5">
-              <label htmlFor="qc-body" className="block text-[12px] text-[var(--muted)]">
+              <label htmlFor="qc-body" className="block text-[length:var(--text-xs)] text-[var(--muted)]">
                 {mode === 'note' ? '正文内容' : '截止时间（可选）'}
               </label>
               {mode === 'note' ? (
@@ -275,7 +275,7 @@ export default function QuickCapture({
           )}
 
           {error && (
-            <p role="alert" className="text-[12px] text-[var(--bad)]">
+            <p role="alert" className="text-[length:var(--text-xs)] text-[var(--bad)]">
               {error}
             </p>
           )}

@@ -10,5 +10,8 @@ coverage/
 .env.*
 !.env.example
 
-# Project-level agent skills (tooling assets, not part of this app)
-.agents/
+# Project-level agent skills (keep repo's own design-system skill tracked)
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/fancode-design-system/

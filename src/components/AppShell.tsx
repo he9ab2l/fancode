@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, createContext, lazy, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   BarChart3,
@@ -23,10 +23,12 @@ import { useStoreSelector } from '../lib/store'
 import { nextThemeMode } from '../lib/theme'
 import { cn } from '../lib/utils'
 import { useConfigStore } from '../stores/useConfigStore'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, useSlidingIndicator } from './ui'
 
 const CommandPalette = lazy(() => import('./CommandPalette'))
 const QuickCapture = lazy(() => import('./QuickCapture'))
+
+const ShellDepthContext = createContext(false)
 
 const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   overview: <LayoutDashboard className="h-4 w-4 shrink-0" />,
@@ -76,9 +78,34 @@ function SidebarTooltip({
 export default function AppShell({
   children,
   flush = false,
+  narrow = false,
 }: {
   children: ReactNode
   flush?: boolean
+  narrow?: boolean
+}) {
+  const nested = useContext(ShellDepthContext)
+  if (nested) {
+    return <>{children}</>
+  }
+
+  return (
+    <ShellDepthContext.Provider value={true}>
+      <AppShellFrame flush={flush} narrow={narrow}>
+        {children}
+      </AppShellFrame>
+    </ShellDepthContext.Provider>
+  )
+}
+
+function AppShellFrame({
+  children,
+  flush = false,
+  narrow = false,
+}: {
+  children: ReactNode
+  flush?: boolean
+  narrow?: boolean
 }) {
   const { pathname } = useLocation()
   const activeProblemId = useStoreSelector((s) => s.activeProblemId)
@@ -97,6 +124,13 @@ export default function AppShell({
   const captureEnabled = isModuleEnabled(config, 'util-capture')
   const navModules = useMemo(() => getOrderedNavModules(config), [config])
   const collapsed = config.sidebarCollapsed
+
+  const navOrderSig = navModules.map((m) => m.id).join(',')
+  const { containerRef: navIndicatorRef, style: navIndicatorStyle } = useSlidingIndicator('vertical', [
+    pathname,
+    navOrderSig,
+    collapsed,
+  ])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -123,11 +157,11 @@ export default function AppShell({
 
   const themeIcon =
     config.themeMode === 'system' ? (
-      <Monitor className="h-3.5 w-3.5 shrink-0" />
+      <Monitor className="h-4 w-4 shrink-0" />
     ) : resolvedTheme === 'dark' ? (
-      <Moon className="h-3.5 w-3.5 shrink-0" />
+      <Moon className="h-4 w-4 shrink-0" />
     ) : (
-      <Sun className="h-3.5 w-3.5 shrink-0" />
+      <Sun className="h-4 w-4 shrink-0" />
     )
 
   const getModuleHref = (id: ModuleId, fallbackRoute: string) => {
@@ -140,17 +174,17 @@ export default function AppShell({
   return (
     <TooltipProvider delayDuration={220}>
       <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
-        {/* Desktop Sidebar Rail — sits softly on outer shell canvas without hard seam */}
+        {/* Desktop Sidebar Rail (ADS 8px Grid: 224px expanded / 56px collapsed) */}
         <aside
           aria-label="侧边导航栏"
           className={cn(
-            'hidden shrink-0 flex-col bg-transparent lg:flex',
-            collapsed ? 'w-[56px]' : 'w-[214px]',
+            'hidden shrink-0 flex-col bg-transparent transition-[width] duration-[var(--m-state)] ease-[var(--m-ease)] lg:flex',
+            collapsed ? 'w-14' : 'w-56',
           )}
         >
           <div
             className={cn(
-              'flex h-11 shrink-0 items-center',
+              'flex h-12 shrink-0 items-center',
               collapsed ? 'justify-center px-0' : 'justify-between px-3',
             )}
           >
@@ -163,7 +197,7 @@ export default function AppShell({
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
                   <Code2 className="h-3.5 w-3.5" />
                 </span>
-                <span className="truncate text-[14px] font-semibold leading-tight tracking-[-0.02em]">
+                <span className="truncate text-[length:var(--text-base)] font-semibold leading-5 tracking-[-0.02em]">
                   {config.brandName}
                 </span>
               </Link>
@@ -174,15 +208,15 @@ export default function AppShell({
                 aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
                 title={collapsed ? '展开侧栏' : '收起侧栏'}
                 onClick={() => updateConfig({ sidebarCollapsed: !collapsed })}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
               >
-                {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+                {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </button>
             </SidebarTooltip>
           </div>
 
           {(paletteEnabled || captureEnabled) && (
-            <div className={cn('flex flex-col gap-0.5 px-2 py-1.5', collapsed && 'items-center')}>
+            <div className={cn('flex flex-col gap-1 px-2 py-1', collapsed && 'items-center')}>
               {paletteEnabled && (
                 <SidebarTooltip collapsed={collapsed} label="搜索与命令 (⌘K)">
                   <button
@@ -190,7 +224,7 @@ export default function AppShell({
                     onClick={() => setPaletteOpen(true)}
                     aria-label="打开命令面板"
                     className={cn(
-                      'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                      'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-sm)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
                       collapsed && 'w-9 justify-center px-0',
                     )}
                   >
@@ -198,7 +232,7 @@ export default function AppShell({
                       <Search className="h-3.5 w-3.5 shrink-0" />
                       {!collapsed && <span>搜索与命令</span>}
                     </span>
-                    {!collapsed && <kbd className="font-mono text-[10.5px] text-[var(--faint)]">⌘K</kbd>}
+                    {!collapsed && <kbd className="font-mono text-[length:var(--text-micro)] text-[var(--faint)]">⌘K</kbd>}
                   </button>
                 </SidebarTooltip>
               )}
@@ -209,7 +243,7 @@ export default function AppShell({
                     onClick={() => setCaptureOpen(true)}
                     aria-label="快速新建"
                     className={cn(
-                      'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                      'flex h-8 items-center justify-between rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-sm)] text-[var(--ink-2)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
                       collapsed && 'w-9 justify-center px-0',
                     )}
                   >
@@ -217,39 +251,46 @@ export default function AppShell({
                       <Plus className="h-3.5 w-3.5 shrink-0" />
                       {!collapsed && <span>快速新建</span>}
                     </span>
-                    {!collapsed && <kbd className="font-mono text-[10.5px] text-[var(--faint)]">⌘J</kbd>}
+                    {!collapsed && <kbd className="font-mono text-[length:var(--text-micro)] text-[var(--faint)]">⌘J</kbd>}
                   </button>
                 </SidebarTooltip>
               )}
             </div>
           )}
 
-          <nav aria-label="主导航" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-1.5">
-            {navModules.map((mod) => {
-              const route = mod.route ?? '/overview'
-              const active = isModuleRouteActive(mod.id, route, pathname)
-              return (
-                <SidebarTooltip key={mod.id} collapsed={collapsed} label={mod.label}>
-                  <Link
-                    to={getModuleHref(mod.id, route)}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'flex h-8 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[13px] transition-colors duration-[var(--m-in)] no-underline',
-                      collapsed && 'justify-center px-0',
-                      active
-                        ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                        : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/70 hover:text-[var(--ink)]',
-                    )}
-                  >
-                    <span className={cn(active && 'text-[var(--accent-ink)]')}>{MODULE_ICONS[mod.id]}</span>
-                    {!collapsed && <span className="truncate">{mod.label}</span>}
-                  </Link>
-                </SidebarTooltip>
-              )
-            })}
+          <nav aria-label="主导航" className="flex-1 overflow-y-auto px-2 py-2">
+            <div ref={navIndicatorRef} className="relative space-y-0.5">
+              <span
+                aria-hidden="true"
+                style={navIndicatorStyle}
+                className="pointer-events-none absolute inset-x-0 top-0 rounded-[var(--radius-md)] bg-[var(--surface-2)]"
+              />
+              {navModules.map((mod) => {
+                const route = mod.route ?? '/overview'
+                const active = isModuleRouteActive(mod.id, route, pathname)
+                return (
+                  <SidebarTooltip key={mod.id} collapsed={collapsed} label={mod.label}>
+                    <Link
+                      to={getModuleHref(mod.id, route)}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        'relative z-[1] flex h-8 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] no-underline',
+                        collapsed && 'justify-center px-0',
+                        active
+                          ? 'font-medium text-[var(--ink)]'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--ink)]',
+                      )}
+                    >
+                      <span className={cn(active && 'text-[var(--accent-ink)]')}>{MODULE_ICONS[mod.id]}</span>
+                      {!collapsed && <span className="truncate">{mod.label}</span>}
+                    </Link>
+                  </SidebarTooltip>
+                )
+              })}
+            </div>
           </nav>
 
-          <div className={cn('space-y-0.5 p-2', collapsed && 'flex flex-col items-center')}>
+          <div className={cn('space-y-1 p-2', collapsed && 'flex flex-col items-center')}>
             <SidebarTooltip collapsed={collapsed} label={`外观：${themeLabel}`}>
               <button
                 type="button"
@@ -257,7 +298,7 @@ export default function AppShell({
                 aria-label="切换主题模式"
                 title={`外观：${themeLabel}`}
                 className={cn(
-                  'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
+                  'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-sm)] text-[var(--muted)] transition-colors duration-[var(--m-in)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer',
                   collapsed && 'w-9 justify-center px-0',
                 )}
               >
@@ -271,7 +312,7 @@ export default function AppShell({
                 to="/settings"
                 aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
                 className={cn(
-                  'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[12.5px] transition-colors duration-[var(--m-in)] no-underline',
+                  'flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-[length:var(--text-sm)] transition-colors duration-[var(--m-in)] no-underline',
                   collapsed && 'w-9 justify-center px-0',
                   pathname.startsWith('/settings')
                     ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
@@ -279,7 +320,7 @@ export default function AppShell({
                 )}
               >
                 <Settings
-                  className={cn('h-3.5 w-3.5 shrink-0', pathname.startsWith('/settings') && 'text-[var(--accent-ink)]')}
+                  className={cn('h-4 w-4 shrink-0', pathname.startsWith('/settings') && 'text-[var(--accent-ink)]')}
                 />
                 {!collapsed && <span className="truncate">设置</span>}
               </Link>
@@ -289,14 +330,14 @@ export default function AppShell({
 
         {/* Main Column */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Compact Top Bar for narrow viewports (< lg) */}
-          <header className="flex shrink-0 flex-col border-b border-[var(--line)] bg-[var(--surface)] lg:hidden">
-            <div className="flex h-11 items-center justify-between gap-2 px-3">
+          {/* Compact Top Bar for Mobile / Tablet (< lg) */}
+          <header className="flex shrink-0 flex-col border-b border-[var(--line)] bg-[var(--surface)] pt-[env(safe-area-inset-top)] lg:hidden">
+            <div className="flex h-12 items-center justify-between gap-2 px-4">
               <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold text-[var(--ink)] no-underline">
                 <span className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink)] text-[var(--bg)]">
                   <Code2 className="h-3.5 w-3.5" />
                 </span>
-                <span className="text-[14px] tracking-[-0.02em]">{config.brandName}</span>
+                <span className="text-[length:var(--text-base)] tracking-[-0.02em]">{config.brandName}</span>
               </Link>
 
               <div className="flex items-center gap-1">
@@ -305,9 +346,9 @@ export default function AppShell({
                     type="button"
                     aria-label="打开命令面板"
                     onClick={() => setPaletteOpen(true)}
-                    className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                   >
-                    <Search className="h-3.5 w-3.5" />
+                    <Search className="h-4 w-4" />
                   </button>
                 )}
                 {captureEnabled && (
@@ -315,16 +356,16 @@ export default function AppShell({
                     type="button"
                     aria-label="快速新建"
                     onClick={() => setCaptureOpen(true)}
-                    className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-4 w-4" />
                   </button>
                 )}
                 <button
                   type="button"
                   aria-label="切换主题模式"
                   onClick={cycleTheme}
-                  className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   {themeIcon}
                 </button>
@@ -332,16 +373,19 @@ export default function AppShell({
                   to="/settings"
                   aria-label="设置"
                   className={cn(
-                    'flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--surface-2)]',
+                    'flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] hover:bg-[var(--surface-2)]',
                     pathname.startsWith('/settings') ? 'bg-[var(--surface-2)] text-[var(--ink)]' : 'text-[var(--muted)]',
                   )}
                 >
-                  <Settings className="h-3.5 w-3.5" />
+                  <Settings className="h-4 w-4" />
                 </Link>
               </div>
             </div>
 
-            <nav aria-label="移动端主导航" className="flex items-center gap-1 overflow-x-auto px-3 pb-2 whitespace-nowrap">
+            <nav
+              aria-label="移动端主导航"
+              className="fc-no-scrollbar flex items-center gap-1 overflow-x-auto px-4 pb-2 whitespace-nowrap"
+            >
               {navModules.map((mod) => {
                 const route = mod.route ?? '/overview'
                 const active = isModuleRouteActive(mod.id, route, pathname)
@@ -351,7 +395,7 @@ export default function AppShell({
                     to={getModuleHref(mod.id, route)}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-[12.5px] transition-colors duration-[var(--m-in)] no-underline',
+                      'inline-flex h-8 shrink-0 items-center rounded-[var(--radius-sm)] px-3 text-[length:var(--text-xs)] transition-colors duration-[var(--m-in)] no-underline',
                       active ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]' : 'text-[var(--muted)] hover:text-[var(--ink)]',
                     )}
                   >
@@ -367,13 +411,13 @@ export default function AppShell({
               'min-w-0 flex-1',
               flush
                 ? 'flex flex-col overflow-hidden'
-                : 'fc-shell-main overflow-y-auto bg-[var(--surface)] lg:my-2 lg:mr-2 lg:rounded-[12px] lg:border lg:border-[var(--line)]',
+                : 'fc-shell-main overflow-y-auto bg-[var(--surface)] lg:my-2 lg:mr-2 lg:rounded-[var(--radius-xl)] lg:border lg:border-[var(--line)]',
             )}
           >
             {flush ? (
               children
             ) : (
-              <div className="fc-page-enter mx-auto w-full max-w-[1080px]">{children}</div>
+              <div className={cn('fc-page-enter', narrow ? 'fc-grid-narrow' : 'fc-grid-wide')}>{children}</div>
             )}
           </main>
         </div>

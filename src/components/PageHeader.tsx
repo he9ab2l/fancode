@@ -21,10 +21,10 @@ export default function PageHeader({
         className,
       )}
     >
-      <div className={cn('flex flex-wrap items-end justify-between gap-3', tabs && 'pb-3.5')}>
+      <div className={cn('flex flex-wrap items-end justify-between gap-3', tabs && 'pb-3')}>
         <div className="min-w-0">
-          <h1 className="text-[21px] font-semibold leading-[1.2] tracking-[-0.025em] text-[var(--ink)]">{title}</h1>
-          {description && <p className="mt-1 text-[13px] text-[var(--muted)]">{description}</p>}
+          <h1 className="text-[length:var(--text-lg)] font-semibold leading-7 tracking-[-0.025em] text-[var(--ink)]">{title}</h1>
+          {description && <p className="mt-1 text-[length:var(--text-sm)] leading-5 text-[var(--muted)]">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

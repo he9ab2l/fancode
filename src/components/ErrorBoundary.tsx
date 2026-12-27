@@ -50,8 +50,8 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
           className="flex h-full min-h-[160px] flex-col items-center justify-center gap-3 p-5 text-center"
         >
           <div className="space-y-1">
-            <p className="text-[13.5px] font-medium text-[var(--ink)]">{title}</p>
-            <p className="max-w-xs text-[12px] text-[var(--muted)]">{this.state.message || description}</p>
+            <p className="text-[length:var(--text-base)] font-medium text-[var(--ink)]">{title}</p>
+            <p className="max-w-xs text-[length:var(--text-xs)] text-[var(--muted)]">{this.state.message || description}</p>
           </div>
           <Button size="sm" variant="outline" onClick={this.handleReset}>
             <RotateCcw className="h-3.5 w-3.5" />
@@ -68,10 +68,10 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
       >
         <div className="w-full max-w-md space-y-5">
           <div className="space-y-2">
-            <h1 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{title}</h1>
-            <p className="text-[13.5px] leading-relaxed text-[var(--muted)]">{description}</p>
+            <h1 className="text-[length:var(--text-xl)] font-semibold tracking-[-0.02em] text-[var(--ink)]">{title}</h1>
+            <p className="text-[length:var(--text-base)] leading-relaxed text-[var(--muted)]">{description}</p>
             {this.state.message && (
-              <pre className="mt-3 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left font-mono text-[11.5px] text-[var(--bad)]">
+              <pre className="mt-3 overflow-x-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left font-mono text-[length:var(--text-xs)] text-[var(--bad)]">
                 {this.state.message}
               </pre>
             )}

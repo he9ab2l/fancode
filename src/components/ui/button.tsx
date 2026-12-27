@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'bg-[var(--accent)] text-[var(--on-accent)] border border-transparent hover:opacity-92 shadow-[var(--shadow-xs)]',
+          'bg-[var(--accent)] text-[var(--on-accent)] border border-transparent hover:opacity-92 shadow-[var(--shadow-raised)]',
         secondary:
           'bg-[var(--surface-2)] text-[var(--ink)] border border-[var(--line)] hover:bg-[var(--surface-3)] hover:border-[var(--line-2)]',
         outline:
@@ -21,9 +21,10 @@ const buttonVariants = cva(
           'bg-[var(--bad-soft)] text-[var(--bad)] border border-transparent hover:bg-[var(--bad)] hover:text-white',
       },
       size: {
-        xs: 'h-7 px-2 text-[12px] rounded-[var(--radius-sm)]',
-        sm: 'h-8 px-2.5 text-[12.5px] rounded-[var(--radius-md)]',
-        md: 'h-9 px-3.5 text-[13px] rounded-[var(--radius-md)]',
+        xs: 'h-7 px-2 text-[length:var(--text-xs)] rounded-[var(--radius-sm)]',
+        sm: 'h-8 px-3 text-[length:var(--text-sm)] rounded-[var(--radius-md)]',
+        md: 'h-9 px-4 text-[length:var(--text-sm)] rounded-[var(--radius-md)]',
+        lg: 'h-10 px-4 text-[length:var(--text-base)] rounded-[var(--radius-md)]',
         icon: 'h-8 w-8 rounded-[var(--radius-md)] p-0',
         'icon-sm': 'h-7 w-7 rounded-[var(--radius-sm)] p-0',
       },

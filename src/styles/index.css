@@ -1,98 +1,169 @@
 @import "tailwindcss";
+@source not "../../DESIGN.md";
+@source not "../../.agents";
+@source not "../../docs";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
   color-scheme: light;
 
-  /* Neutral surface & ink scale (WCAG AA contrast calibrated) */
-  --bg: #f6f6f7;
-  --surface: #ffffff;
-  --surface-2: #f1f2f4;
-  --surface-3: #e7e8ec;
+  /* ==========================================================================
+   * Atlassian Design System (ADS) Unified Design Tokens — Light Theme
+   * Reference: DESIGN.md (single source of truth for all surfaces, spacing,
+   * typography, radii, elevation, z-index, and motion)
+   * ========================================================================== */
 
-  --ink: #0f1012;
-  --ink-2: #3b3d44;
-  --muted: #666872;
-  --faint: #8e909b;
+  /* 1. 4-Tier Flat Elevation Surfaces */
+  --surface-sunken: #f5f6f8;
+  --surface-default: #ffffff;
+  --surface-raised: #f0f1f4;
+  --surface-overlay: #ffffff;
 
-  --line: rgba(15, 16, 18, 0.08);
-  --line-2: rgba(15, 16, 18, 0.15);
+  /* Semantic surface aliases (consumed across components) */
+  --bg: var(--surface-sunken);
+  --surface: var(--surface-default);
+  --surface-2: var(--surface-raised);
+  --surface-3: #e4e6eb;
 
-  /* Configurable accent tokens (synchronized by src/core/config.ts) */
-  --accent: #10a37f;
-  --accent-ink: #0b7a5f;
+  /* 2. Neutral Ink Scale (WCAG AA/AAA calibrated on #ffffff) */
+  --ink: #101216;
+  --ink-2: #3a3d46;
+  --muted: #5c606d;
+  --faint: #6d717e;
+
+  --line: rgba(16, 18, 22, 0.09);
+  --line-2: rgba(16, 18, 22, 0.16);
+
+  /* 3. Configurable Accent Tokens (WCAG AA derived by src/core/config.ts & index.html) */
+  --accent: #0e8064;
+  --accent-ink: #0e8064;
   --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
   --on-accent: #ffffff;
 
-  /* Semantic status tokens (used strictly for real status) */
+  /* 4. Semantic Status Tokens (WCAG AA >= 4.5:1 on #ffffff) */
   --ok: #15803d;
   --ok-soft: rgba(21, 128, 61, 0.1);
-  --warn: #b45309;
-  --warn-soft: rgba(180, 83, 9, 0.11);
-  --bad: #dc2626;
-  --bad-soft: rgba(220, 38, 38, 0.1);
+  --warn: #a15206;
+  --warn-soft: rgba(161, 82, 6, 0.11);
+  --bad: #cf222e;
+  --bad-soft: rgba(207, 34, 46, 0.1);
   --info: #1d4ed8;
   --info-soft: rgba(29, 78, 216, 0.1);
 
-  /* Crisp, minimal elevation (no heavy glow or glass) */
-  --shadow-xs: 0 1px 2px rgba(15, 16, 18, 0.05);
-  --shadow-md: 0 8px 24px -6px rgba(15, 16, 18, 0.1), 0 2px 6px -2px rgba(15, 16, 18, 0.05);
+  /* 5. Minimal Elevation Shadows (ADS: only raised & overlay cast shadows) */
+  --shadow-raised: 0 1px 2px rgba(16, 18, 22, 0.06), 0 0 1px rgba(16, 18, 22, 0.08);
+  --shadow-overlay: 0 8px 24px -4px rgba(16, 18, 22, 0.12), 0 2px 6px -1px rgba(16, 18, 22, 0.06);
+  --shadow-xs: var(--shadow-raised);
+  --shadow-md: var(--shadow-overlay);
 
-  /* Configurable geometry & density tokens */
-  --radius-lg: 10px;
-  --radius-md: 7px;
-  --radius-sm: 5px;
-  --density-pad: 14px;
-  --density-gap: 12px;
-  --density-section-gap: 24px;
-  --density-row-py: 9px;
-  --density-shell-px: 24px;
-  --density-shell-py: 20px;
+  /* 6. Z-Index Stack (ADS Elevation Order) */
+  --z-sticky: 100;
+  --z-nav: 200;
+  --z-popover: 400;
+  --z-backdrop: 500;
+  --z-modal: 510;
+  --z-tooltip: 800;
 
-  /* Typography tokens (Cuvii precision workbench scale) */
+  /* 7. Spacing Scale (ADS 8px Base Unit / 4px Sub-Grid) */
+  --space-0: 0px;
+  --space-025: 2px;
+  --space-050: 4px;
+  --space-075: 6px;
+  --space-100: 8px;
+  --space-150: 12px;
+  --space-200: 16px;
+  --space-250: 20px;
+  --space-300: 24px;
+  --space-400: 32px;
+  --space-500: 40px;
+  --space-600: 48px;
+  --space-800: 64px;
+  --space-1000: 80px;
+
+  /* 8. Standardized Control Heights (Strict 4px Step Ladder) */
+  --control-xs: 28px;
+  --control-sm: 32px;
+  --control-md: 36px;
+  --control-lg: 40px;
+
+  /* 9. Radius Scale (Balanced = ADS Default: 2/4/6/8/12/9999px) */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* 10. Density Tokens (Default: compact) */
+  --density-pad: var(--space-150);
+  --density-gap: var(--space-150);
+  --density-section-gap: var(--space-300);
+  --density-row-py: var(--space-100);
+  --density-shell-px: var(--space-300);
+  --density-shell-py: var(--space-250);
+
+  /* 11. Typography Scale (Inter Variable + JetBrains Mono, 4px Line-Height Grid) */
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-weight-body: 430;
-  --ui-text-base: 13.5px;
+  --text-micro: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-display: clamp(2rem, 3.8vw, 2.75rem);
+  --ui-text-base: var(--text-sm);
   --code-size: 13px;
   --code-lh: 1.6;
 
-  /* Calibrated motion tokens (taste-skill: crisp ease-out, faster close than open) */
+  /* 12. Grid Max-Width Tokens (ADS Fixed-wide / Fixed-narrow) */
+  --grid-wide: 1232px;
+  --grid-narrow: 800px;
+
+  /* 13. Motion Tokens (Explicit properties only, close faster than open) */
   --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: var(--m-ease);
   --m-press: 100ms;
-  --m-in: 130ms;
-  --m-out: 150ms;
+  --m-in: 120ms;
+  --m-out: 140ms;
   --m-state: 180ms;
   --m-close: 120ms;
-  --m-sheet: 220ms;
+  --m-sheet: 200ms;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #09090b;
-  --surface: #111114;
-  --surface-2: #18181d;
-  --surface-3: #222229;
+  /* Dark Elevation: higher elevation = progressively lighter surface */
+  --surface-sunken: #0b0c0e;
+  --surface-default: #121316;
+  --surface-raised: #1a1b20;
+  --surface-overlay: #1f2128;
 
-  --ink: #f4f4f6;
-  --ink-2: #d2d3da;
-  --muted: #9a9ba6;
-  --faint: #6c6d78;
+  --bg: var(--surface-sunken);
+  --surface: var(--surface-default);
+  --surface-2: var(--surface-raised);
+  --surface-3: #262830;
 
-  --line: rgba(255, 255, 255, 0.085);
+  --ink: #f2f3f6;
+  --ink-2: #d2d4dc;
+  --muted: #9ca0ad;
+  --faint: #8b8f9c;
+
+  --line: rgba(255, 255, 255, 0.09);
   --line-2: rgba(255, 255, 255, 0.16);
 
   --accent: #10a37f;
   --accent-ink: #34d399;
   --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
-  --on-accent: #ffffff;
+  --on-accent: #09090b;
 
   --ok: #22c55e;
-  --ok-soft: rgba(34, 197, 94, 0.13);
+  --ok-soft: rgba(34, 197, 94, 0.14);
   --warn: #f59e0b;
   --warn-soft: rgba(245, 158, 11, 0.14);
   --bad: #f87171;
@@ -100,46 +171,54 @@
   --info: #60a5fa;
   --info-soft: rgba(96, 165, 250, 0.14);
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 12px 28px -6px rgba(0, 0, 0, 0.45), 0 2px 8px -2px rgba(0, 0, 0, 0.3);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 1px rgba(0, 0, 0, 0.4);
+  --shadow-overlay: 0 12px 28px -4px rgba(0, 0, 0, 0.5), 0 2px 8px -1px rgba(0, 0, 0, 0.35);
+  --shadow-xs: var(--shadow-raised);
+  --shadow-md: var(--shadow-overlay);
 }
 
 [data-radius='sharp'] {
-  --radius-lg: 6px;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
   --radius-md: 4px;
-  --radius-sm: 3px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
 }
 
 [data-radius='balanced'] {
-  --radius-lg: 10px;
-  --radius-md: 7px;
-  --radius-sm: 5px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
 [data-radius='soft'] {
-  --radius-lg: 14px;
-  --radius-md: 10px;
-  --radius-sm: 7px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 }
 
 [data-density='compact'] {
-  --density-pad: 12px;
-  --density-gap: 10px;
-  --density-section-gap: 24px;
-  --density-row-py: 8px;
-  --density-shell-px: 24px;
-  --density-shell-py: 20px;
-  --ui-text-base: 13.5px;
+  --density-pad: var(--space-150);
+  --density-gap: var(--space-150);
+  --density-section-gap: var(--space-300);
+  --density-row-py: var(--space-100);
+  --density-shell-px: var(--space-300);
+  --density-shell-py: var(--space-250);
+  --ui-text-base: var(--text-sm);
 }
 
 [data-density='comfortable'] {
-  --density-pad: 18px;
-  --density-gap: 16px;
-  --density-section-gap: 32px;
-  --density-row-py: 12px;
-  --density-shell-px: 32px;
-  --density-shell-py: 28px;
-  --ui-text-base: 14px;
+  --density-pad: var(--space-200);
+  --density-gap: var(--space-200);
+  --density-section-gap: var(--space-400);
+  --density-row-py: var(--space-150);
+  --density-shell-px: var(--space-400);
+  --density-shell-py: var(--space-300);
+  --ui-text-base: var(--text-base);
 }
 
 @layer base {
@@ -163,7 +242,7 @@
     font-family: var(--font-sans);
     font-size: var(--ui-text-base);
     font-weight: var(--font-weight-body);
-    line-height: 1.58;
+    line-height: 1.54;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -204,15 +283,27 @@ html.theme-switching *::after {
   transition: none !important;
 }
 
-/* Density-aware layout utilities */
+/* Layout & Density Grid Utilities (ADS Fixed-wide / Fixed-narrow) */
 .fc-shell-main {
   padding: var(--density-shell-py) var(--density-shell-px);
 }
 
 @media (max-width: 639px) {
   .fc-shell-main {
-    padding: 16px;
+    padding: var(--space-200);
   }
+}
+
+.fc-grid-wide {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--grid-wide);
+}
+
+.fc-grid-narrow {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--grid-narrow);
 }
 
 .fc-section-stack {
@@ -270,7 +361,7 @@ html.theme-switching *::after {
 @keyframes fc-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-3px) scale(0.98);
+    transform: translateY(-4px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -348,16 +439,16 @@ html.theme-switching *::after {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--line-2);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
 }
 
-/* Markdown & KaTeX prose (Cuvii measure, proximity & optical code sizing) */
+/* Markdown & KaTeX prose (ADS body + CJK optimal measure) */
 .fc-prose {
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.7;
   max-width: min(65ch, 42ic);
   overflow-wrap: anywhere;
@@ -370,28 +461,28 @@ html.theme-switching *::after {
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.3;
-  margin: 1.45em 0 0.45em;
+  margin: 1.5em 0 0.5em;
 }
 .fc-prose > :first-child {
   margin-top: 0;
 }
 .fc-prose h1 {
-  font-size: 1.2rem;
+  font-size: var(--text-lg);
 }
 .fc-prose h2 {
-  font-size: 1.05rem;
+  font-size: var(--text-md);
 }
 .fc-prose h3,
 .fc-prose h4 {
-  font-size: 0.94rem;
+  font-size: var(--text-base);
 }
 .fc-prose p {
-  margin: 0.55em 0;
+  margin: 0.5em 0;
 }
 .fc-prose ul,
 .fc-prose ol {
   margin: 0.5em 0;
-  padding-left: 1.35em;
+  padding-left: 1.5em;
 }
 .fc-prose li {
   margin: 0.25em 0;
@@ -402,13 +493,13 @@ html.theme-switching *::after {
   font-size: 0.86em;
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   padding: 0.1em 0.35em;
 }
 .fc-prose pre {
-  margin: 0.8em 0;
-  padding: 11px 14px;
-  background: var(--surface-2);
+  margin: var(--space-150) 0;
+  padding: var(--space-150) var(--space-200);
+  background: var(--surface-sunken);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   overflow-x: auto;
@@ -418,24 +509,24 @@ html.theme-switching *::after {
   background: transparent;
   border: 0;
   padding: 0;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
 }
 .fc-prose blockquote {
-  margin: 0.75em 0;
-  padding-left: 12px;
+  margin: var(--space-150) 0;
+  padding-left: var(--space-150);
   border-left: 2px solid var(--line-2);
   color: var(--muted);
 }
 .fc-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 0.8em 0;
-  font-size: 12.5px;
+  margin: var(--space-150) 0;
+  font-size: var(--text-xs);
 }
 .fc-prose th,
 .fc-prose td {
   border: 1px solid var(--line);
-  padding: 7px 10px;
+  padding: var(--space-100) var(--space-150);
   text-align: left;
 }
 .fc-prose th {
@@ -456,7 +547,7 @@ html.theme-switching *::after {
   width: 8px;
   height: 8px;
   transform: translate(-50%, -50%);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--bad);
 }
 .fc-bp-glyph.is-disabled::after {
@@ -480,8 +571,8 @@ html.theme-switching *::after {
   width: 0;
   height: 0;
   transform: translate(-40%, -50%);
-  border-top: 4.5px solid transparent;
-  border-bottom: 4.5px solid transparent;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
   border-left: 7px solid var(--warn);
 }
 
@@ -490,4 +581,13 @@ html.theme-switching *::after {
   --color-primary: var(--accent);
   --color-primary-darker: var(--accent-ink);
   font-family: var(--font-sans);
+}
+
+/* Clean horizontal scroll strip without clunky mobile scrollbars */
+.fc-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.fc-no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

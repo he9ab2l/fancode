@@ -49,8 +49,8 @@ test('落地页可渲染并展示交互式题目预览', async () => {
 
 test('概览可渲染', async () => {
   const view = await renderAt('/overview')
-  await waitForText(view.host, '概览')
-  expect(view.host.textContent).toContain('学习计划')
+  await waitForText(view.host, '学习计划')
+  expect(view.host.textContent).toContain('概览')
   view.cleanup()
 })
 
@@ -66,7 +66,7 @@ test('工作空间列表与编码台可渲染', async () => {
   ws.cleanup()
 })
 
-test('题库、题单与批量管理页可正常渲染', async () => {
+test('题库、题单与批量管理页可正常渲染，并支持路由驱动切换 Tab', async () => {
   const problems = await renderAt('/problems')
   await waitForText(problems.host, '新建题目')
   expect(problems.host.textContent).toContain('题面描述')
@@ -74,6 +74,14 @@ test('题库、题单与批量管理页可正常渲染', async () => {
 
   const lists = await renderAt('/lists')
   await waitForText(lists.host, '新建题单')
+  const manageTab = Array.from(lists.host.querySelectorAll('button[role="tab"]')).find((el) =>
+    el.textContent?.includes('批量管理'),
+  ) as HTMLButtonElement | undefined
+  expect(manageTab).toBeTruthy()
+  await act(async () => {
+    manageTab?.click()
+  })
+  await waitForText(lists.host, '应用状态')
   lists.cleanup()
 
   const batch = await renderAt('/manage')
