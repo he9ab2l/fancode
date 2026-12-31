@@ -15,7 +15,7 @@ import {
 import { cn } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
-import { LANGUAGE_META, type IdeTab, type LanguageId } from '../../types/ide'
+import { LANGUAGE_META, isTabRunnable, type IdeTab, type LanguageId } from '../../types/ide'
 
 const CODE_LANGUAGES: LanguageId[] = [
   'cpp',
@@ -159,7 +159,7 @@ export const WincTabBar = memo(function WincTabBar() {
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null
-  const isCodeLike = activeTab?.kind === 'file' || activeTab?.kind === 'problem'
+  const isRunnable = isTabRunnable(activeTab, files, problems)
 
   const activeProblem =
     activeTab?.kind === 'problem' ? problems.find((p) => p.id === activeTab.refId) : null
@@ -258,7 +258,7 @@ export const WincTabBar = memo(function WincTabBar() {
           </span>
         )}
 
-        {isCodeLike && (
+        {isRunnable && (
           <button
             type="button"
             disabled={running}
@@ -266,7 +266,7 @@ export const WincTabBar = memo(function WincTabBar() {
             title="运行代码 (⌘↵)"
             className="flex h-[24px] items-center gap-1 rounded-[6px] bg-[var(--accent-fill)] px-2.5 text-[12px] font-medium text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
-            <Play className="h-3 w-3 fill-current" />
+            <Play className="h-3 w-3 shrink-0 fill-current" />
             <span>{running ? '运行中' : '运行'}</span>
           </button>
         )}

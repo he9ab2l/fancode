@@ -5,6 +5,8 @@ export interface ExecuteSourceFile {
   content: string
 }
 
+export type ExecuteRunMode = 'cases' | 'stdin'
+
 export interface ExecuteRequest {
   problemId: string
   code: string
@@ -18,6 +20,7 @@ export interface ExecuteRequest {
   stdin?: string
   cases: TestCaseItem[]
   singleCaseId?: string
+  runMode?: ExecuteRunMode
 }
 
 export interface CaseExecutionResult {
@@ -32,6 +35,9 @@ export interface ExecuteResponse {
   mode: 'api-server' | 'local-preview'
   verified: boolean
   compileOk: boolean
+  runOk?: boolean
+  timedOut?: boolean
+  exitCode?: number
   compileCommand: string
   diagnostics: SyntaxDiagnostic[]
   stdout: string

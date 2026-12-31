@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 // @ts-expect-error ESM server modules are plain JS
 import { createFancodeServer } from './index.mjs'
 // @ts-expect-error ESM server modules are plain JS
-import { executeCppRequest, probeEnvironment, sanitizeRelativePath } from './runner.mjs'
+import { executeCppRequest, executeRequest, probeEnvironment, sanitizeRelativePath } from './runner.mjs'
 
 describe('本地 C/C++ 编译运行服务（F1 & F2）', () => {
   it('probeEnvironment 能探测到本机 g++ / clang++', async () => {
@@ -129,7 +129,81 @@ describe('本地 C/C++ 编译运行服务（F1 & F2）', () => {
       cases: [],
     })
     expect(tleRes.compileOk).toBe(true)
+    expect(tleRes.runOk).toBe(false)
+    expect(tleRes.timedOut).toBe(true)
     expect(tleRes.stderr).toContain('超时')
+  })
+
+  it('runMode 为 stdin 时即使存在测试用例也仅使用自定义 stdin 执行一次，并返回 runOk/exitCode', async () => {
+    const code = [
+      '#include <iostream>',
+      '#include <string>',
+      'int main() {',
+      '  std::string a, b;',
+      '  std::getline(std::cin, a);',
+      '  std::getline(std::cin, b);',
+      '  std::cout << a << "|" << b;',
+      '  return 0;',
+      '}',
+    ].join('\n')
+
+    const res = await executeCppRequest({
+      problemId: 'test-stdin-mode',
+      code,
+      language: 'C++20',
+      compiler: 'GCC 14',
+      flags: '-O2',
+      timeLimitMs: 1500,
+      memLimitMb: 256,
+      runMode: 'stdin',
+      stdin: 'line-one\nline-two\n',
+      cases: [{ id: 'c1', label: '样例 1', input: 'ignored\n', expect: 'ignored' }],
+    })
+
+    expect(res.compileOk).toBe(true)
+    expect(res.runOk).toBe(true)
+    expect(res.timedOut).toBe(false)
+    expect(res.exitCode).toBe(0)
+    expect(res.total).toBe(0)
+    expect(res.caseResults).toEqual([])
+    expect(res.stdout).toBe('line-one|line-two')
+
+    const pyStdinRes = await executeRequest({
+      problemId: 'test-py-stdin',
+      code: 'import sys\nprint("echo:" + sys.stdin.read().strip())\n',
+      language: 'python',
+      entryFile: 'main.py',
+      timeLimitMs: 1500,
+      memLimitMb: 256,
+      runMode: 'stdin',
+      stdin: 'custom-py',
+      cases: [{ id: 'c1', label: '样例 1', input: 'case-input', expect: 'echo:case-input' }],
+    })
+    expect(pyStdinRes.compileOk).toBe(true)
+    expect(pyStdinRes.runOk).toBe(true)
+    expect(pyStdinRes.total).toBe(0)
+    expect(pyStdinRes.stdout.trim()).toBe('echo:custom-py')
+  })
+
+  it('单文件运行期非零退出返回 compileOk: true、runOk: false、timedOut: false 与具体 exitCode', async () => {
+    const res = await executeCppRequest({
+      problemId: 'test-re',
+      code: '#include <iostream>\nint main() { std::cerr << "boom\\n"; return 42; }\n',
+      language: 'C++20',
+      compiler: 'GCC 14',
+      flags: '-O0',
+      timeLimitMs: 1500,
+      memLimitMb: 256,
+      runMode: 'stdin',
+      stdin: '',
+      cases: [],
+    })
+
+    expect(res.compileOk).toBe(true)
+    expect(res.runOk).toBe(false)
+    expect(res.timedOut).toBe(false)
+    expect(res.exitCode).toBe(42)
+    expect(res.stderr).toContain('boom')
   })
 })
 

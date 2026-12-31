@@ -3,7 +3,7 @@ import { Code2, FilePlus2, ListChecks, RotateCcw, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
-import type { IdeTab } from '../../types/ide'
+import { isTabRunnable, type IdeTab } from '../../types/ide'
 import { AiDrawer } from './AiDrawer'
 import { CommandPaletteModal } from './CommandPaletteModal'
 import { NewProblemModal } from './NewProblemModal'
@@ -119,7 +119,7 @@ export function WincWorkbench() {
         if (e.key === 'Enter') {
           if (anyModalOpen || e.defaultPrevented || ide.running) return
           const active = ide.openTabs.find((t) => t.id === ide.activeTabId)
-          if (active && (active.kind === 'file' || active.kind === 'problem')) {
+          if (isTabRunnable(active, ide.files, ide.problems)) {
             e.preventDefault()
             void ide.runActiveCode()
           }
