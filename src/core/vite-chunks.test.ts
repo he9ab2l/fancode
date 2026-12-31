@@ -32,6 +32,13 @@ describe('vite manualChunks 分包规则', () => {
     expect(resolveManualChunk('/app/fancode/node_modules/@floating-ui/react-dom/dist/index.mjs')).toBeUndefined()
     expect(resolveManualChunk('/app/fancode/node_modules/zustand/esm/react.mjs')).toBeUndefined()
     expect(resolveManualChunk('/app/fancode/node_modules/zustand/esm/react/shallow.mjs')).toBeUndefined()
+    expect(resolveManualChunk('/app/fancode/node_modules/jotai/esm/react.mjs')).toBeUndefined()
+    expect(resolveManualChunk('/app/fancode/node_modules/jotai/esm/react/utils.mjs')).toBeUndefined()
     expect(resolveManualChunk('/app/fancode/src/react/helper.ts')).toBeUndefined()
+  })
+
+  it('将 Vite 共享 preload-helper 归入常驻 react 分包，避免被 Rollup 放进懒加载 monaco 分包', async () => {
+    const resolveManualChunk = await getResolveManualChunk()
+    expect(resolveManualChunk('\0vite/preload-helper.js')).toBe('react')
   })
 })

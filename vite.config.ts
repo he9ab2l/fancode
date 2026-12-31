@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 export function resolveManualChunk(id: string): string | undefined {
   const normalizedId = id.replace(/\\/g, '/')
+  if (normalizedId.includes('vite/preload-helper')) return 'react'
   if (!normalizedId.includes('/node_modules/')) return
   if (
     normalizedId.includes('/node_modules/monaco-editor/') ||
