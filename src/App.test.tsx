@@ -247,6 +247,112 @@ describe('Winc IDE Workbench', () => {
     expect(useIdeStore.getState().cloudSyncState).toBe('local')
   })
 
+  it('命令面板提供完整 ARIA combobox、listbox、option 与空状态 status 语义', async () => {
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    act(() => {
+      useIdeStore.getState().setPaletteOpen(true)
+    })
+
+    const combobox = container.querySelector('input[role="combobox"]') as HTMLInputElement | null
+    expect(combobox).not.toBeNull()
+    expect(combobox!.getAttribute('aria-autocomplete')).toBe('list')
+    expect(combobox!.getAttribute('aria-expanded')).toBe('true')
+
+    const listboxId = combobox!.getAttribute('aria-controls')
+    expect(listboxId).toBeTruthy()
+    const listbox = document.getElementById(listboxId!)
+    expect(listbox).not.toBeNull()
+    expect(listbox!.getAttribute('role')).toBe('listbox')
+    expect(listbox!.getAttribute('aria-label')).toBe('命令结果')
+
+    const options = Array.from(listbox!.querySelectorAll<HTMLButtonElement>('[role="option"]'))
+    expect(options.length).toBeGreaterThan(1)
+    for (const opt of options) {
+      expect(opt.id).toBeTruthy()
+      expect(opt.tabIndex).toBe(-1)
+    }
+
+    // Initial selection points to first option
+    expect(combobox!.getAttribute('aria-activedescendant')).toBe(options[0].id)
+    expect(options[0].getAttribute('aria-selected')).toBe('true')
+    expect(options[1].getAttribute('aria-selected')).toBe('false')
+
+    // Decorative icons inside palette dialog are hidden from assistive tech
+    const dialog = container.querySelector('[role="dialog"]')!
+    const svgs = Array.from(dialog.querySelectorAll('svg'))
+    expect(svgs.length).toBeGreaterThan(0)
+    for (const svg of svgs) {
+      expect(svg.getAttribute('aria-hidden')).toBe('true')
+    }
+
+    // ArrowDown moves active descendant and aria-selected to second option
+    act(() => {
+      combobox!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(combobox!.getAttribute('aria-activedescendant')).toBe(options[1].id)
+    expect(options[0].getAttribute('aria-selected')).toBe('false')
+    expect(options[1].getAttribute('aria-selected')).toBe('true')
+
+    // ArrowUp moves back to first option
+    act(() => {
+      combobox!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(combobox!.getAttribute('aria-activedescendant')).toBe(options[0].id)
+    expect(options[0].getAttribute('aria-selected')).toBe('true')
+    expect(options[1].getAttribute('aria-selected')).toBe('false')
+
+    // IME composition should not change selection
+    const composingDown = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingDown, 'isComposing', { value: true })
+    act(() => {
+      combobox!.dispatchEvent(composingDown)
+    })
+    expect(combobox!.getAttribute('aria-activedescendant')).toBe(options[0].id)
+
+    // Filtering to no matches exposes role="status", clears aria-activedescendant, and guards ArrowDown
+    const setInputValue = (value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      act(() => {
+        setter.call(combobox, value)
+        combobox!.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    setInputValue('___nonexistent_command_xyz___')
+    expect(combobox!.getAttribute('aria-expanded')).toBe('false')
+    expect(combobox!.hasAttribute('aria-activedescendant')).toBe(false)
+    const status = listbox!.querySelector('[role="status"]')
+    expect(status).not.toBeNull()
+    expect(status!.getAttribute('aria-live')).toBe('polite')
+    expect(status!.textContent).toContain('无匹配结果')
+
+    // Pressing ArrowDown on empty results must not corrupt selectedIdx to -1
+    act(() => {
+      combobox!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(combobox!.hasAttribute('aria-activedescendant')).toBe(false)
+
+    // Clearing query restores selection cleanly on the first option
+    setInputValue('')
+    const restoredOptions = Array.from(listbox!.querySelectorAll<HTMLButtonElement>('[role="option"]'))
+    expect(combobox!.getAttribute('aria-expanded')).toBe('true')
+    expect(combobox!.getAttribute('aria-activedescendant')).toBe(restoredOptions[0].id)
+    expect(restoredOptions[0].getAttribute('aria-selected')).toBe('true')
+  })
+
   it('统计热力图提供无障碍标签、单 Tab 焦点漫游、键盘导航与可见状态读数', async () => {
     useIdeStore.getState().openTab('stats', 'stats')
     await act(async () => {

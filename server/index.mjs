@@ -3,7 +3,9 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { isIP } from 'node:net'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
+import { createGzip } from 'node:zlib'
 import { executeRequest, probeEnvironment } from './runner.mjs'
 import { createWorkspaceStorage } from './storage.mjs'
 
@@ -103,10 +105,42 @@ function buildCorsHeaders(origin, allowedOrigins) {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
+    'Access-Control-Expose-Headers': 'ETag',
     'Access-Control-Max-Age': '600',
-    Vary: 'Origin',
+    Vary: 'Origin, Accept-Encoding',
   }
+}
+
+function stripWeakPrefix(etag) {
+  const trimmed = etag.trim()
+  return trimmed.startsWith('W/') || trimmed.startsWith('w/') ? trimmed.slice(2).trim() : trimmed
+}
+
+function matchesIfNoneMatch(ifNoneMatchHeader, currentEtag) {
+  if (typeof ifNoneMatchHeader !== 'string' || !ifNoneMatchHeader.trim() || !currentEtag) {
+    return false
+  }
+  const target = stripWeakPrefix(currentEtag)
+  return ifNoneMatchHeader.split(',').some((candidate) => {
+    const trimmed = candidate.trim()
+    return trimmed === '*' || stripWeakPrefix(trimmed) === target
+  })
+}
+
+function acceptsGzip(acceptEncodingHeader) {
+  if (typeof acceptEncodingHeader !== 'string' || !acceptEncodingHeader) {
+    return false
+  }
+  for (const part of acceptEncodingHeader.split(',')) {
+    const [rawEncoding, ...params] = part.trim().toLowerCase().split(';')
+    if (rawEncoding.trim() !== 'gzip') continue
+    const qParam = params.map((p) => p.trim()).find((p) => p.startsWith('q='))
+    if (!qParam) return true
+    const q = Number.parseFloat(qParam.slice(2))
+    if (!Number.isNaN(q) && q > 0) return true
+  }
+  return false
 }
 
 function sendJson(res, statusCode, payload, corsHeaders = {}) {
@@ -569,7 +603,7 @@ export function createFancodeServer(options = {}) {
   const apiToken = configuredToken || randomBytes(32).toString('hex')
   const allowedOrigins = resolveAllowedOrigins(options.allowedOrigins ?? process.env.FANCODE_ALLOWED_ORIGINS)
   const extraAllowedHosts = parseAllowedHosts(options.allowedHosts ?? process.env.FANCODE_ALLOWED_HOSTS)
-  const storage = createWorkspaceStorage(options.dataDir ?? process.env.FANCODE_DATA_DIR)
+  const storage = options.storage ?? createWorkspaceStorage(options.dataDir ?? process.env.FANCODE_DATA_DIR)
 
   const server = createServer(async (req, res) => {
     const addr = server.address()
@@ -627,8 +661,67 @@ export function createFancodeServer(options = {}) {
       }
 
       if (req.method === 'GET' && path === '/api/workspace') {
-        const record = await storage.load()
-        sendJson(res, 200, { ok: true, updatedAt: record?.updatedAt ?? null, snapshot: record?.snapshot ?? null }, corsHeaders)
+        const meta = await storage.getMetadata()
+        if (!meta) {
+          sendJson(
+            res,
+            200,
+            { ok: true, updatedAt: null, snapshot: null },
+            {
+              'Cache-Control': 'private, no-cache',
+              Vary: 'Origin, Accept-Encoding',
+              ...corsHeaders,
+            },
+          )
+          return
+        }
+
+        if (matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {
+          res.writeHead(304, {
+            'Cache-Control': 'private, no-cache',
+            ETag: meta.etag,
+            Vary: 'Origin, Accept-Encoding',
+            ...corsHeaders,
+          })
+          res.end()
+          return
+        }
+
+        const opened = await storage.openEnvelopeStream()
+        if (!opened) {
+          sendJson(
+            res,
+            200,
+            { ok: true, updatedAt: null, snapshot: null },
+            {
+              'Cache-Control': 'private, no-cache',
+              Vary: 'Origin, Accept-Encoding',
+              ...corsHeaders,
+            },
+          )
+          return
+        }
+
+        const useGzip = acceptsGzip(req.headers['accept-encoding'])
+        const responseHeaders = {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'private, no-cache',
+          ETag: opened.etag,
+          Vary: 'Origin, Accept-Encoding',
+          ...corsHeaders,
+        }
+        if (useGzip) {
+          responseHeaders['Content-Encoding'] = 'gzip'
+        } else if (typeof opened.size === 'number') {
+          responseHeaders['Content-Length'] = String(opened.size)
+        }
+
+        res.writeHead(200, responseHeaders)
+        if (useGzip) {
+          await pipeline(opened.stream, createGzip(), res)
+        } else {
+          await pipeline(opened.stream, res)
+        }
         return
       }
 
@@ -636,7 +729,8 @@ export function createFancodeServer(options = {}) {
         const body = await readJsonBody(req, MAX_WORKSPACE_BYTES)
         const snapshot = body && typeof body === 'object' && body.snapshot ? body.snapshot : body
         const saved = await storage.save(snapshot)
-        sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt }, corsHeaders)
+        const extraHeaders = saved.etag ? { ...corsHeaders, ETag: saved.etag } : corsHeaders
+        sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt }, extraHeaders)
         return
       }
 
@@ -649,13 +743,17 @@ export function createFancodeServer(options = {}) {
 
       sendJson(res, 404, { ok: false, error: `未知接口：${path}` }, corsHeaders)
     } catch (err) {
-      const status = typeof err?.statusCode === 'number' ? err.statusCode : 500
-      sendJson(
-        res,
-        status,
-        { ok: false, error: err instanceof Error ? err.message : '服务端异常' },
-        corsHeaders,
-      )
+      if (!res.headersSent) {
+        const status = typeof err?.statusCode === 'number' ? err.statusCode : 500
+        sendJson(
+          res,
+          status,
+          { ok: false, error: err instanceof Error ? err.message : '服务端异常' },
+          corsHeaders,
+        )
+      } else if (!res.writableEnded) {
+        res.destroy()
+      }
     }
   })
 
