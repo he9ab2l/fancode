@@ -1,6 +1,6 @@
 import { Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Edit3, Eye, Columns2, PanelLeft, RotateCcw } from 'lucide-react'
-import { cn } from '../../lib/utils'
+import { cn, getDisplayTitle, UNTITLED_NOTE_TITLE, UNTITLED_WHITEBOARD_TITLE } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import type { IdeTab, ProblemStatus, SyntaxDiagnostic } from '../../types/ide'
@@ -55,6 +55,7 @@ function getCardBackgroundColor(resolvedTheme: 'light' | 'dark'): string {
 
 const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId: string }) {
   const board = useIdeStore((s) => s.whiteboards.find((w) => w.id === boardId))
+  const renameWhiteboard = useIdeStore((s) => s.renameWhiteboard)
   const updateWhiteboardScene = useIdeStore((s) => s.updateWhiteboardScene)
   const resolvedTheme = useConfigStore((s) => s.resolvedTheme)
 
@@ -137,69 +138,75 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
     return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">白板不存在</div>
   }
 
-  if (isTestEnv) {
-    return (
-      <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
-        Excalidraw 白板：{board.title}
-      </div>
-    )
-  }
+  const ExcalidrawComp = mod?.Excalidraw
 
-  if (loadError) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2.5 p-6 text-center">
-        <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
-        <button
-          type="button"
-          onClick={() => setRetrySeed((n) => n + 1)}
-          className="flex min-h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>重试加载白板</span>
-        </button>
-      </div>
-    )
-  }
-
-  if (!mod) {
-    return (
-      <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
-        正在加载 Excalidraw 白板…
-      </div>
-    )
-  }
-
-  const ExcalidrawComp = mod.Excalidraw
   return (
-    <div className="fc-excalidraw h-full w-full">
-      <ExcalidrawComp
-        key={board.id}
-        excalidrawAPI={(api: unknown) => {
-          apiRef.current = api as ExcalidrawApi
-        }}
-        theme={resolvedTheme}
-        initialData={{
-          elements: initialElements as never,
-          appState: {
-            viewBackgroundColor: getCardBackgroundColor(resolvedTheme),
-          },
-        }}
-        onChange={(elements) => {
-          const next = JSON.stringify({ elements })
-          if (next === lastJsonRef.current) return
-          lastJsonRef.current = next
-          pendingSceneRef.current = { boardId: board.id, json: next }
-          if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
-          saveTimerRef.current = window.setTimeout(() => {
-            saveTimerRef.current = null
-            const pending = pendingSceneRef.current
-            if (pending) {
-              pendingSceneRef.current = null
-              updateWhiteboardScene(pending.boardId, pending.json)
-            }
-          }, 500)
-        }}
-      />
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="flex h-[34px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
+        <input
+          value={board.title}
+          onChange={(e) => renameWhiteboard(board.id, e.target.value)}
+          placeholder={UNTITLED_WHITEBOARD_TITLE}
+          aria-label="白板标题"
+          className="min-w-0 flex-1 rounded-[4px] bg-transparent px-1 text-[13px] font-medium text-[var(--ink)] placeholder:text-[var(--dim)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        />
+        <span className="shrink-0 font-mono text-[11px] text-[var(--dim)]">Excalidraw</span>
+      </div>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {isTestEnv ? (
+          <div className="flex h-full w-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+            Excalidraw 白板：{getDisplayTitle(board.title, UNTITLED_WHITEBOARD_TITLE)}
+          </div>
+        ) : loadError ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center">
+            <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setRetrySeed((n) => n + 1)}
+              className="flex min-h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>重试加载白板</span>
+            </button>
+          </div>
+        ) : !ExcalidrawComp ? (
+          <div className="flex h-full w-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+            正在加载 Excalidraw 白板…
+          </div>
+        ) : (
+          <div className="fc-excalidraw h-full min-h-0 w-full flex-1">
+            <ExcalidrawComp
+              key={board.id}
+              excalidrawAPI={(api: unknown) => {
+                apiRef.current = api as ExcalidrawApi
+              }}
+              theme={resolvedTheme}
+              initialData={{
+                elements: initialElements as never,
+                appState: {
+                  viewBackgroundColor: getCardBackgroundColor(resolvedTheme),
+                },
+              }}
+              onChange={(elements) => {
+                const next = JSON.stringify({ elements })
+                if (next === lastJsonRef.current) return
+                lastJsonRef.current = next
+                pendingSceneRef.current = { boardId: board.id, json: next }
+                if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
+                saveTimerRef.current = window.setTimeout(() => {
+                  saveTimerRef.current = null
+                  const pending = pendingSceneRef.current
+                  if (pending) {
+                    pendingSceneRef.current = null
+                    updateWhiteboardScene(pending.boardId, pending.json)
+                  }
+                }, 500)
+              }}
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
 })
@@ -221,8 +228,9 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
         <input
           value={note.title}
           onChange={(e) => updateNote(note.id, { title: e.target.value })}
+          placeholder={UNTITLED_NOTE_TITLE}
           aria-label="笔记标题"
-          className="min-w-0 flex-1 rounded-[4px] bg-transparent px-1 text-[13px] font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          className="min-w-0 flex-1 rounded-[4px] bg-transparent px-1 text-[13px] font-medium text-[var(--ink)] placeholder:text-[var(--dim)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         />
         <div className="flex items-center rounded-[6px] bg-[var(--group)] p-0.5 text-[11px]">
           {(
