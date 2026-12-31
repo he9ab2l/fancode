@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { parseProblemWithAi } from '../../services/ai'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import type { Difficulty, LanguageId } from '../../types/ide'
+import { WincModalShell } from './WincModalShell'
 
 export function NewProblemModal({
   open,
@@ -25,8 +26,7 @@ export function NewProblemModal({
   const [statement, setStatement] = useState('')
   const [sampleInput, setSampleInput] = useState('')
   const [sampleOutput, setSampleOutput] = useState('')
-
-  if (!open) return null
+  const pasteRef = useRef<HTMLTextAreaElement>(null)
 
   const handleParse = async () => {
     if (!rawPaste.trim()) return
@@ -73,16 +73,13 @@ export function NewProblemModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+    <WincModalShell
+      open={open}
+      onClose={onClose}
+      ariaLabel="新建题目"
+      initialFocusRef={pasteRef}
+      panelClassName="flex max-h-[86vh] w-[560px] max-w-full flex-col"
     >
-      <div
-        role="dialog"
-        aria-label="新建题目"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[86vh] w-[560px] max-w-full flex-col overflow-hidden rounded-[10px] border border-[var(--popup-border)] bg-[var(--popup)] shadow-[var(--shadow-popup)]"
-      >
         <div className="flex h-[40px] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
           <h2 className="text-[13.5px] font-semibold text-[var(--ink)]">新建题目 / AI 粘贴建题</h2>
           <button
@@ -113,6 +110,7 @@ export function NewProblemModal({
               </button>
             </div>
             <textarea
+              ref={pasteRef}
               rows={3}
               value={rawPaste}
               onChange={(e) => setRawPaste(e.target.value)}
@@ -226,7 +224,6 @@ export function NewProblemModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </WincModalShell>
   )
 }

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useRef } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -67,39 +67,64 @@ function TabIcon({ kind }: { kind: IdeTab['kind'] }) {
 const TabPill = memo(function TabPill({
   tab,
   active,
+  split,
+  tabIndex,
+  buttonRef,
   onSelect,
   onClose,
+  onKeyDown,
 }: {
   tab: IdeTab
   active: boolean
+  split: boolean
+  tabIndex: number
+  buttonRef: (el: HTMLButtonElement | null) => void
   onSelect: () => void
   onClose: () => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => void
 }) {
   const { title } = useTabTitle(tab)
   return (
     <div
-      role="tab"
-      aria-selected={active}
-      onClick={onSelect}
       className={cn(
-        'group flex h-[26px] max-w-[188px] min-w-[78px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[12px] transition-colors cursor-pointer select-none',
+        'group flex h-[26px] max-w-[208px] min-w-[82px] shrink-0 items-center rounded-[6px] pl-2 pr-0.5 text-[12px] transition-colors select-none',
         active
           ? 'border border-[var(--tab-active-border)] bg-[var(--tab-active-bg)] font-medium text-[var(--ink)]'
-          : 'border border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+          : split
+            ? 'border border-[var(--tab-active-border)] bg-[var(--accent-soft)]/50 text-[var(--ink-2)]'
+            : 'border border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
       )}
     >
-      <TabIcon kind={tab.kind} />
-      <span className="truncate">{title}</span>
+      <button
+        ref={buttonRef}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        tabIndex={tabIndex}
+        onClick={onSelect}
+        onKeyDown={onKeyDown}
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-[4px]"
+      >
+        <TabIcon kind={tab.kind} />
+        <span className="truncate">{title}</span>
+        {split && (
+          <span
+            title="右侧分栏中"
+            className="shrink-0 rounded-[4px] bg-[var(--accent-soft)] px-1 py-0.2 font-mono text-[10px] font-medium text-[var(--accent)]"
+          >
+            分栏
+          </span>
+        )}
+      </button>
       <button
         type="button"
         aria-label={`关闭 ${title}`}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose()
-        }}
+        onClick={onClose}
         className={cn(
-          'ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-          active ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-80',
+          'ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer transition-opacity',
+          active || split
+            ? 'opacity-75 hover:opacity-100 focus-visible:opacity-100'
+            : 'opacity-0 group-hover:opacity-80 group-focus-within:opacity-80 focus-visible:opacity-100',
         )}
       >
         <X className="h-3 w-3" />
@@ -118,11 +143,10 @@ export const WincTabBar = memo(function WincTabBar() {
   const setActiveTab = useIdeStore((s) => s.setActiveTab)
   const closeTab = useIdeStore((s) => s.closeTab)
   const toggleSplitTab = useIdeStore((s) => s.toggleSplitTab)
-  const openTab = useIdeStore((s) => s.openTab)
+  const quickSplitWhiteboard = useIdeStore((s) => s.quickSplitWhiteboard)
 
   const files = useIdeStore((s) => s.files)
   const problems = useIdeStore((s) => s.problems)
-  const whiteboards = useIdeStore((s) => s.whiteboards)
   const updateProblem = useIdeStore((s) => s.updateProblem)
 
   const runnerOpen = useIdeStore((s) => s.runnerOpen)
@@ -132,6 +156,8 @@ export const WincTabBar = memo(function WincTabBar() {
   const running = useIdeStore((s) => s.running)
   const runActiveCode = useIdeStore((s) => s.runActiveCode)
 
+  const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
   const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null
   const isCodeLike = activeTab?.kind === 'file' || activeTab?.kind === 'problem'
 
@@ -140,18 +166,34 @@ export const WincTabBar = memo(function WincTabBar() {
   const activeFile =
     activeTab?.kind === 'file' ? files.find((f) => f.id === activeTab.refId) : null
 
-  const quickSplitWhiteboard = () => {
-    const wb = whiteboards[0]
-    if (!wb) return
-    const wbTabId = `tab-whiteboard-${wb.id}`
-    if (!openTabs.some((t) => t.id === wbTabId)) {
-      openTab('whiteboard', wb.id)
-      if (activeTab) {
-        setActiveTab(activeTab.id)
-        toggleSplitTab(wbTabId)
+  const activeIndex = openTabs.findIndex((t) => t.id === activeTabId)
+  const rovingIndex = activeIndex >= 0 ? activeIndex : 0
+
+  const handleTabKeyDown = (idx: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (openTabs.length === 0) return
+    let nextIdx: number | null = null
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % openTabs.length
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + openTabs.length) % openTabs.length
+    else if (e.key === 'Home') nextIdx = 0
+    else if (e.key === 'End') nextIdx = openTabs.length - 1
+    if (nextIdx !== null) {
+      e.preventDefault()
+      const target = openTabs[nextIdx]
+      if (target) {
+        setActiveTab(target.id)
+        tabButtonRefs.current[target.id]?.focus()
       }
-    } else {
-      toggleSplitTab(wbTabId)
+    }
+  }
+
+  const handleCloseTab = (idx: number, tabId: string) => {
+    const remaining = openTabs.filter((t) => t.id !== tabId)
+    const nextFocusTab = remaining[Math.max(0, Math.min(idx, remaining.length - 1))]
+    closeTab(tabId)
+    if (nextFocusTab) {
+      queueMicrotask(() => {
+        tabButtonRefs.current[nextFocusTab.id]?.focus()
+      })
     }
   }
 
@@ -176,13 +218,19 @@ export const WincTabBar = memo(function WincTabBar() {
         aria-label="打开的标签页"
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar"
       >
-        {openTabs.map((tab) => (
+        {openTabs.map((tab, idx) => (
           <TabPill
             key={tab.id}
             tab={tab}
             active={tab.id === activeTabId}
+            split={Boolean(splitTabId && tab.id === splitTabId && tab.id !== activeTabId)}
+            tabIndex={idx === rovingIndex ? 0 : -1}
+            buttonRef={(el) => {
+              tabButtonRefs.current[tab.id] = el
+            }}
             onSelect={() => setActiveTab(tab.id)}
-            onClose={() => closeTab(tab.id)}
+            onClose={() => handleCloseTab(idx, tab.id)}
+            onKeyDown={(e) => handleTabKeyDown(idx, e)}
           />
         ))}
       </div>
@@ -228,6 +276,7 @@ export const WincTabBar = memo(function WincTabBar() {
         {openTabs.length >= 2 && (
           <button
             type="button"
+            aria-pressed={Boolean(splitTabId)}
             onClick={() => {
               if (splitTabId) {
                 toggleSplitTab(null)
@@ -251,7 +300,7 @@ export const WincTabBar = memo(function WincTabBar() {
 
         <button
           type="button"
-          onClick={quickSplitWhiteboard}
+          onClick={() => quickSplitWhiteboard()}
           aria-label="分栏打开白板"
           title="分栏打开白板推演"
           className="flex h-[24px] w-[24px] items-center justify-center rounded-[6px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
@@ -261,6 +310,7 @@ export const WincTabBar = memo(function WincTabBar() {
 
         <button
           type="button"
+          aria-pressed={runnerOpen}
           onClick={() => setRunnerOpen(!runnerOpen)}
           aria-label="切换运行输出抽屉"
           title="运行与用例抽屉"
@@ -276,6 +326,7 @@ export const WincTabBar = memo(function WincTabBar() {
 
         <button
           type="button"
+          aria-pressed={aiOpen}
           onClick={() => setAiOpen(!aiOpen)}
           aria-label="切换 AI 助手"
           title="AI 助手 (⌘I)"

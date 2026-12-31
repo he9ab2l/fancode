@@ -1,8 +1,15 @@
 import { memo } from 'react'
-import { Command, Monitor, Moon, Settings, Sparkles, Sun, Terminal } from 'lucide-react'
+import { Command, Monitor, Moon, Settings, Sun } from 'lucide-react'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import { LANGUAGE_META } from '../../types/ide'
+
+function formatSavedClock(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
 
 export const WincStatusBar = memo(function WincStatusBar() {
   const config = useConfigStore((s) => s.config)
@@ -15,12 +22,10 @@ export const WincStatusBar = memo(function WincStatusBar() {
   const problems = useIdeStore((s) => s.problems)
   const cursorLine = useIdeStore((s) => s.cursorLine)
   const saving = useIdeStore((s) => s.saving)
+  const lastSavedAt = useIdeStore((s) => s.lastSavedAt)
   const cloudSyncState = useIdeStore((s) => s.cloudSyncState)
   const cloudSyncMessage = useIdeStore((s) => s.cloudSyncMessage)
-  const runnerOpen = useIdeStore((s) => s.runnerOpen)
-  const aiOpen = useIdeStore((s) => s.aiOpen)
-  const setRunnerOpen = useIdeStore((s) => s.setRunnerOpen)
-  const setAiOpen = useIdeStore((s) => s.setAiOpen)
+  const retryCloudSync = useIdeStore((s) => s.retryCloudSync)
   const setPaletteOpen = useIdeStore((s) => s.setPaletteOpen)
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen)
 
@@ -34,40 +39,61 @@ export const WincStatusBar = memo(function WincStatusBar() {
     if (p) langLabel = LANGUAGE_META[p.language]?.label ?? p.language
   }
 
+  const isCloudMode = config.backend.mode === 'api-server'
+  const hasToken = Boolean(config.backend.apiToken.trim())
+  const savedTime = formatSavedClock(lastSavedAt)
+
+  let dotColor = 'var(--dim)'
+  let statusText = '本地预览 · IndexedDB 已同步'
+  let statusTitle = '配置运行后端与云端同步'
+  let isErrorRetry = false
+
+  if (isCloudMode && !hasToken) {
+    dotColor = 'var(--warn)'
+    statusText = '云端后端 · 点此填令牌'
+  } else if (isCloudMode && hasToken) {
+    if (cloudSyncState === 'error') {
+      dotColor = 'var(--bad)'
+      statusText = `云端同步失败 (${cloudSyncMessage || '网络异常'}) · 点击重试`
+      statusTitle = '点击重试云端同步'
+      isErrorRetry = true
+    } else if (saving || cloudSyncState === 'syncing') {
+      dotColor = 'var(--accent)'
+      statusText = '云端同步中…'
+    } else if (cloudSyncState === 'synced') {
+      dotColor = 'var(--ok)'
+      statusText = savedTime ? `云端已同步 · ${savedTime}` : '云端已同步'
+    } else {
+      dotColor = 'var(--ok)'
+      statusText = savedTime ? `云端后端 · ${savedTime}` : '云端后端'
+    }
+  } else if (saving) {
+    statusText = '本地保存中…'
+  } else if (savedTime) {
+    statusText = `本地预览 · 已保存 ${savedTime}`
+  }
+
   return (
     <footer className="flex h-[26px] shrink-0 items-center justify-between px-3 text-[11.5px] text-[var(--muted)] select-none">
-      {/* Left: runtime status, language, cursor, storage */}
-      <div className="flex items-center gap-3">
+      {/* Left: single unified sync/runtime status pill + language & cursor */}
+      <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
-          className="flex items-center gap-1.5 hover:text-[var(--ink)] cursor-pointer"
-          title="配置运行后端与云端同步"
+          onClick={() => {
+            if (isErrorRetry) {
+              void retryCloudSync()
+            } else {
+              setSettingsOpen(true)
+            }
+          }}
+          className="flex min-h-[24px] min-w-[24px] items-center gap-1.5 rounded px-1 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          title={statusTitle}
         >
           <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{
-              background:
-                config.backend.mode !== 'api-server'
-                  ? 'var(--dim)'
-                  : !config.backend.apiToken.trim()
-                    ? 'var(--warn)'
-                    : cloudSyncState === 'error'
-                      ? 'var(--bad)'
-                      : 'var(--ok)',
-            }}
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ background: dotColor }}
           />
-          <span>
-            {config.backend.mode !== 'api-server'
-              ? '本地预览'
-              : !config.backend.apiToken.trim()
-                ? '云端后端 · 点此填令牌'
-                : cloudSyncState === 'synced'
-                  ? '云端已连接'
-                  : cloudSyncState === 'error'
-                    ? `云端异常 (${cloudSyncMessage})`
-                    : '云端后端'}
-          </span>
+          <span className="truncate">{statusText}</span>
         </button>
 
         {langLabel && (
@@ -76,40 +102,15 @@ export const WincStatusBar = memo(function WincStatusBar() {
             <span className="font-mono text-[11px] num">Ln {cursorLine}</span>
           </>
         )}
-
-        <span className="hidden text-[11px] text-[var(--dim)] sm:inline">
-          {saving || cloudSyncState === 'syncing'
-            ? '保存中…'
-            : cloudSyncState === 'synced'
-              ? '云端 & IndexedDB 已同步'
-              : 'IndexedDB 已同步'}
-        </span>
       </div>
 
-      {/* Right: quiet Winc controls */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setRunnerOpen(!runnerOpen)}
-          className="flex items-center gap-1 rounded px-1 py-0.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <Terminal className="h-3 w-3" />
-          <span className="hidden sm:inline">输出</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setAiOpen(!aiOpen)}
-          className="flex items-center gap-1 rounded px-1 py-0.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <Sparkles className="h-3 w-3" />
-          <span className="hidden sm:inline">AI</span>
-        </button>
-
+      {/* Right: quiet Winc controls (Output & AI toggles live canonically in WincTabBar) */}
+      <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="flex items-center gap-1 rounded px-1 py-0.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          aria-label="打开全局命令面板"
+          className="flex h-[24px] min-w-[24px] items-center gap-1 rounded px-1.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
           title="全局命令面板 (⌘K)"
         >
           <Command className="h-3 w-3" />
@@ -121,7 +122,7 @@ export const WincStatusBar = memo(function WincStatusBar() {
           onClick={cycleTheme}
           aria-label="切换浅深色主题"
           title={`主题：${config.themeMode === 'system' ? '跟随系统' : resolvedTheme === 'dark' ? 'Winc 夜航' : 'Winc 晴昼'}`}
-          className="flex items-center gap-1 rounded px-1 py-0.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="flex h-[24px] min-w-[24px] items-center gap-1 rounded px-1.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           {config.themeMode === 'system' ? (
             <Monitor className="h-3 w-3" />
@@ -139,7 +140,7 @@ export const WincStatusBar = memo(function WincStatusBar() {
           type="button"
           onClick={() => setSettingsOpen(true)}
           aria-label="打开设置"
-          className="flex items-center gap-1 rounded px-1 py-0.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="flex h-[24px] min-w-[24px] items-center gap-1 rounded px-1.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <Settings className="h-3 w-3" />
           <span>设置</span>

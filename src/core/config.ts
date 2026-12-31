@@ -18,6 +18,7 @@ export interface AppConfig {
   themeMode: ThemeMode
   sidebarCollapsed: boolean
   sidebarWidth: number
+  splitRatio: number
   codeFontSize: number
   codeLineHeight: number
   showLineNumbers: boolean
@@ -38,6 +39,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   themeMode: 'dark',
   sidebarCollapsed: false,
   sidebarWidth: 256,
+  splitRatio: 0.5,
   codeFontSize: 13,
   codeLineHeight: 1.55,
   showLineNumbers: true,
@@ -79,6 +81,10 @@ export function mergeConfig(partial?: Partial<AppConfig> | null): AppConfig {
       typeof partial.sidebarWidth === 'number' && Number.isFinite(partial.sidebarWidth)
         ? Math.min(400, Math.max(190, Math.round(partial.sidebarWidth)))
         : DEFAULT_CONFIG.sidebarWidth,
+    splitRatio:
+      typeof partial.splitRatio === 'number' && Number.isFinite(partial.splitRatio)
+        ? Math.min(0.75, Math.max(0.25, Number(partial.splitRatio.toFixed(3))))
+        : DEFAULT_CONFIG.splitRatio,
     codeFontSize:
       typeof partial.codeFontSize === 'number' && Number.isFinite(partial.codeFontSize)
         ? Math.min(20, Math.max(11, Math.round(partial.codeFontSize)))

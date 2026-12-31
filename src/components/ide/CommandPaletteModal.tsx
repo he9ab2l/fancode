@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -14,6 +14,7 @@ import {
 import { cn } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
+import { WincModalShell } from './WincModalShell'
 
 interface PaletteItem {
   id: string
@@ -21,6 +22,7 @@ interface PaletteItem {
   label: string
   hint?: string
   icon: 'file' | 'problem' | 'note' | 'wb' | 'action'
+  opensModal?: boolean
   run: () => void
 }
 
@@ -45,6 +47,9 @@ export function CommandPaletteModal({
 
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const skipRestoreFocusRef = useRef(false)
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const items = useMemo<PaletteItem[]>(() => {
     const actions: PaletteItem[] = [
@@ -54,6 +59,7 @@ export function CommandPaletteModal({
         label: '新建题目 / AI 粘贴建题',
         hint: '题库',
         icon: 'action',
+        opensModal: true,
         run: () => onOpenNewProblem(),
       },
       {
@@ -93,7 +99,7 @@ export function CommandPaletteModal({
         label: '切换 AI 助手面板',
         hint: '⌘I',
         icon: 'action',
-        run: () => setAiOpen(true),
+        run: () => setAiOpen(!useIdeStore.getState().aiOpen),
       },
       {
         id: 'act-theme',
@@ -108,6 +114,7 @@ export function CommandPaletteModal({
         label: '打开设置',
         hint: '⌘,',
         icon: 'action',
+        opensModal: true,
         run: () => setSettingsOpen(true),
       },
     ]
@@ -176,99 +183,107 @@ export function CommandPaletteModal({
     setSelectedIdx(0)
   }, [query, open])
 
-  if (!open) return null
+  useEffect(() => {
+    if (!open) return
+    itemRefs.current[selectedIdx]?.scrollIntoView?.({ block: 'nearest' })
+  }, [selectedIdx, open])
 
   const execute = (item?: PaletteItem) => {
     if (!item) return
+    if (item.opensModal) {
+      skipRestoreFocusRef.current = true
+    }
     setOpen(false)
     setQuery('')
     item.run()
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 pt-[12vh]"
-      onClick={() => setOpen(false)}
+    <WincModalShell
+      open={open}
+      onClose={() => setOpen(false)}
+      ariaLabel="全局命令面板"
+      align="top"
+      initialFocusRef={inputRef}
+      skipRestoreFocusRef={skipRestoreFocusRef}
+      panelClassName="w-[540px] max-w-[92vw]"
     >
-      <div
-        role="dialog"
-        aria-label="全局命令面板"
-        onClick={(e) => e.stopPropagation()}
-        className="w-[540px] max-w-[92vw] overflow-hidden rounded-[10px] border border-[var(--popup-border)] bg-[var(--popup)] shadow-[var(--shadow-popup)]"
-      >
-        <div className="flex h-[40px] items-center gap-2 border-b border-[var(--border)] px-3">
-          <Search className="h-3.5 w-3.5 text-[var(--muted)]" />
-          <input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setOpen(false)
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                setSelectedIdx((i) => Math.min(items.length - 1, i + 1))
-              }
-              if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setSelectedIdx((i) => Math.max(0, i - 1))
-              }
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                execute(items[selectedIdx])
-              }
-            }}
-            placeholder="跳转文件、题目、笔记，或输入命令…"
-            className="flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:outline-none"
-          />
-          <kbd className="rounded bg-[var(--group)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--dim)]">
-            ESC
-          </kbd>
-        </div>
-
-        <div className="max-h-[340px] overflow-y-auto p-1.5">
-          {items.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              onMouseEnter={() => setSelectedIdx(idx)}
-              onClick={() => execute(item)}
-              className={cn(
-                'flex h-[28px] w-full items-center justify-between rounded-[6px] px-2.5 text-left text-[12.5px] cursor-pointer',
-                idx === selectedIdx
-                  ? 'bg-[var(--active)] text-[var(--ink)]'
-                  : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                {item.icon === 'file' && <FileCode2 className="h-3.5 w-3.5 text-[var(--muted)]" />}
-                {item.icon === 'problem' && <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />}
-                {item.icon === 'note' && <BookOpen className="h-3.5 w-3.5 text-[var(--ok)]" />}
-                {item.icon === 'wb' && <PenTool className="h-3.5 w-3.5 text-[var(--warn)]" />}
-                {item.icon === 'action' && (
-                  item.id === 'act-theme' ? (
-                    <Moon className="h-3.5 w-3.5 text-[var(--muted)]" />
-                  ) : item.id === 'act-settings' ? (
-                    <Settings className="h-3.5 w-3.5 text-[var(--muted)]" />
-                  ) : item.id === 'act-ai' ? (
-                    <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  ) : item.id === 'act-stats' ? (
-                    <BarChart3 className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  ) : (
-                    <Plus className="h-3.5 w-3.5 text-[var(--muted)]" />
-                  )
-                )}
-                <span className="truncate">{item.label}</span>
-              </span>
-              <span className="ml-3 shrink-0 font-mono text-[11px] text-[var(--dim)]">
-                {item.hint ?? item.group}
-              </span>
-            </button>
-          ))}
-          {items.length === 0 && (
-            <div className="py-6 text-center text-[12px] text-[var(--dim)]">无匹配结果</div>
-          )}
-        </div>
+      <div className="flex h-[40px] items-center gap-2 border-b border-[var(--border)] px-3">
+        <Search className="h-3.5 w-3.5 text-[var(--muted)]" />
+        <input
+          ref={inputRef}
+          aria-label="搜索命令、文件、题目或笔记"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setSelectedIdx((i) => Math.min(items.length - 1, i + 1))
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setSelectedIdx((i) => Math.max(0, i - 1))
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              execute(items[selectedIdx])
+            }
+          }}
+          placeholder="跳转文件、题目、笔记，或输入命令…"
+          className="flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:outline-none"
+        />
+        <kbd className="rounded bg-[var(--group)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--dim)]">
+          ESC
+        </kbd>
       </div>
-    </div>
+
+      <div className="max-h-[340px] overflow-y-auto p-1.5">
+        {items.map((item, idx) => (
+          <button
+            key={item.id}
+            ref={(el) => {
+              itemRefs.current[idx] = el
+            }}
+            type="button"
+            onMouseEnter={() => setSelectedIdx(idx)}
+            onClick={() => execute(item)}
+            className={cn(
+              'flex h-[28px] w-full items-center justify-between rounded-[6px] px-2.5 text-left text-[12.5px] cursor-pointer',
+              idx === selectedIdx
+                ? 'bg-[var(--active)] text-[var(--ink)]'
+                : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
+            )}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {item.icon === 'file' && <FileCode2 className="h-3.5 w-3.5 text-[var(--muted)]" />}
+              {item.icon === 'problem' && <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />}
+              {item.icon === 'note' && <BookOpen className="h-3.5 w-3.5 text-[var(--ok)]" />}
+              {item.icon === 'wb' && <PenTool className="h-3.5 w-3.5 text-[var(--warn)]" />}
+              {item.icon === 'action' && (
+                item.id === 'act-theme' ? (
+                  <Moon className="h-3.5 w-3.5 text-[var(--muted)]" />
+                ) : item.id === 'act-settings' ? (
+                  <Settings className="h-3.5 w-3.5 text-[var(--muted)]" />
+                ) : item.id === 'act-ai' ? (
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+                ) : item.id === 'act-stats' ? (
+                  <BarChart3 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5 text-[var(--muted)]" />
+                )
+              )}
+              <span className="truncate">{item.label}</span>
+            </span>
+            <span className="ml-3 shrink-0 font-mono text-[11px] text-[var(--dim)]">
+              {item.hint ?? item.group}
+            </span>
+          </button>
+        ))}
+        {items.length === 0 && (
+          <div className="py-6 text-center text-[12px] text-[var(--dim)]">无匹配结果</div>
+        )}
+      </div>
+    </WincModalShell>
   )
 }

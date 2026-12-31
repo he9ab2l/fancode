@@ -23,7 +23,7 @@
   --ink: #24272e;
   --ink-2: #3c414d;
   --muted: #5c6370;
-  --dim: #737a87;
+  --dim: #616875;
 
   /* Borders & dividers (restraint + 3:1 accessible control border) */
   --border: rgba(36, 39, 46, 0.1);
@@ -48,6 +48,9 @@
   --bad-soft: rgba(201, 59, 59, 0.1);
   --info: #2b66d2;
   --info-soft: rgba(43, 102, 210, 0.1);
+  --heat-1: rgba(43, 102, 210, 0.28);
+  --heat-2: rgba(43, 102, 210, 0.58);
+  --shadow-segment: 0 1px 2px rgba(15, 18, 24, 0.08);
 
   /* Compatibility aliases for shared UI primitives */
   --bg: var(--frame);
@@ -97,7 +100,7 @@
   --ink: #d4d8df;
   --ink-2: #b5bcc8;
   --muted: #959ca8;
-  --dim: #6c7380;
+  --dim: #8b93a1;
 
   --border: rgba(212, 216, 223, 0.085);
   --popup-border: rgba(212, 216, 223, 0.075);
@@ -120,6 +123,9 @@
   --bad-soft: rgba(240, 127, 127, 0.14);
   --info: #78aef2;
   --info-soft: rgba(120, 174, 242, 0.14);
+  --heat-1: rgba(120, 174, 242, 0.35);
+  --heat-2: rgba(120, 174, 242, 0.65);
+  --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.28);
 
   --bg: var(--frame);
   --surface: var(--card);
@@ -195,6 +201,13 @@ html.theme-switching *::after {
 }
 
 /* Quiet native scrollbars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { indexedDbWorkspaceRepository } from '../lib/idb-storage'
 import { createInitialWorkspace } from '../lib/seed-ide'
 import { fetchCloudWorkspace, isCloudSyncReady, pushCloudWorkspace } from '../services/cloud-sync'
-import { executeCode } from '../services/execution'
+import { executeCode, resolveCompilerCommand } from '../services/execution'
 import type { ExecuteResponse } from '../services/types'
 import {
   detectLanguageFromFilename,
@@ -36,11 +36,20 @@ function makeTabId(kind: IdeTabKind, refId: string): string {
   return `tab-${kind}-${refId}`
 }
 
+export interface PendingUndo {
+  kind: 'file' | 'problem' | 'note' | 'whiteboard'
+  label: string
+  snapshot: WorkspaceSnapshot
+  lastRunEntry?: { refId: string; response: ExecuteResponse }
+}
+
 export interface IdeStoreState extends WorkspaceSnapshot {
   hydrated: boolean
   saving: boolean
+  lastSavedAt: string | null
   cloudSyncState: 'local' | 'syncing' | 'synced' | 'error'
   cloudSyncMessage: string
+  pendingUndo: PendingUndo | null
   // Transient UI panels (default collapsed for Winc restraint)
   runnerOpen: boolean
   aiOpen: boolean
@@ -48,16 +57,23 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   paletteOpen: boolean
   running: boolean
   stdinDraft: string
-  lastRun: ExecuteResponse | null
+  lastRunByRefId: Record<string, ExecuteResponse>
   diagnosticsByTarget: Record<string, SyntaxDiagnostic[]>
   cursorLine: number
 
   // Lifecycle & persistence
   hydrate: () => Promise<void>
+  flushPersistNow: () => Promise<void>
   syncFromCloud: () => Promise<{ ok: boolean; message: string }>
+  retryCloudSync: () => Promise<{ ok: boolean; message: string }>
+  resetCloudSyncState: () => void
   exportWorkspaceJson: () => string
   importWorkspaceJson: (raw: string) => { ok: boolean; error?: string }
   resetWorkspace: () => Promise<void>
+
+  // Undo transient delete
+  undoLastDelete: () => void
+  dismissUndo: () => void
 
   // UI shell controls
   setSidebarView: (view: SidebarView) => void
@@ -73,6 +89,7 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   closeTab: (tabId: string) => void
   setActiveTab: (tabId: string) => void
   toggleSplitTab: (tabId: string | null) => void
+  quickSplitWhiteboard: () => void
 
   // Files & folders
   createFolder: (name: string) => void
@@ -130,46 +147,148 @@ function extractSnapshot(s: IdeStoreState): WorkspaceSnapshot {
   }
 }
 
+function reconcileSplitOnActivate(
+  openTabs: IdeTab[],
+  prevActiveTabId: string | null,
+  prevSplitTabId: string | null,
+  nextActiveTabId: string,
+): string | null {
+  if (!prevSplitTabId) return null
+  if (prevSplitTabId !== nextActiveTabId) {
+    return openTabs.some((t) => t.id === prevSplitTabId) ? prevSplitTabId : null
+  }
+  // Clicking/opening the pinned split tab swaps it with the previous active tab when valid
+  if (
+    prevActiveTabId &&
+    prevActiveTabId !== nextActiveTabId &&
+    openTabs.some((t) => t.id === prevActiveTabId)
+  ) {
+    return prevActiveTabId
+  }
+  return null
+}
+
+function buildRunErrorResponse(
+  err: unknown,
+  compileCommand: string,
+  targetCases: TestCaseItem[],
+): ExecuteResponse {
+  const isAbort = err instanceof DOMException && err.name === 'AbortError'
+  const rawMessage = isAbort
+    ? '执行请求超时（>15s），请检查代码是否存在死循环或服务端负载'
+    : err instanceof Error
+      ? err.message
+      : '网络请求失败，无法连接到运行后端'
+
+  let notice = '运行后端请求失败，请检查网络连接或后端状态。'
+  if (rawMessage.includes('401') || rawMessage.includes('鉴权')) {
+    notice = '后端访问令牌无效或缺失（HTTP 401），请点击右下角「设置」更新 Bearer Token。'
+  } else if (isAbort || rawMessage.includes('超时')) {
+    notice = '运行请求超时，请检查是否存在死循环或稍后重试。'
+  } else if (rawMessage.includes('HTTP 5')) {
+    notice = '运行后端内部异常（HTTP 5xx），请稍后重试或查看服务端日志。'
+  }
+
+  return {
+    mode: 'api-server',
+    verified: true,
+    compileOk: false,
+    compileCommand,
+    diagnostics: [],
+    stdout: '',
+    stderr: rawMessage,
+    passed: 0,
+    total: targetCases.length,
+    ms: 0,
+    mem: '—',
+    caseResults: targetCases.map((c) => ({
+      caseId: c.id,
+      status: 'fail',
+      actual: '请求失败',
+      ms: 0,
+      mem: '—',
+    })),
+    notice,
+  }
+}
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null
+let undoTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSnapshot: WorkspaceSnapshot | null = null
+let pendingCloudSnapshot: WorkspaceSnapshot | null = null
+let syncSeq = 0
+
+function pushCloudWithSequence(snap: WorkspaceSnapshot) {
+  const backend = useConfigStore.getState().config.backend
+  if (!isCloudSyncReady(backend)) return Promise.resolve({ ok: false, error: '未配置云端令牌' })
+  const seq = ++syncSeq
+  useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
+  return pushCloudWorkspace(snap, backend).then((res) => {
+    if (seq !== syncSeq) return res
+    useIdeStore.setState({
+      cloudSyncState: res.ok ? 'synced' : 'error',
+      cloudSyncMessage: res.ok ? '云端已同步' : res.error ?? '同步失败',
+    })
+    return res
+  })
+}
 
 function schedulePersist(state: IdeStoreState) {
-  pendingSnapshot = extractSnapshot(state)
+  const snap = extractSnapshot(state)
+  pendingSnapshot = snap
   if (persistTimer) clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {
-    const snap = pendingSnapshot
+    const localSnap = pendingSnapshot
     pendingSnapshot = null
     persistTimer = null
-    if (!snap) return
-    void indexedDbWorkspaceRepository.save(snap).finally(() => {
-      useIdeStore.setState({ saving: false })
+    if (!localSnap) return
+    void indexedDbWorkspaceRepository.save(localSnap).finally(() => {
+      useIdeStore.setState({ saving: false, lastSavedAt: new Date().toISOString() })
     })
 
     const backend = useConfigStore.getState().config.backend
     if (isCloudSyncReady(backend)) {
+      pendingCloudSnapshot = localSnap
       if (cloudSyncTimer) clearTimeout(cloudSyncTimer)
       useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
       cloudSyncTimer = setTimeout(() => {
+        const cloudSnap = pendingCloudSnapshot
+        pendingCloudSnapshot = null
         cloudSyncTimer = null
-        void pushCloudWorkspace(snap, useConfigStore.getState().config.backend).then((res) => {
-          useIdeStore.setState({
-            cloudSyncState: res.ok ? 'synced' : 'error',
-            cloudSyncMessage: res.ok ? '云端已同步' : res.error ?? '同步失败',
-          })
-        })
+        if (!cloudSnap) return
+        void pushCloudWithSequence(cloudSnap)
       }, 650)
     }
   }, 280)
 }
 
+function clearPendingTimers() {
+  if (persistTimer) {
+    clearTimeout(persistTimer)
+    persistTimer = null
+  }
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer)
+    cloudSyncTimer = null
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
+    const snapToSave = pendingSnapshot ?? pendingCloudSnapshot
+    const hadPendingCloud = Boolean(pendingCloudSnapshot || (pendingSnapshot && isCloudSyncReady(useConfigStore.getState().config.backend)))
+    clearPendingTimers()
     if (pendingSnapshot) {
-      if (persistTimer) clearTimeout(persistTimer)
-      persistTimer = null
       void indexedDbWorkspaceRepository.save(pendingSnapshot)
       pendingSnapshot = null
+    }
+    pendingCloudSnapshot = null
+    if (hadPendingCloud && snapToSave) {
+      const backend = useConfigStore.getState().config.backend
+      if (isCloudSyncReady(backend)) {
+        void pushCloudWorkspace(snapToSave, backend, { keepalive: true })
+      }
     }
   })
 }
@@ -185,19 +304,29 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     })
   }
 
+  const scheduleUndoExpiry = () => {
+    if (undoTimer) clearTimeout(undoTimer)
+    undoTimer = setTimeout(() => {
+      undoTimer = null
+      useIdeStore.setState({ pendingUndo: null })
+    }, 5000)
+  }
+
   return {
     ...initial,
     hydrated: false,
     saving: false,
+    lastSavedAt: null,
     cloudSyncState: 'local',
     cloudSyncMessage: '',
+    pendingUndo: null,
     runnerOpen: false,
     aiOpen: false,
     settingsOpen: false,
     paletteOpen: false,
     running: false,
     stdinDraft: '',
-    lastRun: null,
+    lastRunByRefId: {},
     diagnosticsByTarget: {},
     cursorLine: 1,
 
@@ -214,25 +343,75 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       }
     },
 
+    flushPersistNow: async () => {
+      clearPendingTimers()
+      pendingSnapshot = null
+      pendingCloudSnapshot = null
+      const snap = extractSnapshot(get())
+      set({ saving: true })
+      await indexedDbWorkspaceRepository.save(snap)
+      set({ saving: false, lastSavedAt: new Date().toISOString() })
+      const backend = useConfigStore.getState().config.backend
+      if (isCloudSyncReady(backend)) {
+        await pushCloudWithSequence(snap)
+      }
+    },
+
+    resetCloudSyncState: () => {
+      if (cloudSyncTimer) {
+        clearTimeout(cloudSyncTimer)
+        cloudSyncTimer = null
+      }
+      pendingCloudSnapshot = null
+      syncSeq += 1
+      set({ cloudSyncState: 'local', cloudSyncMessage: '' })
+    },
+
+    retryCloudSync: async () => {
+      const backend = useConfigStore.getState().config.backend
+      if (!isCloudSyncReady(backend)) {
+        get().resetCloudSyncState()
+        return { ok: false, message: '请先填写访问令牌' }
+      }
+      if (cloudSyncTimer) {
+        clearTimeout(cloudSyncTimer)
+        cloudSyncTimer = null
+      }
+      pendingCloudSnapshot = null
+      const res = await pushCloudWithSequence(extractSnapshot(get()))
+      return {
+        ok: res.ok,
+        message: res.ok ? '云端已同步' : res.error ?? '同步失败',
+      }
+    },
+
     syncFromCloud: async () => {
       const backend = useConfigStore.getState().config.backend
       if (!isCloudSyncReady(backend)) {
-        set({ cloudSyncState: 'local', cloudSyncMessage: '未配置云端令牌' })
+        get().resetCloudSyncState()
         return { ok: false, message: '请先填写访问令牌' }
       }
+      const seq = ++syncSeq
       set({ cloudSyncState: 'syncing', cloudSyncMessage: '正在拉取云端数据…' })
       const res = await fetchCloudWorkspace(backend)
+      if (seq !== syncSeq) return { ok: false, message: '同步已过期' }
       if (!res.ok) {
         set({ cloudSyncState: 'error', cloudSyncMessage: res.error ?? '云端同步失败' })
         return { ok: false, message: res.error ?? '云端同步失败' }
       }
       if (res.snapshot) {
-        set({ ...res.snapshot, cloudSyncState: 'synced', cloudSyncMessage: '云端已同步' })
+        set({
+          ...res.snapshot,
+          cloudSyncState: 'synced',
+          cloudSyncMessage: '云端已同步',
+          lastSavedAt: new Date().toISOString(),
+        })
         await indexedDbWorkspaceRepository.save(res.snapshot)
         return { ok: true, message: '已从云端恢复最新工作区' }
       }
       // Server empty: initialize server with local snapshot
       const pushed = await pushCloudWorkspace(extractSnapshot(get()), backend)
+      if (seq !== syncSeq) return { ok: false, message: '同步已过期' }
       set({
         cloudSyncState: pushed.ok ? 'synced' : 'error',
         cloudSyncMessage: pushed.ok ? '云端已同步' : pushed.error ?? '同步失败',
@@ -256,7 +435,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           ...parsed,
           version: 3,
         }
-        set({ ...merged, saving: true })
+        set({ ...merged, saving: true, pendingUndo: null })
         schedulePersist(get())
         return { ok: true }
       } catch {
@@ -265,9 +444,53 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     },
 
     resetWorkspace: async () => {
+      clearPendingTimers()
+      pendingSnapshot = null
+      pendingCloudSnapshot = null
+      syncSeq += 1
+      if (undoTimer) {
+        clearTimeout(undoTimer)
+        undoTimer = null
+      }
       await indexedDbWorkspaceRepository.clear()
       const fresh = createInitialWorkspace()
-      set({ ...fresh, lastRun: null, diagnosticsByTarget: {}, saving: false })
+      set({
+        ...fresh,
+        lastRunByRefId: {},
+        diagnosticsByTarget: {},
+        saving: false,
+        lastSavedAt: null,
+        cloudSyncState: 'local',
+        cloudSyncMessage: '',
+        pendingUndo: null,
+      })
+    },
+
+    undoLastDelete: () => {
+      const pending = get().pendingUndo
+      if (!pending) return
+      if (undoTimer) {
+        clearTimeout(undoTimer)
+        undoTimer = null
+      }
+      commit((s) => {
+        const nextRuns = pending.lastRunEntry
+          ? { ...s.lastRunByRefId, [pending.lastRunEntry.refId]: pending.lastRunEntry.response }
+          : s.lastRunByRefId
+        return {
+          ...pending.snapshot,
+          lastRunByRefId: nextRuns,
+          pendingUndo: null,
+        }
+      })
+    },
+
+    dismissUndo: () => {
+      if (undoTimer) {
+        clearTimeout(undoTimer)
+        undoTimer = null
+      }
+      set({ pendingUndo: null })
     },
 
     setSidebarView: (view) => commit(() => ({ sidebarView: view })),
@@ -283,7 +506,8 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         const id = makeTabId(kind, refId)
         const exists = s.openTabs.some((t) => t.id === id)
         const openTabs: IdeTab[] = exists ? s.openTabs : [...s.openTabs, { id, kind, refId }]
-        return { openTabs, activeTabId: id }
+        const splitTabId = reconcileSplitOnActivate(openTabs, s.activeTabId, s.splitTabId, id)
+        return { openTabs, activeTabId: id, splitTabId }
       }),
 
     closeTab: (tabId) =>
@@ -295,16 +519,57 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         if (activeTabId === tabId) {
           activeTabId = openTabs[Math.max(0, idx - 1)]?.id ?? openTabs[0]?.id ?? null
         }
-        const splitTabId = s.splitTabId === tabId ? null : s.splitTabId
+        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) {
+          splitTabId = null
+        }
         return { openTabs, activeTabId, splitTabId }
       }),
 
-    setActiveTab: (tabId) => commit(() => ({ activeTabId: tabId })),
+    setActiveTab: (tabId) =>
+      commit((s) => {
+        if (!s.openTabs.some((t) => t.id === tabId)) return {}
+        const splitTabId = reconcileSplitOnActivate(s.openTabs, s.activeTabId, s.splitTabId, tabId)
+        return { activeTabId: tabId, splitTabId }
+      }),
 
     toggleSplitTab: (tabId) =>
-      commit((s) => ({
-        splitTabId: s.splitTabId === tabId ? null : tabId,
-      })),
+      commit((s) => {
+        if (!tabId) return { splitTabId: null }
+        if (s.splitTabId === tabId) return { splitTabId: null }
+        if (tabId === s.activeTabId) return {}
+        if (!s.openTabs.some((t) => t.id === tabId)) return {}
+        return { splitTabId: tabId }
+      }),
+
+    quickSplitWhiteboard: () =>
+      commit((s) => {
+        const wb = s.whiteboards[0]
+        if (!wb) return {}
+        const wbTabId = makeTabId('whiteboard', wb.id)
+        const exists = s.openTabs.some((t) => t.id === wbTabId)
+        const openTabs: IdeTab[] = exists
+          ? s.openTabs
+          : [...s.openTabs, { id: wbTabId, kind: 'whiteboard', refId: wb.id }]
+
+        // If whiteboard is already the active tab, split it against another open tab when one exists
+        if (s.activeTabId === wbTabId) {
+          if (s.splitTabId && s.splitTabId !== wbTabId) {
+            return { openTabs, splitTabId: null }
+          }
+          const other = openTabs.find((t) => t.id !== wbTabId)
+          return other ? { openTabs, splitTabId: other.id } : { openTabs }
+        }
+
+        // If no active tab at all, just activate whiteboard
+        if (!s.activeTabId) {
+          return { openTabs, activeTabId: wbTabId, splitTabId: null }
+        }
+
+        // Otherwise toggle whiteboard as the right split pane in one atomic commit
+        const nextSplit = s.splitTabId === wbTabId ? null : wbTabId
+        return { openTabs, splitTabId: nextSplit }
+      }),
 
     createFolder: (name) => {
       const clean = name.trim().replace(/^\/+|\/+$/g, '')
@@ -353,18 +618,36 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       }))
     },
 
-    deleteFile: (fileId) =>
+    deleteFile: (fileId) => {
+      const cur = get()
+      const target = cur.files.find((f) => f.id === fileId)
+      if (!target) return
+      const prevSnapshot = extractSnapshot(cur)
+      const prevRun = cur.lastRunByRefId[fileId]
+      scheduleUndoExpiry()
       commit((s) => {
         const tabId = makeTabId('file', fileId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
+        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) splitTabId = null
+        const nextRuns = { ...s.lastRunByRefId }
+        delete nextRuns[fileId]
         return {
           files: s.files.filter((f) => f.id !== fileId),
           openTabs,
           activeTabId,
-          splitTabId: s.splitTabId === tabId ? null : s.splitTabId,
+          splitTabId,
+          lastRunByRefId: nextRuns,
+          pendingUndo: {
+            kind: 'file',
+            label: `已删除文件「${target.name}」`,
+            snapshot: prevSnapshot,
+            lastRunEntry: prevRun ? { refId: fileId, response: prevRun } : undefined,
+          },
         }
-      }),
+      })
+    },
 
     createProblem: (input) => {
       const nextCode = String(get().problems.length + 1)
@@ -417,18 +700,36 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         ),
       })),
 
-    deleteProblem: (problemId) =>
+    deleteProblem: (problemId) => {
+      const cur = get()
+      const target = cur.problems.find((p) => p.id === problemId)
+      if (!target) return
+      const prevSnapshot = extractSnapshot(cur)
+      const prevRun = cur.lastRunByRefId[problemId]
+      scheduleUndoExpiry()
       commit((s) => {
         const tabId = makeTabId('problem', problemId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
+        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) splitTabId = null
+        const nextRuns = { ...s.lastRunByRefId }
+        delete nextRuns[problemId]
         return {
           problems: s.problems.filter((p) => p.id !== problemId),
           openTabs,
           activeTabId,
-          splitTabId: s.splitTabId === tabId ? null : s.splitTabId,
+          splitTabId,
+          lastRunByRefId: nextRuns,
+          pendingUndo: {
+            kind: 'problem',
+            label: `已删除题目「${target.title}」`,
+            snapshot: prevSnapshot,
+            lastRunEntry: prevRun ? { refId: problemId, response: prevRun } : undefined,
+          },
         }
-      }),
+      })
+    },
 
     addTestCase: (problemId, input, expect, name) =>
       commit((s) => ({
@@ -477,18 +778,31 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         notes: s.notes.map((n) => (n.id === noteId ? { ...n, ...patch, updatedAt: todayStr() } : n)),
       })),
 
-    deleteNote: (noteId) =>
+    deleteNote: (noteId) => {
+      const cur = get()
+      const target = cur.notes.find((n) => n.id === noteId)
+      if (!target) return
+      const prevSnapshot = extractSnapshot(cur)
+      scheduleUndoExpiry()
       commit((s) => {
         const tabId = makeTabId('note', noteId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
+        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) splitTabId = null
         return {
           notes: s.notes.filter((n) => n.id !== noteId),
           openTabs,
           activeTabId,
-          splitTabId: s.splitTabId === tabId ? null : s.splitTabId,
+          splitTabId,
+          pendingUndo: {
+            kind: 'note',
+            label: `已删除笔记「${target.title}」`,
+            snapshot: prevSnapshot,
+          },
         }
-      }),
+      })
+    },
 
     createWhiteboard: (title = '新思维白板', problemId) => {
       const wb: WhiteboardItem = {
@@ -516,18 +830,31 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         ),
       })),
 
-    deleteWhiteboard: (boardId) =>
+    deleteWhiteboard: (boardId) => {
+      const cur = get()
+      const target = cur.whiteboards.find((w) => w.id === boardId)
+      if (!target) return
+      const prevSnapshot = extractSnapshot(cur)
+      scheduleUndoExpiry()
       commit((s) => {
         const tabId = makeTabId('whiteboard', boardId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
+        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) splitTabId = null
         return {
           whiteboards: s.whiteboards.filter((w) => w.id !== boardId),
           openTabs,
           activeTabId,
-          splitTabId: s.splitTabId === tabId ? null : s.splitTabId,
+          splitTabId,
+          pendingUndo: {
+            kind: 'whiteboard',
+            label: `已删除白板「${target.title}」`,
+            snapshot: prevSnapshot,
+          },
         }
-      }),
+      })
+    },
 
     createTemplate: (tpl) => {
       const item: CodeTemplate = { ...tpl, id: makeId('tpl') }
@@ -562,6 +889,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
     runActiveCode: async (options) => {
       const s = get()
+      if (s.running) return null
       const activeTab = s.openTabs.find((t) => t.id === s.activeTabId)
       if (!activeTab || (activeTab.kind !== 'file' && activeTab.kind !== 'problem')) return null
 
@@ -572,22 +900,42 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         if (activeTab.kind === 'problem') {
           const prob = s.problems.find((p) => p.id === activeTab.refId)
           if (!prob) return null
-          const res = await executeCode(
-            {
-              problemId: prob.id,
-              code: prob.solutionCode,
-              entryFile: prob.language === 'cpp' ? 'main.cpp' : `main.${prob.language}`,
-              language: prob.language === 'cpp' ? 'c++20' : prob.language,
-              compiler: 'g++',
-              flags: '-O2 -Wall',
-              timeLimitMs: 2000,
-              memLimitMb: 256,
-              stdin: options?.stdin ?? s.stdinDraft,
-              cases: prob.cases,
-              singleCaseId: options?.singleCaseId,
-            },
-            backend,
-          )
+          const entryFile = prob.language === 'cpp' ? 'main.cpp' : `main.${prob.language}`
+          const lang = prob.language === 'cpp' ? 'c++20' : prob.language
+          const targetCases = options?.singleCaseId
+            ? prob.cases.filter((c) => c.id === options.singleCaseId)
+            : prob.cases
+
+          let res: ExecuteResponse
+          try {
+            res = await executeCode(
+              {
+                problemId: prob.id,
+                code: prob.solutionCode,
+                entryFile,
+                language: lang,
+                compiler: 'g++',
+                flags: '-O2 -Wall',
+                timeLimitMs: 2000,
+                memLimitMb: 256,
+                stdin: options?.stdin ?? s.stdinDraft,
+                cases: prob.cases,
+                singleCaseId: options?.singleCaseId,
+              },
+              backend,
+            )
+          } catch (err) {
+            res = buildRunErrorResponse(
+              err,
+              resolveCompilerCommand('g++', lang, '-O2 -Wall', entryFile),
+              targetCases,
+            )
+            set((cur) => ({
+              runnerOpen: true,
+              lastRunByRefId: { ...cur.lastRunByRefId, [prob.id]: res },
+            }))
+            return res
+          }
 
           const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
           const nextCases = prob.cases.map((c) => {
@@ -630,7 +978,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
             runHistory: [record, ...cur.runHistory].slice(0, 200),
           }))
           set((cur) => ({
-            lastRun: res,
+            lastRunByRefId: { ...cur.lastRunByRefId, [prob.id]: res },
             diagnosticsByTarget: { ...cur.diagnosticsByTarget, [prob.id]: res.diagnostics },
           }))
           return res
@@ -638,24 +986,40 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
         const file = s.files.find((f) => f.id === activeTab.refId)
         if (!file) return null
-        const res = await executeCode(
-          {
-            problemId: file.id,
-            code: file.content,
-            entryFile: file.name,
-            files: s.files
-              .filter((f) => f.folder === file.folder)
-              .map((f) => ({ path: f.name, content: f.content })),
-            language: file.language === 'cpp' ? 'c++20' : file.language,
-            compiler: 'g++',
-            flags: '-O2 -Wall',
-            timeLimitMs: 2000,
-            memLimitMb: 256,
-            stdin: options?.stdin ?? s.stdinDraft,
-            cases: [],
-          },
-          backend,
-        )
+        const lang = file.language === 'cpp' ? 'c++20' : file.language
+
+        let res: ExecuteResponse
+        try {
+          res = await executeCode(
+            {
+              problemId: file.id,
+              code: file.content,
+              entryFile: file.name,
+              files: s.files
+                .filter((f) => f.folder === file.folder)
+                .map((f) => ({ path: f.name, content: f.content })),
+              language: lang,
+              compiler: 'g++',
+              flags: '-O2 -Wall',
+              timeLimitMs: 2000,
+              memLimitMb: 256,
+              stdin: options?.stdin ?? s.stdinDraft,
+              cases: [],
+            },
+            backend,
+          )
+        } catch (err) {
+          res = buildRunErrorResponse(
+            err,
+            resolveCompilerCommand('g++', lang, '-O2 -Wall', file.name),
+            [],
+          )
+          set((cur) => ({
+            runnerOpen: true,
+            lastRunByRefId: { ...cur.lastRunByRefId, [file.id]: res },
+          }))
+          return res
+        }
 
         const record: RunRecord = {
           id: makeId('run'),
@@ -673,7 +1037,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
         commit((cur) => ({ runHistory: [record, ...cur.runHistory].slice(0, 200) }))
         set((cur) => ({
-          lastRun: res,
+          lastRunByRefId: { ...cur.lastRunByRefId, [file.id]: res },
           diagnosticsByTarget: { ...cur.diagnosticsByTarget, [file.id]: res.diagnostics },
         }))
         return res
@@ -681,5 +1045,15 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         set({ running: false })
       }
     },
+  }
+})
+
+// Immediately clear stale cloud sync state whenever backend connection settings change
+let prevBackendKey = JSON.stringify(useConfigStore.getState().config.backend)
+useConfigStore.subscribe((state) => {
+  const nextKey = JSON.stringify(state.config.backend)
+  if (nextKey !== prevBackendKey) {
+    prevBackendKey = nextKey
+    useIdeStore.getState().resetCloudSyncState()
   }
 })

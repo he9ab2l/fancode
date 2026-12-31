@@ -9,7 +9,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
   const openTabs = useIdeStore((s) => s.openTabs)
   const activeTabId = useIdeStore((s) => s.activeTabId)
   const problems = useIdeStore((s) => s.problems)
-  const lastRun = useIdeStore((s) => s.lastRun)
+  const lastRunByRefId = useIdeStore((s) => s.lastRunByRefId)
   const running = useIdeStore((s) => s.running)
   const stdinDraft = useIdeStore((s) => s.stdinDraft)
   const setStdinDraft = useIdeStore((s) => s.setStdinDraft)
@@ -27,7 +27,10 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
   const activeTab = openTabs.find((t) => t.id === activeTabId)
   const activeProblem =
     activeTab?.kind === 'problem' ? problems.find((p) => p.id === activeTab.refId) : null
+  const lastRun = activeTab ? (lastRunByRefId[activeTab.refId] ?? null) : null
   const diags = lastRun?.diagnostics ?? []
+  const hasStdout = Boolean(lastRun?.stdout)
+  const hasStderr = Boolean(lastRun?.stderr)
 
   return (
     <section
@@ -42,7 +45,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
               type="button"
               onClick={() => setTab('cases')}
               className={cn(
-                'rounded-[5px] px-2 py-0.5 cursor-pointer',
+                'min-h-[24px] rounded-[5px] px-2 cursor-pointer',
                 tab === 'cases'
                   ? 'bg-[var(--active)] font-medium text-[var(--accent)]'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -55,7 +58,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
             type="button"
             onClick={() => setTab('io')}
             className={cn(
-              'rounded-[5px] px-2 py-0.5 cursor-pointer',
+              'min-h-[24px] rounded-[5px] px-2 cursor-pointer',
               tab === 'io' || (!activeProblem && tab === 'cases')
                 ? 'bg-[var(--active)] font-medium text-[var(--accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -67,7 +70,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
             type="button"
             onClick={() => setTab('diag')}
             className={cn(
-              'rounded-[5px] px-2 py-0.5 cursor-pointer',
+              'min-h-[24px] rounded-[5px] px-2 cursor-pointer',
               tab === 'diag'
                 ? 'bg-[var(--active)] font-medium text-[var(--accent)]'
                 : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -79,11 +82,16 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
 
         <div className="flex items-center gap-2">
           {lastRun && (
-            <span className="font-mono text-[11px] text-[var(--muted)] num">
+            <span
+              className={cn(
+                'font-mono text-[11px] num',
+                lastRun.verified && !lastRun.compileOk ? 'text-[var(--bad)]' : 'text-[var(--muted)]',
+              )}
+            >
               {lastRun.verified
                 ? lastRun.compileOk
                   ? `${lastRun.passed}/${lastRun.total} · ${lastRun.ms}ms`
-                  : '编译失败'
+                  : '运行 / 编译失败'
                 : '静态预检'}
             </span>
           )}
@@ -91,7 +99,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
             type="button"
             onClick={() => setOpen(false)}
             aria-label="收起输出面板"
-            className="flex h-5 w-5 items-center justify-center rounded text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center rounded text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -101,7 +109,15 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
       {/* Body */}
       <div className="flex-1 overflow-y-auto px-3 py-2 text-[12px]">
         {lastRun?.notice && (
-          <div className="mb-2 rounded-[6px] bg-[var(--group)] px-2.5 py-1.5 text-[11.5px] text-[var(--muted)]">
+          <div
+            role={lastRun.verified && !lastRun.compileOk ? 'alert' : 'status'}
+            className={cn(
+              'mb-2 rounded-[6px] px-2.5 py-1.5 text-[11.5px]',
+              lastRun.verified && !lastRun.compileOk
+                ? 'bg-[var(--bad-soft)] text-[var(--bad)]'
+                : 'bg-[var(--group)] text-[var(--muted)]',
+            )}
+          >
             {lastRun.notice}
           </div>
         )}
@@ -136,6 +152,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                     type="button"
                     disabled={running}
                     onClick={() => void runActiveCode({ singleCaseId: c.id })}
+                    aria-label={`单独运行 ${c.name}`}
                     title="单独运行此用例"
                     className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
                   >
@@ -144,6 +161,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                   <button
                     type="button"
                     onClick={() => deleteTestCase(activeProblem.id, c.id)}
+                    aria-label={`删除 ${c.name}`}
                     title="删除用例"
                     className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer"
                   >
@@ -156,12 +174,14 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
             {adding ? (
               <div className="grid grid-cols-1 gap-1.5 rounded-[6px] border border-[var(--accent)] bg-[var(--popup)] p-2 sm:grid-cols-[1fr_1fr_auto]">
                 <input
+                  aria-label="测试用例输入"
                   value={newIn}
                   onChange={(e) => setNewIn(e.target.value)}
                   placeholder="输入 (stdin)"
                   className="h-[26px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] px-2 font-mono text-[11.5px] text-[var(--ink)] focus:outline-none"
                 />
                 <input
+                  aria-label="测试用例期望输出"
                   value={newExp}
                   onChange={(e) => setNewExp(e.target.value)}
                   placeholder="期望输出"
@@ -193,7 +213,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
               <button
                 type="button"
                 onClick={() => setAdding(true)}
-                className="flex items-center gap-1 rounded-[5px] px-2 py-1 text-[11.5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+                className="flex min-h-[24px] items-center gap-1 rounded-[5px] px-2 text-[11.5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
                 <span>添加测试用例</span>
@@ -205,8 +225,11 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
         {(tab === 'io' || (!activeProblem && tab === 'cases')) && (
           <div className="grid h-full grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="flex flex-col">
-              <span className="mb-1 text-[11px] text-[var(--muted)]">自定义输入 (stdin)</span>
+              <label htmlFor="runner-stdin-draft" className="mb-1 text-[11px] text-[var(--muted)]">
+                自定义输入 (stdin)
+              </label>
               <textarea
+                id="runner-stdin-draft"
                 value={stdinDraft}
                 onChange={(e) => setStdinDraft(e.target.value)}
                 placeholder="运行单个文件或自定义调试时的标准输入…"
@@ -217,9 +240,32 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
               <span className="mb-1 text-[11px] text-[var(--muted)]">
                 标准输出 / 错误 {lastRun?.compileCommand ? `· ${lastRun.compileCommand}` : ''}
               </span>
-              <pre className="flex-1 overflow-auto rounded-[6px] border border-[var(--border)] bg-[var(--group)] p-2 font-mono text-[11.5px] text-[var(--ink-2)] whitespace-pre-wrap">
-                {lastRun?.stderr || lastRun?.stdout || '暂无输出，按 ⌘↵ 运行当前代码。'}
-              </pre>
+              <div className="flex-1 space-y-2 overflow-auto rounded-[6px] border border-[var(--border)] bg-[var(--group)] p-2 font-mono text-[11.5px]">
+                {hasStdout && hasStderr ? (
+                  <>
+                    <div>
+                      <div className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--dim)]">
+                        stdout
+                      </div>
+                      <pre className="whitespace-pre-wrap text-[var(--ink-2)]">{lastRun?.stdout}</pre>
+                    </div>
+                    <div className="border-t border-[var(--border)] pt-1.5">
+                      <div className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--bad)]">
+                        stderr
+                      </div>
+                      <pre className="whitespace-pre-wrap text-[var(--bad)]">{lastRun?.stderr}</pre>
+                    </div>
+                  </>
+                ) : hasStderr ? (
+                  <pre className="whitespace-pre-wrap text-[var(--bad)]">{lastRun?.stderr}</pre>
+                ) : hasStdout ? (
+                  <pre className="whitespace-pre-wrap text-[var(--ink-2)]">{lastRun?.stdout}</pre>
+                ) : (
+                  <pre className="whitespace-pre-wrap text-[var(--muted)]">
+                    暂无输出，按 ⌘↵ 运行当前代码。
+                  </pre>
+                )}
+              </div>
             </div>
           </div>
         )}

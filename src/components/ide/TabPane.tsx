@@ -1,47 +1,120 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Edit3, Eye, Columns2, PanelLeft } from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Edit3, Eye, Columns2, PanelLeft, RotateCcw } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import type { IdeTab, ProblemStatus, SyntaxDiagnostic } from '../../types/ide'
-
-const EMPTY_DIAGNOSTICS: SyntaxDiagnostic[] = []
 import { CodeEditor } from '../CodeEditor'
 import MarkdownView from '../MarkdownView'
 
+const EMPTY_DIAGNOSTICS: SyntaxDiagnostic[] = []
 const isTestEnv = import.meta.env.MODE === 'test'
 type ExcalidrawModule = typeof import('@excalidraw/excalidraw')
+type ExcalidrawApi = {
+  updateScene: (sceneData: {
+    appState?: {
+      theme?: 'light' | 'dark'
+      viewBackgroundColor?: string
+    }
+  }) => void
+}
+
 let wbModPromise: Promise<ExcalidrawModule> | null = null
 
-function loadExcalidraw(): Promise<ExcalidrawModule> {
+export function loadExcalidraw(): Promise<ExcalidrawModule> {
   if (!wbModPromise) {
     wbModPromise = Promise.all([
       import('@excalidraw/excalidraw'),
       import('@excalidraw/excalidraw/index.css'),
-    ]).then(([mod]) => mod)
+    ])
+      .then(([mod]) => mod)
+      .catch((err) => {
+        wbModPromise = null
+        throw err
+      })
   }
   return wbModPromise
+}
+
+export function resetExcalidrawLoaderForTest() {
+  wbModPromise = null
+}
+
+function getCardBackgroundColor(resolvedTheme: 'light' | 'dark'): string {
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const val = window.getComputedStyle(document.documentElement).getPropertyValue('--card').trim()
+    if (val) return val
+  }
+  return resolvedTheme === 'dark' ? 'rgb(27, 30, 36)' : 'rgb(251, 251, 252)'
 }
 
 const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId: string }) {
   const board = useIdeStore((s) => s.whiteboards.find((w) => w.id === boardId))
   const updateWhiteboardScene = useIdeStore((s) => s.updateWhiteboardScene)
   const resolvedTheme = useConfigStore((s) => s.resolvedTheme)
+
   const [mod, setMod] = useState<ExcalidrawModule | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retrySeed, setRetrySeed] = useState(0)
+
+  const apiRef = useRef<ExcalidrawApi | null>(null)
   const saveTimerRef = useRef<number | null>(null)
+  const pendingSceneRef = useRef<{ boardId: string; json: string } | null>(null)
   const lastJsonRef = useRef<string>(board?.sceneData ?? '')
 
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    const pending = pendingSceneRef.current
+    if (pending) {
+      pendingSceneRef.current = null
+      updateWhiteboardScene(pending.boardId, pending.json)
+    }
+  }, [updateWhiteboardScene])
+
+  // Flush pending strokes on boardId switch, unmount, or pagehide
+  useEffect(() => {
+    lastJsonRef.current = useIdeStore.getState().whiteboards.find((w) => w.id === boardId)?.sceneData ?? ''
+    const onPageHide = () => flushPendingSave()
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      flushPendingSave()
+    }
+  }, [boardId, flushPendingSave])
+
+  // Load Excalidraw with retryable error handling
   useEffect(() => {
     if (isTestEnv) return
     let active = true
-    void loadExcalidraw().then((m) => {
-      if (active) setMod(m)
-    })
+    setLoadError(null)
+    void loadExcalidraw()
+      .then((m) => {
+        if (active) setMod(m)
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof Error ? err.message : 'Excalidraw 白板加载失败')
+        }
+      })
     return () => {
       active = false
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     }
-  }, [])
+  }, [retrySeed])
+
+  // Sync canvas background & theme dynamically on Winc Day / Night toggle
+  useEffect(() => {
+    if (!apiRef.current) return
+    const bg = getCardBackgroundColor(resolvedTheme)
+    apiRef.current.updateScene({
+      appState: {
+        theme: resolvedTheme,
+        viewBackgroundColor: bg,
+      },
+    })
+  }, [resolvedTheme, mod, boardId])
 
   const initialElements = useMemo(() => {
     if (!board?.sceneData) return []
@@ -51,6 +124,8 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
     } catch {
       return []
     }
+    // Intentionally keyed on board?.id so local edits don't reset initialData
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board?.id])
 
   if (!board) {
@@ -61,6 +136,22 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
     return (
       <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
         Excalidraw 白板：{board.title}
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2.5 p-6 text-center">
+        <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => setRetrySeed((n) => n + 1)}
+          className="flex min-h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>重试加载白板</span>
+        </button>
       </div>
     )
   }
@@ -78,20 +169,29 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
     <div className="fc-excalidraw h-full w-full">
       <ExcalidrawComp
         key={board.id}
+        excalidrawAPI={(api: unknown) => {
+          apiRef.current = api as ExcalidrawApi
+        }}
         theme={resolvedTheme}
         initialData={{
           elements: initialElements as never,
           appState: {
-            viewBackgroundColor: resolvedTheme === 'dark' ? '#1B1E24' : '#FBFBFC',
+            viewBackgroundColor: getCardBackgroundColor(resolvedTheme),
           },
         }}
         onChange={(elements) => {
           const next = JSON.stringify({ elements })
           if (next === lastJsonRef.current) return
           lastJsonRef.current = next
-          if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+          pendingSceneRef.current = { boardId: board.id, json: next }
+          if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
           saveTimerRef.current = window.setTimeout(() => {
-            updateWhiteboardScene(board.id, next)
+            saveTimerRef.current = null
+            const pending = pendingSceneRef.current
+            if (pending) {
+              pendingSceneRef.current = null
+              updateWhiteboardScene(pending.boardId, pending.json)
+            }
           }, 500)
         }}
       />
@@ -102,6 +202,7 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
 const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
   const note = useIdeStore((s) => s.notes.find((n) => n.id === noteId))
   const updateNote = useIdeStore((s) => s.updateNote)
+  const flushPersistNow = useIdeStore((s) => s.flushPersistNow)
   const [mode, setMode] = useState<'edit' | 'split' | 'preview'>('split')
 
   if (!note) {
@@ -130,7 +231,7 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
               type="button"
               onClick={() => setMode(id)}
               className={cn(
-                'flex items-center gap-1 rounded-[4px] px-2 py-0.5 cursor-pointer',
+                'flex min-h-[24px] items-center gap-1 rounded-[4px] px-2 cursor-pointer',
                 mode === id
                   ? 'bg-[var(--card)] font-medium text-[var(--ink)]'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -150,6 +251,7 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
               value={note.content}
               language="markdown"
               onChange={(val) => updateNote(note.id, { content: val })}
+              onSaveShortcut={() => void flushPersistNow()}
             />
           </div>
         )}
@@ -163,12 +265,19 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
   )
 })
 
-const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: string }) {
+const ProblemTabView = memo(function ProblemTabView({
+  problemId,
+  inSplit = false,
+}: {
+  problemId: string
+  inSplit?: boolean
+}) {
   const problem = useIdeStore((s) => s.problems.find((p) => p.id === problemId))
   const updateProblem = useIdeStore((s) => s.updateProblem)
   const diagnostics = useIdeStore((s) => s.diagnosticsByTarget[problemId] ?? EMPTY_DIAGNOSTICS)
   const setCursorLine = useIdeStore((s) => s.setCursorLine)
   const runActiveCode = useIdeStore((s) => s.runActiveCode)
+  const flushPersistNow = useIdeStore((s) => s.flushPersistNow)
 
   const [showStatement, setShowStatement] = useState(true)
   const [editingStatement, setEditingStatement] = useState(false)
@@ -180,7 +289,12 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       {showStatement && (
-        <div className="flex w-[40%] min-w-[260px] max-w-[460px] flex-col border-r border-[var(--border)] overflow-hidden">
+        <div
+          className={cn(
+            'flex flex-col border-r border-[var(--border)] overflow-hidden',
+            inSplit ? 'w-[35%] min-w-[180px] max-w-[340px]' : 'w-[40%] min-w-[260px] max-w-[460px]',
+          )}
+        >
           {/* Quiet problem header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3.5 py-2">
             <div className="min-w-0">
@@ -207,7 +321,7 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
                   onChange={(e) =>
                     updateProblem(problem.id, { status: e.target.value as ProblemStatus })
                   }
-                  className="rounded-[4px] border border-[var(--border)] bg-[var(--group)] px-1.5 py-0.5 text-[11px] text-[var(--ink-2)] focus:outline-none cursor-pointer"
+                  className="min-h-[24px] rounded-[4px] border border-[var(--border)] bg-[var(--group)] px-1.5 text-[11px] text-[var(--ink-2)] focus:outline-none cursor-pointer"
                 >
                   <option value="未开始">未开始</option>
                   <option value="练习中">练习中</option>
@@ -226,6 +340,7 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
               <button
                 type="button"
                 onClick={() => setEditingStatement((v) => !v)}
+                aria-label={editingStatement ? '完成编辑题面' : '编辑题面'}
                 title={editingStatement ? '完成编辑题面' : '编辑题面'}
                 className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
               >
@@ -234,6 +349,7 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
               <button
                 type="button"
                 onClick={() => setShowStatement(false)}
+                aria-label="收起题面"
                 title="收起题面，专注代码"
                 className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
               >
@@ -246,6 +362,7 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
           <div className="flex-1 overflow-y-auto px-4 py-3">
             {editingStatement ? (
               <textarea
+                aria-label="题面内容"
                 value={problem.statement}
                 onChange={(e) => updateProblem(problem.id, { statement: e.target.value })}
                 className="h-full min-h-[260px] w-full resize-none bg-transparent font-mono text-[12.5px] leading-relaxed text-[var(--ink)] focus:outline-none"
@@ -263,7 +380,7 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
           <button
             type="button"
             onClick={() => setShowStatement(true)}
-            className="absolute right-3 top-2 z-10 flex items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--popup)] px-2 py-1 text-[11.5px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+            className="absolute right-3 top-2 z-10 flex min-h-[24px] items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--popup)] px-2 text-[11.5px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
           >
             <PanelLeft className="h-3 w-3" />
             <span>显示题面</span>
@@ -275,6 +392,7 @@ const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: 
           diagnostics={diagnostics}
           onChange={(val) => updateProblem(problem.id, { solutionCode: val })}
           onCursorLineChange={setCursorLine}
+          onSaveShortcut={() => void flushPersistNow()}
           onRunShortcut={() => void runActiveCode()}
         />
       </div>
@@ -364,9 +482,9 @@ const StatsTabView = memo(function StatsTabView() {
                       level === 0
                         ? 'var(--card)'
                         : level === 1
-                          ? 'rgba(120, 174, 242, 0.35)'
+                          ? 'var(--heat-1)'
                           : level === 2
-                            ? 'rgba(120, 174, 242, 0.65)'
+                            ? 'var(--heat-2)'
                             : 'var(--accent)',
                   }}
                 />
@@ -446,12 +564,19 @@ const StatsTabView = memo(function StatsTabView() {
   )
 })
 
-export const TabPane = memo(function TabPane({ tab }: { tab: IdeTab }) {
+export const TabPane = memo(function TabPane({
+  tab,
+  inSplit = false,
+}: {
+  tab: IdeTab
+  inSplit?: boolean
+}) {
   const file = useIdeStore((s) => (tab.kind === 'file' ? s.files.find((f) => f.id === tab.refId) : null))
   const updateFileContent = useIdeStore((s) => s.updateFileContent)
   const diagnostics = useIdeStore((s) => s.diagnosticsByTarget[tab.refId] ?? EMPTY_DIAGNOSTICS)
   const setCursorLine = useIdeStore((s) => s.setCursorLine)
   const runActiveCode = useIdeStore((s) => s.runActiveCode)
+  const flushPersistNow = useIdeStore((s) => s.flushPersistNow)
 
   if (tab.kind === 'file') {
     if (!file) {
@@ -464,12 +589,13 @@ export const TabPane = memo(function TabPane({ tab }: { tab: IdeTab }) {
         diagnostics={diagnostics}
         onChange={(val) => updateFileContent(file.id, val)}
         onCursorLineChange={setCursorLine}
+        onSaveShortcut={() => void flushPersistNow()}
         onRunShortcut={() => void runActiveCode()}
       />
     )
   }
 
-  if (tab.kind === 'problem') return <ProblemTabView problemId={tab.refId} />
+  if (tab.kind === 'problem') return <ProblemTabView problemId={tab.refId} inSplit={inSplit} />
   if (tab.kind === 'note') return <NoteTabView noteId={tab.refId} />
   if (tab.kind === 'whiteboard') return <WhiteboardTabView boardId={tab.refId} />
   return <StatsTabView />

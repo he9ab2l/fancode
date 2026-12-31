@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -32,6 +32,58 @@ const DIFF_COLOR: Record<Difficulty, string> = {
   简单: 'text-[var(--ok)]',
   中等: 'text-[var(--warn)]',
   困难: 'text-[var(--bad)]',
+}
+
+function SidebarItemRow({
+  active,
+  className,
+  onSelect,
+  deleteLabel,
+  onDelete,
+  trailing,
+  children,
+}: {
+  active: boolean
+  className?: string
+  onSelect: () => void
+  deleteLabel?: string
+  onDelete?: () => void
+  trailing?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cn(
+        'group flex items-center justify-between gap-1 rounded-[6px] pl-2 pr-0.5 transition-colors',
+        active
+          ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
+          : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
+        className,
+      )}
+    >
+      <button
+        type="button"
+        data-sidebar-item="true"
+        onClick={onSelect}
+        className="flex min-h-[24px] min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left cursor-pointer rounded-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
+      >
+        {children}
+      </button>
+      <span className="flex shrink-0 items-center gap-0.5">
+        {trailing}
+        {onDelete && deleteLabel && (
+          <button
+            type="button"
+            aria-label={deleteLabel}
+            onClick={onDelete}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--muted)] opacity-0 transition-opacity hover:bg-[var(--hover)] hover:text-[var(--bad)] group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 cursor-pointer"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        )}
+      </span>
+    </div>
+  )
 }
 
 export const WincSidebar = memo(function WincSidebar({
@@ -76,6 +128,8 @@ export const WincSidebar = memo(function WincSidebar({
   const [creatingKind, setCreatingKind] = useState<'file' | 'folder' | null>(null)
   const [draftName, setDraftName] = useState('')
   const [templateNotice, setTemplateNotice] = useState('')
+
+  const listRef = useRef<HTMLDivElement>(null)
 
   const activeTab = useMemo(
     () => openTabs.find((t) => t.id === activeTabId) ?? null,
@@ -138,6 +192,38 @@ export const WincSidebar = memo(function WincSidebar({
     setCreatingKind(null)
   }
 
+  // Roving keyboard navigation across visible sidebar items & folder toggles
+  const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!listRef.current) return
+    const target = e.target as HTMLElement | null
+    if (!target || target.tagName === 'INPUT') return
+
+    const dir = target.dataset.folderDir
+    if (dir && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault()
+      setCollapsedDirs((d) => ({ ...d, [dir]: e.key === 'ArrowLeft' }))
+      return
+    }
+
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    const items = Array.from(
+      listRef.current.querySelectorAll<HTMLButtonElement>('[data-sidebar-item="true"]'),
+    )
+    if (items.length === 0) return
+
+    const currentIdx = items.indexOf(target as HTMLButtonElement)
+    if (currentIdx === -1) return
+
+    e.preventDefault()
+    let nextIdx = currentIdx
+    if (e.key === 'ArrowDown') nextIdx = (currentIdx + 1) % items.length
+    else if (e.key === 'ArrowUp') nextIdx = (currentIdx - 1 + items.length) % items.length
+    else if (e.key === 'Home') nextIdx = 0
+    else if (e.key === 'End') nextIdx = items.length - 1
+
+    items[nextIdx]?.focus()
+  }
+
   return (
     <aside
       aria-label="工作区侧栏"
@@ -177,12 +263,12 @@ export const WincSidebar = memo(function WincSidebar({
         </div>
       </div>
 
-      {/* Winc-style 26px segmented switcher */}
+      {/* Winc-style segmented switcher (24px hit targets) */}
       <div className="px-2 pb-2">
         <div
           role="tablist"
           aria-label="侧栏视图"
-          className="grid h-[26px] grid-cols-4 rounded-[6px] bg-[var(--group)] p-[2px]"
+          className="grid grid-cols-4 rounded-[6px] bg-[var(--group)] p-[2px]"
         >
           {SEGMENTS.map((seg) => {
             const active = sidebarView === seg.id
@@ -197,9 +283,9 @@ export const WincSidebar = memo(function WincSidebar({
                   setQuery('')
                 }}
                 className={cn(
-                  'flex items-center justify-center rounded-[4px] text-[12px] transition-colors cursor-pointer',
+                  'flex min-h-[24px] items-center justify-center rounded-[4px] text-[12px] transition-colors cursor-pointer',
                   active
-                    ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                    ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-[var(--shadow-segment)]'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]',
                 )}
               >
@@ -288,7 +374,11 @@ export const WincSidebar = memo(function WincSidebar({
       )}
 
       {/* Body list */}
-      <div className="flex-1 overflow-y-auto px-1.5 pb-2">
+      <div
+        ref={listRef}
+        onKeyDown={handleListKeyDown}
+        className="flex-1 overflow-y-auto px-1.5 pb-2"
+      >
         {/* === FILES VIEW === */}
         {sidebarView === 'files' && (
           <div className="space-y-0.5">
@@ -296,6 +386,7 @@ export const WincSidebar = memo(function WincSidebar({
               <div className="px-1 pb-1.5">
                 <input
                   autoFocus
+                  aria-label={creatingKind === 'folder' ? '新文件夹名称' : '新文件名称'}
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   onKeyDown={(e) => {
@@ -315,37 +406,22 @@ export const WincSidebar = memo(function WincSidebar({
               .map((file) => {
                 const isActive = activeTab?.kind === 'file' && activeTab.refId === file.id
                 return (
-                  <div
+                  <SidebarItemRow
                     key={file.id}
-                    className={cn(
-                      'group flex h-[26px] items-center justify-between rounded-[6px] px-2 text-[12.5px] cursor-pointer',
-                      isActive
-                        ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                        : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
-                    )}
-                    onClick={() => openTab('file', file.id)}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                      <span className="truncate font-mono text-[12px]">{file.name}</span>
-                    </span>
-                    <span className="flex items-center gap-1">
+                    active={isActive}
+                    className="h-[26px] text-[12.5px]"
+                    onSelect={() => openTab('file', file.id)}
+                    deleteLabel={`删除 ${file.name}`}
+                    onDelete={() => deleteFile(file.id)}
+                    trailing={
                       <span className="font-mono text-[10px] text-[var(--dim)]">
                         {LANGUAGE_META[file.language]?.badge}
                       </span>
-                      <button
-                        type="button"
-                        aria-label={`删除 ${file.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          deleteFile(file.id)
-                        }}
-                        className="hidden h-4 w-4 items-center justify-center rounded text-[var(--muted)] hover:text-[var(--bad)] group-hover:flex"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </span>
-                  </div>
+                    }
+                  >
+                    <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                    <span className="truncate font-mono text-[12px]">{file.name}</span>
+                  </SidebarItemRow>
                 )
               })}
 
@@ -358,8 +434,11 @@ export const WincSidebar = memo(function WincSidebar({
                 <div key={dir}>
                   <button
                     type="button"
+                    data-sidebar-item="true"
+                    data-folder-dir={dir}
+                    aria-expanded={!isCollapsed}
                     onClick={() => setCollapsedDirs((d) => ({ ...d, [dir]: !d[dir] }))}
-                    className="flex h-[24px] w-full items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+                    className="flex min-h-[24px] w-full items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
                   >
                     {isCollapsed ? (
                       <ChevronRight className="h-3 w-3 shrink-0" />
@@ -373,41 +452,26 @@ export const WincSidebar = memo(function WincSidebar({
                     </span>
                   </button>
                   {!isCollapsed && (
-                    <div className="ml-3 space-y-0.5 pl-1.5 border-l border-[var(--border)]">
+                    <div className="ml-3 space-y-0.5 border-l border-[var(--border)] pl-1.5">
                       {dirFiles.map((file) => {
                         const isActive = activeTab?.kind === 'file' && activeTab.refId === file.id
                         return (
-                          <div
+                          <SidebarItemRow
                             key={file.id}
-                            onClick={() => openTab('file', file.id)}
-                            className={cn(
-                              'group flex h-[24px] items-center justify-between rounded-[6px] px-2 cursor-pointer',
-                              isActive
-                                ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                                : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
-                            )}
-                          >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <FileCode2 className="h-3 w-3 shrink-0 text-[var(--muted)]" />
-                              <span className="truncate font-mono text-[12px]">{file.name}</span>
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <span className="font-mono text-[10px] text-[var(--dim)] group-hover:hidden">
+                            active={isActive}
+                            className="h-[26px]"
+                            onSelect={() => openTab('file', file.id)}
+                            deleteLabel={`删除 ${file.name}`}
+                            onDelete={() => deleteFile(file.id)}
+                            trailing={
+                              <span className="font-mono text-[10px] text-[var(--dim)] group-hover:hidden group-focus-within:hidden">
                                 {LANGUAGE_META[file.language]?.badge}
                               </span>
-                              <button
-                                type="button"
-                                aria-label={`删除 ${file.name}`}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  deleteFile(file.id)
-                                }}
-                                className="hidden h-4 w-4 items-center justify-center rounded text-[var(--muted)] hover:text-[var(--bad)] group-hover:flex"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </span>
-                          </div>
+                            }
+                          >
+                            <FileCode2 className="h-3 w-3 shrink-0 text-[var(--muted)]" />
+                            <span className="truncate font-mono text-[12px]">{file.name}</span>
+                          </SidebarItemRow>
                         )
                       })}
                     </div>
@@ -434,7 +498,7 @@ export const WincSidebar = memo(function WincSidebar({
                   type="button"
                   onClick={() => setProblemFilter(id)}
                   className={cn(
-                    'rounded-[5px] px-2 py-0.5 text-[11px] transition-colors cursor-pointer',
+                    'min-h-[24px] min-w-[24px] rounded-[5px] px-2 text-[11px] transition-colors cursor-pointer',
                     problemFilter === id
                       ? 'bg-[var(--active)] font-medium text-[var(--accent)]'
                       : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
@@ -449,15 +513,13 @@ export const WincSidebar = memo(function WincSidebar({
               {filteredProblems.map((prob) => {
                 const isActive = activeTab?.kind === 'problem' && activeTab.refId === prob.id
                 return (
-                  <div
+                  <SidebarItemRow
                     key={prob.id}
-                    onClick={() => openTab('problem', prob.id)}
-                    className={cn(
-                      'group flex items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 cursor-pointer transition-colors',
-                      isActive
-                        ? 'bg-[var(--active)] text-[var(--ink)]'
-                        : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
-                    )}
+                    active={isActive}
+                    className="py-1"
+                    onSelect={() => openTab('problem', prob.id)}
+                    deleteLabel={`删除题目 ${prob.title}`}
+                    onDelete={() => deleteProblem(prob.id)}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
@@ -474,18 +536,7 @@ export const WincSidebar = memo(function WincSidebar({
                         </span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      aria-label={`删除题目 ${prob.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        deleteProblem(prob.id)
-                      }}
-                      className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--muted)] hover:text-[var(--bad)] group-hover:flex"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
+                  </SidebarItemRow>
                 )
               })}
               {filteredProblems.length === 0 && (
@@ -500,12 +551,13 @@ export const WincSidebar = memo(function WincSidebar({
           <div className="space-y-3">
             {/* Markdown Notes */}
             <div>
-              <div className="flex h-[22px] items-center justify-between px-2 text-[11px] font-medium text-[var(--muted)]">
+              <div className="flex h-[24px] items-center justify-between pl-2 pr-0.5 text-[11px] font-medium text-[var(--muted)]">
                 <span>Markdown 笔记</span>
                 <button
                   type="button"
+                  aria-label="新建 Markdown 笔记"
                   onClick={() => createNote()}
-                  className="hover:text-[var(--ink)] cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
                   title="新建笔记"
                 >
                   <Plus className="h-3 w-3" />
@@ -515,32 +567,17 @@ export const WincSidebar = memo(function WincSidebar({
                 {filteredNotes.map((note) => {
                   const isActive = activeTab?.kind === 'note' && activeTab.refId === note.id
                   return (
-                    <div
+                    <SidebarItemRow
                       key={note.id}
-                      onClick={() => openTab('note', note.id)}
-                      className={cn(
-                        'group flex h-[26px] items-center justify-between rounded-[6px] px-2 cursor-pointer',
-                        isActive
-                          ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                          : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
-                      )}
+                      active={isActive}
+                      className="h-[26px]"
+                      onSelect={() => openTab('note', note.id)}
+                      deleteLabel={`删除笔记 ${note.title}`}
+                      onDelete={() => deleteNote(note.id)}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                        <span className="truncate text-[12.5px]">{note.title}</span>
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`删除笔记 ${note.title}`}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          deleteNote(note.id)
-                        }}
-                        className="hidden h-4 w-4 items-center justify-center rounded text-[var(--muted)] hover:text-[var(--bad)] group-hover:flex"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
+                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                      <span className="truncate text-[12.5px]">{note.title}</span>
+                    </SidebarItemRow>
                   )
                 })}
               </div>
@@ -548,12 +585,13 @@ export const WincSidebar = memo(function WincSidebar({
 
             {/* Whiteboards */}
             <div>
-              <div className="flex h-[22px] items-center justify-between px-2 text-[11px] font-medium text-[var(--muted)]">
+              <div className="flex h-[24px] items-center justify-between pl-2 pr-0.5 text-[11px] font-medium text-[var(--muted)]">
                 <span>Excalidraw 白板</span>
                 <button
                   type="button"
+                  aria-label="新建 Excalidraw 白板"
                   onClick={() => createWhiteboard()}
-                  className="hover:text-[var(--ink)] cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-[5px] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
                   title="新建白板"
                 >
                   <Plus className="h-3 w-3" />
@@ -563,34 +601,17 @@ export const WincSidebar = memo(function WincSidebar({
                 {whiteboards.map((wb) => {
                   const isActive = activeTab?.kind === 'whiteboard' && activeTab.refId === wb.id
                   return (
-                    <div
+                    <SidebarItemRow
                       key={wb.id}
-                      onClick={() => openTab('whiteboard', wb.id)}
-                      className={cn(
-                        'group flex h-[26px] items-center justify-between rounded-[6px] px-2 cursor-pointer',
-                        isActive
-                          ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                          : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
-                      )}
+                      active={isActive}
+                      className="h-[26px]"
+                      onSelect={() => openTab('whiteboard', wb.id)}
+                      deleteLabel={whiteboards.length > 1 ? `删除白板 ${wb.title}` : undefined}
+                      onDelete={whiteboards.length > 1 ? () => deleteWhiteboard(wb.id) : undefined}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <PenTool className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                        <span className="truncate text-[12.5px]">{wb.title}</span>
-                      </span>
-                      {whiteboards.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label={`删除白板 ${wb.title}`}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            deleteWhiteboard(wb.id)
-                          }}
-                          className="hidden h-4 w-4 items-center justify-center rounded text-[var(--muted)] hover:text-[var(--bad)] group-hover:flex"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
+                      <PenTool className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                      <span className="truncate text-[12.5px]">{wb.title}</span>
+                    </SidebarItemRow>
                   )
                 })}
               </div>
@@ -598,23 +619,26 @@ export const WincSidebar = memo(function WincSidebar({
 
             {/* Code Templates */}
             <div>
-              <div className="flex h-[22px] items-center justify-between px-2 text-[11px] font-medium text-[var(--muted)]">
+              <div className="flex h-[24px] items-center justify-between px-2 text-[11px] font-medium text-[var(--muted)]">
                 <span>代码模板（点击插入）</span>
               </div>
               {templateNotice && (
-                <p className="px-2 py-1 text-[11px] text-[var(--accent)]">{templateNotice}</p>
+                <p role="status" className="px-2 py-1 text-[11px] text-[var(--accent)]">
+                  {templateNotice}
+                </p>
               )}
               <div className="mt-0.5 space-y-0.5">
                 {templates.map((tpl) => (
                   <button
                     key={tpl.id}
                     type="button"
+                    data-sidebar-item="true"
                     onClick={() => {
                       const ok = insertTemplateIntoActive(tpl.id)
                       setTemplateNotice(ok ? `已插入「${tpl.title}」` : '请先打开一个代码或题目标签')
                       setTimeout(() => setTemplateNotice(''), 2000)
                     }}
-                    className="flex w-full items-center justify-between rounded-[6px] px-2 py-1 text-left text-[12px] text-[var(--ink-2)] hover:bg-[var(--hover)] cursor-pointer"
+                    className="flex min-h-[24px] w-full items-center justify-between rounded-[6px] px-2 py-1 text-left text-[12px] text-[var(--ink-2)] hover:bg-[var(--hover)] cursor-pointer"
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <Sparkles className="h-3 w-3 shrink-0 text-[var(--muted)]" />
@@ -651,6 +675,7 @@ export const WincSidebar = memo(function WincSidebar({
 
             <button
               type="button"
+              data-sidebar-item="true"
               onClick={() => openTab('stats', 'overview')}
               className="flex h-[28px] w-full items-center justify-center gap-1.5 rounded-[6px] bg-[var(--active)] text-[12px] font-medium text-[var(--accent)] hover:brightness-110 cursor-pointer"
             >
@@ -667,6 +692,7 @@ export const WincSidebar = memo(function WincSidebar({
                   <button
                     key={p.id}
                     type="button"
+                    data-sidebar-item="true"
                     onClick={() => openTab('problem', p.id)}
                     className="flex h-[26px] w-full items-center justify-between rounded-[6px] px-2 text-left text-[12px] text-[var(--ink-2)] hover:bg-[var(--hover)] cursor-pointer"
                   >

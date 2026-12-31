@@ -228,6 +228,6 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
       ms: 0,
       mem: '—',
     })),
-    notice: '静态预检通过（未连接后端，用例未真实执行）。在左下角「设置」中填入后端地址与令牌即可真实运行。',
+    notice: '静态预检通过（未连接后端，用例未真实执行）。在右下角「设置」中填入后端地址与令牌即可真实运行。',
   }
 }

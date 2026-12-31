@@ -14,7 +14,7 @@ export const AiDrawer = memo(function AiDrawer() {
   const files = useIdeStore((s) => s.files)
   const problems = useIdeStore((s) => s.problems)
   const cursorLine = useIdeStore((s) => s.cursorLine)
-  const lastRun = useIdeStore((s) => s.lastRun)
+  const lastRunByRefId = useIdeStore((s) => s.lastRunByRefId)
 
   const config = useConfigStore((s) => s.config)
 
@@ -29,6 +29,7 @@ export const AiDrawer = memo(function AiDrawer() {
   const activeFile = activeTab?.kind === 'file' ? files.find((f) => f.id === activeTab.refId) : null
   const activeProblem =
     activeTab?.kind === 'problem' ? problems.find((p) => p.id === activeTab.refId) : null
+  const lastRun = activeTab ? (lastRunByRefId[activeTab.refId] ?? null) : null
 
   const invoke = async (task: AiTaskKind, customQ?: string) => {
     setLoading(true)
@@ -74,7 +75,7 @@ export const AiDrawer = memo(function AiDrawer() {
           type="button"
           onClick={() => setOpen(false)}
           aria-label="关闭 AI 助手"
-          className="flex h-5 w-5 items-center justify-center rounded text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="flex h-6 w-6 items-center justify-center rounded text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>

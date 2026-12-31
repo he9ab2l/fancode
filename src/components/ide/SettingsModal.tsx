@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils'
 import { checkBackendHealth } from '../../services/execution'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
+import { WincModalShell } from './WincModalShell'
 
 export function SettingsModal() {
   const open = useIdeStore((s) => s.settingsOpen)
@@ -22,8 +23,6 @@ export function SettingsModal() {
   const [testingHealth, setTestingHealth] = useState(false)
   const [dataNotice, setDataNotice] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
-
-  if (!open) return null
 
   const testBackend = async () => {
     setTestingHealth(true)
@@ -59,16 +58,12 @@ export function SettingsModal() {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={() => setOpen(false)}
+    <WincModalShell
+      open={open}
+      onClose={() => setOpen(false)}
+      ariaLabel="设置"
+      panelClassName="flex max-h-[84vh] w-[580px] max-w-full flex-col"
     >
-      <div
-        role="dialog"
-        aria-label="设置"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[84vh] w-[580px] max-w-full flex-col overflow-hidden rounded-[10px] border border-[var(--popup-border)] bg-[var(--popup)] shadow-[var(--shadow-popup)]"
-      >
         {/* Header */}
         <div className="flex h-[42px] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
           <h2 className="text-[13.5px] font-semibold text-[var(--ink)]">设置</h2>
@@ -129,6 +124,7 @@ export function SettingsModal() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    aria-label="减小代码字号"
                     onClick={() => updateConfig({ codeFontSize: config.codeFontSize - 1 })}
                     className="h-[24px] w-[24px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
                   >
@@ -139,6 +135,7 @@ export function SettingsModal() {
                   </span>
                   <button
                     type="button"
+                    aria-label="增大代码字号"
                     onClick={() => updateConfig({ codeFontSize: config.codeFontSize + 1 })}
                     className="h-[24px] w-[24px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
                   >
@@ -147,25 +144,37 @@ export function SettingsModal() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between px-3 py-2">
+              <label
+                htmlFor="setting-show-line-numbers"
+                className="flex items-center justify-between px-3 py-2 cursor-pointer"
+              >
                 <span className="text-[var(--ink)]">显示行号</span>
-                <input
-                  type="checkbox"
-                  checked={config.showLineNumbers}
-                  onChange={(e) => updateConfig({ showLineNumbers: e.target.checked })}
-                  className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
-                />
-              </div>
+                <span className="flex h-6 w-6 items-center justify-center">
+                  <input
+                    id="setting-show-line-numbers"
+                    type="checkbox"
+                    checked={config.showLineNumbers}
+                    onChange={(e) => updateConfig({ showLineNumbers: e.target.checked })}
+                    className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
+                  />
+                </span>
+              </label>
 
-              <div className="flex items-center justify-between px-3 py-2">
+              <label
+                htmlFor="setting-code-folding"
+                className="flex items-center justify-between px-3 py-2 cursor-pointer"
+              >
                 <span className="text-[var(--ink)]">代码折叠</span>
-                <input
-                  type="checkbox"
-                  checked={config.codeFolding}
-                  onChange={(e) => updateConfig({ codeFolding: e.target.checked })}
-                  className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
-                />
-              </div>
+                <span className="flex h-6 w-6 items-center justify-center">
+                  <input
+                    id="setting-code-folding"
+                    type="checkbox"
+                    checked={config.codeFolding}
+                    onChange={(e) => updateConfig({ codeFolding: e.target.checked })}
+                    className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
+                  />
+                </span>
+              </label>
             </div>
           </section>
 
@@ -374,7 +383,6 @@ export function SettingsModal() {
             </div>
           </section>
         </div>
-      </div>
-    </div>
+    </WincModalShell>
   )
 }
