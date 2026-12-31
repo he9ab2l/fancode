@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { indexedDbWorkspaceRepository } from '../lib/idb-storage'
 import { createInitialWorkspace } from '../lib/seed-ide'
+import { fetchCloudWorkspace, isCloudSyncReady, pushCloudWorkspace } from '../services/cloud-sync'
 import { executeCode } from '../services/execution'
 import type { ExecuteResponse } from '../services/types'
 import {
@@ -38,6 +39,8 @@ function makeTabId(kind: IdeTabKind, refId: string): string {
 export interface IdeStoreState extends WorkspaceSnapshot {
   hydrated: boolean
   saving: boolean
+  cloudSyncState: 'local' | 'syncing' | 'synced' | 'error'
+  cloudSyncMessage: string
   // Transient UI panels (default collapsed for Winc restraint)
   runnerOpen: boolean
   aiOpen: boolean
@@ -51,6 +54,7 @@ export interface IdeStoreState extends WorkspaceSnapshot {
 
   // Lifecycle & persistence
   hydrate: () => Promise<void>
+  syncFromCloud: () => Promise<{ ok: boolean; message: string }>
   exportWorkspaceJson: () => string
   importWorkspaceJson: (raw: string) => { ok: boolean; error?: string }
   resetWorkspace: () => Promise<void>
@@ -127,6 +131,7 @@ function extractSnapshot(s: IdeStoreState): WorkspaceSnapshot {
 }
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null
+let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSnapshot: WorkspaceSnapshot | null = null
 
 function schedulePersist(state: IdeStoreState) {
@@ -140,6 +145,21 @@ function schedulePersist(state: IdeStoreState) {
     void indexedDbWorkspaceRepository.save(snap).finally(() => {
       useIdeStore.setState({ saving: false })
     })
+
+    const backend = useConfigStore.getState().config.backend
+    if (isCloudSyncReady(backend)) {
+      if (cloudSyncTimer) clearTimeout(cloudSyncTimer)
+      useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
+      cloudSyncTimer = setTimeout(() => {
+        cloudSyncTimer = null
+        void pushCloudWorkspace(snap, useConfigStore.getState().config.backend).then((res) => {
+          useIdeStore.setState({
+            cloudSyncState: res.ok ? 'synced' : 'error',
+            cloudSyncMessage: res.ok ? '云端已同步' : res.error ?? '同步失败',
+          })
+        })
+      }, 650)
+    }
   }, 280)
 }
 
@@ -169,6 +189,8 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     ...initial,
     hydrated: false,
     saving: false,
+    cloudSyncState: 'local',
+    cloudSyncMessage: '',
     runnerOpen: false,
     aiOpen: false,
     settingsOpen: false,
@@ -185,6 +207,39 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         set({ ...saved, hydrated: true })
       } else {
         set({ hydrated: true })
+      }
+      const backend = useConfigStore.getState().config.backend
+      if (isCloudSyncReady(backend)) {
+        void get().syncFromCloud()
+      }
+    },
+
+    syncFromCloud: async () => {
+      const backend = useConfigStore.getState().config.backend
+      if (!isCloudSyncReady(backend)) {
+        set({ cloudSyncState: 'local', cloudSyncMessage: '未配置云端令牌' })
+        return { ok: false, message: '请先填写访问令牌' }
+      }
+      set({ cloudSyncState: 'syncing', cloudSyncMessage: '正在拉取云端数据…' })
+      const res = await fetchCloudWorkspace(backend)
+      if (!res.ok) {
+        set({ cloudSyncState: 'error', cloudSyncMessage: res.error ?? '云端同步失败' })
+        return { ok: false, message: res.error ?? '云端同步失败' }
+      }
+      if (res.snapshot) {
+        set({ ...res.snapshot, cloudSyncState: 'synced', cloudSyncMessage: '云端已同步' })
+        await indexedDbWorkspaceRepository.save(res.snapshot)
+        return { ok: true, message: '已从云端恢复最新工作区' }
+      }
+      // Server empty: initialize server with local snapshot
+      const pushed = await pushCloudWorkspace(extractSnapshot(get()), backend)
+      set({
+        cloudSyncState: pushed.ok ? 'synced' : 'error',
+        cloudSyncMessage: pushed.ok ? '云端已同步' : pushed.error ?? '同步失败',
+      })
+      return {
+        ok: pushed.ok,
+        message: pushed.ok ? '已将当前工作区初始化至云端' : pushed.error ?? '同步失败',
       }
     },
 

@@ -183,7 +183,7 @@ export async function runAiAssist(
   const canUseProxy =
     aiConfig.provider === 'openai-compatible' &&
     Boolean(aiConfig.useLocalProxy) &&
-    Boolean(options?.localApiBaseUrl?.trim())
+    (options?.localApiBaseUrl !== undefined || Boolean(options?.localApiToken?.trim()))
   const canCallDirect = aiConfig.provider === 'openai-compatible' && Boolean(aiConfig.apiKey.trim())
 
   if (canUseProxy || canCallDirect) {
@@ -203,9 +203,8 @@ export async function runAiAssist(
     const model = aiConfig.model.trim() || 'gpt-4o-mini'
 
     try {
-      const endpoint = canUseProxy
-        ? `${options!.localApiBaseUrl!.trim().replace(/\/+$/, '')}/api/ai/chat`
-        : `${base}/chat/completions`
+      const proxyBase = (options?.localApiBaseUrl ?? '').trim().replace(/\/+$/, '')
+      const endpoint = canUseProxy ? `${proxyBase}/api/ai/chat` : `${base}/chat/completions`
 
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (canUseProxy) {

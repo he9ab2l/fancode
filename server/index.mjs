@@ -3,9 +3,11 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
-import { executeCppRequest, probeEnvironment } from './runner.mjs'
+import { executeRequest, probeEnvironment } from './runner.mjs'
+import { createWorkspaceStorage } from './storage.mjs'
 
 const MAX_BODY_BYTES = 1024 * 1024 // 1 MB
+const MAX_WORKSPACE_BYTES = 10 * 1024 * 1024 // 10 MB for workspace snapshots & whiteboards
 const DEFAULT_ALLOWED_ORIGINS = ['http://127.0.0.1:5180', 'http://127.0.0.1:5181']
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 const MAX_ERROR_MESSAGE_LENGTH = 300
@@ -55,14 +57,30 @@ function isAllowedOrigin(origin, allowedOrigins) {
   return allowedOrigins.has(origin)
 }
 
-function isAllowedHost(hostHeader, port) {
+function parseAllowedHosts(rawHosts) {
+  const list = Array.isArray(rawHosts)
+    ? rawHosts
+    : typeof rawHosts === 'string'
+      ? rawHosts.split(',')
+      : []
+  return new Set(list.map((h) => String(h).trim().toLowerCase()).filter(Boolean))
+}
+
+function isAllowedHost(hostHeader, port, extraAllowedHosts) {
   if (typeof hostHeader !== 'string' || typeof port !== 'number') return false
   const normalized = hostHeader.trim().toLowerCase()
-  return (
+  if (
     normalized === `127.0.0.1:${port}` ||
     normalized === `localhost:${port}` ||
     normalized === `[::1]:${port}`
-  )
+  ) {
+    return true
+  }
+  if (extraAllowedHosts && extraAllowedHosts.size > 0) {
+    const bareHost = normalized.split(':')[0]
+    return extraAllowedHosts.has(normalized) || extraAllowedHosts.has(bareHost)
+  }
+  return false
 }
 
 function isAuthorizedRequest(req, expectedToken) {
@@ -83,7 +101,7 @@ function buildCorsHeaders(origin, allowedOrigins) {
   }
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '600',
     Vary: 'Origin',
@@ -100,7 +118,7 @@ function sendJson(res, statusCode, payload, corsHeaders = {}) {
   res.end(JSON.stringify(payload))
 }
 
-async function readJsonBody(req) {
+async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   const rawContentType = typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : ''
   const mediaType = rawContentType.split(';')[0].trim().toLowerCase()
   if (mediaType !== 'application/json') {
@@ -111,8 +129,8 @@ async function readJsonBody(req) {
   let total = 0
   for await (const chunk of req) {
     total += chunk.length
-    if (total > MAX_BODY_BYTES) {
-      throw Object.assign(new Error('请求体超出 1MB 限制'), { statusCode: 413 })
+    if (total > maxBytes) {
+      throw Object.assign(new Error(`请求体超出 ${Math.round(maxBytes / (1024 * 1024))}MB 限制`), { statusCode: 413 })
     }
     chunks.push(chunk)
   }
@@ -452,18 +470,20 @@ export function createFancodeServer(options = {}) {
   const configuredToken = String(options.apiToken ?? process.env.FANCODE_API_TOKEN ?? '').trim()
   const apiToken = configuredToken || randomBytes(32).toString('hex')
   const allowedOrigins = resolveAllowedOrigins(options.allowedOrigins ?? process.env.FANCODE_ALLOWED_ORIGINS)
+  const extraAllowedHosts = parseAllowedHosts(options.allowedHosts ?? process.env.FANCODE_ALLOWED_HOSTS)
+  const storage = createWorkspaceStorage(options.dataDir ?? process.env.FANCODE_DATA_DIR)
 
   const server = createServer(async (req, res) => {
     const addr = server.address()
     const boundPort = addr && typeof addr === 'object' ? addr.port : null
-    if (!isAllowedHost(req.headers.host, boundPort)) {
-      sendJson(res, 403, { ok: false, error: '仅允许本地回环 Host 访问' })
+    if (!isAllowedHost(req.headers.host, boundPort, extraAllowedHosts)) {
+      sendJson(res, 403, { ok: false, error: '仅允许本地回环或白名单 Host 访问' })
       return
     }
 
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : ''
     if (origin && !isAllowedOrigin(origin, allowedOrigins)) {
-      sendJson(res, 403, { ok: false, error: '仅允许白名单内的本地来源访问' })
+      sendJson(res, 403, { ok: false, error: '仅允许白名单内的来源访问' })
       return
     }
 
@@ -486,7 +506,8 @@ export function createFancodeServer(options = {}) {
     const isProtectedRoute =
       (req.method === 'GET' && path === '/api/health') ||
       (req.method === 'POST' && path === '/api/execute') ||
-      (req.method === 'POST' && path === '/api/ai/chat')
+      (req.method === 'POST' && path === '/api/ai/chat') ||
+      ((req.method === 'GET' || req.method === 'PUT') && path === '/api/workspace')
 
     if (isProtectedRoute && !isAuthorizedRequest(req, apiToken)) {
       sendJson(res, 401, { ok: false, error: '缺少或无效的访问令牌（Authorization: Bearer）' }, corsHeaders)
@@ -502,8 +523,22 @@ export function createFancodeServer(options = {}) {
 
       if (req.method === 'POST' && path === '/api/execute') {
         const body = await readJsonBody(req)
-        const result = await executeCppRequest(body)
+        const result = await executeRequest(body)
         sendJson(res, 200, result, corsHeaders)
+        return
+      }
+
+      if (req.method === 'GET' && path === '/api/workspace') {
+        const record = await storage.load()
+        sendJson(res, 200, { ok: true, updatedAt: record?.updatedAt ?? null, snapshot: record?.snapshot ?? null }, corsHeaders)
+        return
+      }
+
+      if (req.method === 'PUT' && path === '/api/workspace') {
+        const body = await readJsonBody(req, MAX_WORKSPACE_BYTES)
+        const snapshot = body && typeof body === 'object' && body.snapshot ? body.snapshot : body
+        const saved = await storage.save(snapshot)
+        sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt }, corsHeaders)
         return
       }
 

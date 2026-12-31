@@ -8,6 +8,7 @@ import { useIdeStore } from '../../stores/useIdeStore'
 export function SettingsModal() {
   const open = useIdeStore((s) => s.settingsOpen)
   const setOpen = useIdeStore((s) => s.setSettingsOpen)
+  const syncFromCloud = useIdeStore((s) => s.syncFromCloud)
   const exportWorkspaceJson = useIdeStore((s) => s.exportWorkspaceJson)
   const importWorkspaceJson = useIdeStore((s) => s.importWorkspaceJson)
   const resetWorkspace = useIdeStore((s) => s.resetWorkspace)
@@ -28,7 +29,12 @@ export function SettingsModal() {
     setTestingHealth(true)
     try {
       const res = await checkBackendHealth(config.backend)
-      setHealthMsg({ ok: res.ok, text: res.statusText })
+      const langs = res.languages?.length ? ` · 语言：${res.languages.join(' / ')}` : ''
+      setHealthMsg({ ok: res.ok, text: `${res.statusText}${langs}` })
+      if (res.ok && config.backend.mode === 'api-server' && config.backend.apiToken.trim()) {
+        const synced = await syncFromCloud()
+        if (synced.ok) setDataNotice(synced.message)
+      }
     } finally {
       setTestingHealth(false)
     }
@@ -196,17 +202,19 @@ export function SettingsModal() {
               {config.backend.mode === 'api-server' && (
                 <div className="space-y-2 pt-1">
                   <label className="block space-y-1">
-                    <span className="text-[11.5px] text-[var(--muted)]">服务地址 (API Base URL)</span>
+                    <span className="text-[11.5px] text-[var(--muted)]">
+                      服务地址（留空自动使用当前域名同源 `/api`）
+                    </span>
                     <input
                       value={config.backend.apiBaseUrl}
                       onChange={(e) => updateBackend({ apiBaseUrl: e.target.value })}
-                      placeholder="http://127.0.0.1:3456"
+                      placeholder="留空即同源 /api，本地开发填 http://127.0.0.1:3456"
                       className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                     />
                   </label>
                   <label className="block space-y-1">
                     <span className="text-[11.5px] text-[var(--muted)]">
-                      访问令牌 (Bearer Token，启动 server 时终端打印)
+                      个人访问令牌 (Bearer Token，验证后自动开启云端运行与跨设备同步)
                     </span>
                     <input
                       type="password"
@@ -216,14 +224,14 @@ export function SettingsModal() {
                       className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                     />
                   </label>
-                  <div className="flex items-center gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       disabled={testingHealth}
                       onClick={() => void testBackend()}
-                      className="rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[11.5px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                      className="rounded-[6px] bg-[var(--accent-fill)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-accent)] hover:opacity-90 cursor-pointer"
                     >
-                      {testingHealth ? '检测中…' : '检测连接'}
+                      {testingHealth ? '连接与同步中…' : '检测连接并同步'}
                     </button>
                     {healthMsg && (
                       <span

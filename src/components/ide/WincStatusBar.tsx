@@ -15,6 +15,8 @@ export const WincStatusBar = memo(function WincStatusBar() {
   const problems = useIdeStore((s) => s.problems)
   const cursorLine = useIdeStore((s) => s.cursorLine)
   const saving = useIdeStore((s) => s.saving)
+  const cloudSyncState = useIdeStore((s) => s.cloudSyncState)
+  const cloudSyncMessage = useIdeStore((s) => s.cloudSyncMessage)
   const runnerOpen = useIdeStore((s) => s.runnerOpen)
   const aiOpen = useIdeStore((s) => s.aiOpen)
   const setRunnerOpen = useIdeStore((s) => s.setRunnerOpen)
@@ -40,15 +42,32 @@ export const WincStatusBar = memo(function WincStatusBar() {
           type="button"
           onClick={() => setSettingsOpen(true)}
           className="flex items-center gap-1.5 hover:text-[var(--ink)] cursor-pointer"
-          title="配置运行后端"
+          title="配置运行后端与云端同步"
         >
           <span
             className="h-1.5 w-1.5 rounded-full"
             style={{
-              background: config.backend.mode === 'api-server' ? 'var(--ok)' : 'var(--dim)',
+              background:
+                config.backend.mode !== 'api-server'
+                  ? 'var(--dim)'
+                  : !config.backend.apiToken.trim()
+                    ? 'var(--warn)'
+                    : cloudSyncState === 'error'
+                      ? 'var(--bad)'
+                      : 'var(--ok)',
             }}
           />
-          <span>{config.backend.mode === 'api-server' ? '后端 Runner' : '本地预览'}</span>
+          <span>
+            {config.backend.mode !== 'api-server'
+              ? '本地预览'
+              : !config.backend.apiToken.trim()
+                ? '云端后端 · 点此填令牌'
+                : cloudSyncState === 'synced'
+                  ? '云端已连接'
+                  : cloudSyncState === 'error'
+                    ? `云端异常 (${cloudSyncMessage})`
+                    : '云端后端'}
+          </span>
         </button>
 
         {langLabel && (
@@ -59,7 +78,11 @@ export const WincStatusBar = memo(function WincStatusBar() {
         )}
 
         <span className="hidden text-[11px] text-[var(--dim)] sm:inline">
-          {saving ? '保存中…' : 'IndexedDB 已同步'}
+          {saving || cloudSyncState === 'syncing'
+            ? '保存中…'
+            : cloudSyncState === 'synced'
+              ? '云端 & IndexedDB 已同步'
+              : 'IndexedDB 已同步'}
         </span>
       </div>
 

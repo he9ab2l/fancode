@@ -1,14 +1,15 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, normalize, relative, resolve, sep } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
 const MAX_OUTPUT_BYTES = 64 * 1024
-const COMPILE_TIMEOUT_MS = 10000
+const MAX_CASES = 50
+const COMPILE_TIMEOUT_MS = 12000
 const MIN_TIME_LIMIT_MS = 100
 const MAX_TIME_LIMIT_MS = 10000
 
@@ -38,6 +39,17 @@ const ALLOWED_FLAGS = new Set([
   '-DLOCAL',
 ])
 
+/** 仅向子进程传递最小必要环境变量，彻底隔离服务端 Token / API Key 等敏感信息 */
+function buildScrubbedEnv(workDir) {
+  return {
+    PATH: process.env.PATH || '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    HOME: workDir,
+    TMPDIR: workDir,
+    LANG: 'C.UTF-8',
+    LC_ALL: 'C.UTF-8',
+  }
+}
+
 function truncateOutput(text, maxBytes = MAX_OUTPUT_BYTES) {
   if (typeof text !== 'string') return ''
   const buf = Buffer.from(text, 'utf8')
@@ -64,11 +76,17 @@ export function sanitizeRelativePath(rawPath) {
   if (!normalized || normalized === '.' || normalized.startsWith('..') || normalized.includes(`${sep}..`)) {
     return null
   }
+  // 拒绝以 '-' 或 '@' 开头的文件名/目录段，防止绕过编译器参数白名单
+  for (const segment of normalized.split(sep)) {
+    if (!segment || segment.startsWith('-') || segment.startsWith('@')) {
+      return null
+    }
+  }
   return normalized
 }
 
 export function resolveSafeCompiler(compilerName, language) {
-  const isC = /^c\d+$/i.test(String(language ?? '').trim())
+  const isC = /^c\d+$/i.test(String(language ?? '').trim()) || String(language ?? '').trim().toLowerCase() === 'c'
   const lower = String(compilerName ?? '').trim().toLowerCase()
   if (lower.includes('clang')) return isC ? 'clang' : 'clang++'
   if (lower.includes('gcc') || lower.includes('g++')) return isC ? 'gcc' : 'g++'
@@ -76,10 +94,10 @@ export function resolveSafeCompiler(compilerName, language) {
 }
 
 export function resolveSafeStandard(language) {
-  const token = String(language ?? 'c++20')
-    .trim()
-    .toLowerCase()
-    .replace(/^c\+\+/, 'c++')
+  const raw = String(language ?? 'c++20').trim().toLowerCase()
+  if (raw === 'cpp') return 'c++20'
+  if (raw === 'c') return 'c17'
+  const token = raw.replace(/^c\+\+/, 'c++')
   if (ALLOWED_STANDARDS.has(token)) return token
   return 'c++20'
 }
@@ -102,9 +120,9 @@ export function parseSafeFlags(flagsRaw) {
 export function parseCompilerDiagnostics(stderrText) {
   const diagnostics = []
   const seen = new Set()
-  const regex = /^(?:.+?):(\d+)(?::\d+)?:\s*(fatal error|error|warning):\s*(.+)$/gm
+  const cppRegex = /^(?:.+?):(\d+)(?::\d+)?:\s*(fatal error|error|warning):\s*(.+)$/gm
   let match
-  while ((match = regex.exec(stderrText)) !== null) {
+  while ((match = cppRegex.exec(stderrText)) !== null) {
     const line = Number(match[1]) || 1
     const level = match[2] === 'warning' ? 'warn' : 'error'
     const text = match[3].trim()
@@ -114,13 +132,26 @@ export function parseCompilerDiagnostics(stderrText) {
       diagnostics.push({ line, level, text })
     }
   }
+
+  // Python SyntaxError / Traceback line detection
+  const pyMatch = stderrText.match(/File "[^"]+", line (\d+)[\s\S]*?\n([A-Za-z]+Error:[^\n]*)/)
+  if (pyMatch) {
+    const line = Number(pyMatch[1]) || 1
+    const text = pyMatch[2].trim()
+    const key = `${line}:error:${text}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      diagnostics.push({ line, level: 'error', text })
+    }
+  }
+
   return diagnostics
 }
 
 async function detectTool(bin, args = ['--version']) {
   try {
-    const { stdout } = await execFileAsync(bin, args, { timeout: 2500 })
-    const firstLine = stdout.split('\n')[0]?.trim() || bin
+    const { stdout, stderr } = await execFileAsync(bin, args, { timeout: 2500 })
+    const firstLine = (stdout || stderr).split('\n')[0]?.trim() || bin
     return { bin, label: firstLine }
   } catch {
     return null
@@ -128,23 +159,39 @@ async function detectTool(bin, args = ['--version']) {
 }
 
 export async function probeEnvironment() {
-  const [gpp, clangpp, lldbDap, gdb] = await Promise.all([
+  const [gpp, clangpp, py3, nodeBin, goBin, rustcBin, javacBin, bashBin, lldbDap, gdb] = await Promise.all([
     detectTool('g++'),
     detectTool('clang++'),
+    detectTool('python3'),
+    detectTool('node'),
+    detectTool('go', ['version']),
+    detectTool('rustc'),
+    detectTool('javac', ['-version']),
+    detectTool('bash'),
     detectTool('lldb-dap'),
     detectTool('gdb'),
   ])
 
   const compilers = [gpp, clangpp].filter(Boolean).map((item) => `${item.bin} (${item.label})`)
+  const languages = []
+  if (gpp || clangpp) languages.push('cpp', 'c')
+  if (py3) languages.push('python')
+  if (nodeBin) languages.push('javascript', 'typescript')
+  if (goBin) languages.push('go')
+  if (rustcBin) languages.push('rust')
+  if (javacBin) languages.push('java')
+  if (bashBin) languages.push('shell')
+
   const dbg = lldbDap ? lldbDap.bin : gdb ? gdb.bin : null
 
   return {
-    ok: compilers.length > 0,
+    ok: languages.length > 0,
     statusText:
-      compilers.length > 0
-        ? `本地编译服务就绪（检测到 ${compilers.length} 个编译器）`
-        : '本地服务已启动，但未检测到 g++ 或 clang++',
+      languages.length > 0
+        ? `运行后端就绪（支持 ${languages.join(' / ')}）`
+        : '后端已启动，但未检测到可用编译器或解释器',
     compilers,
+    languages,
     debugger: dbg,
   }
 }
@@ -157,6 +204,7 @@ function runProcessWithInput(cmd, args, { cwd, stdin, timeoutMs }) {
       args,
       {
         cwd,
+        env: buildScrubbedEnv(cwd),
         timeout: timeoutMs,
         maxBuffer: MAX_OUTPUT_BYTES * 2,
         killSignal: 'SIGKILL',
@@ -194,6 +242,311 @@ async function resolveAvailableCompiler(preferred, language) {
   return primary
 }
 
+function buildErrorResult(compileCommand, targetCases, stderr, notice, diagnostics = []) {
+  return {
+    mode: 'api-server',
+    verified: true,
+    compileOk: false,
+    compileCommand,
+    diagnostics,
+    stdout: '',
+    stderr,
+    passed: 0,
+    total: targetCases.length,
+    ms: 0,
+    mem: '—',
+    caseResults: targetCases.map((c) => ({
+      caseId: String(c.id),
+      status: 'fail',
+      actual: '未通过',
+      ms: 0,
+      mem: '—',
+    })),
+    notice,
+  }
+}
+
+async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, reqStdin, timeLimitMs, compileCommand, compileStderr = '', diagnostics = [] }) {
+  if (targetCases.length === 0) {
+    const execRes = await runProcessWithInput(execCmd, execArgs, {
+      cwd: workDir,
+      stdin: String(reqStdin ?? ''),
+      timeoutMs: timeLimitMs,
+    })
+    const combinedDiag = diagnostics.length > 0 ? diagnostics : parseCompilerDiagnostics(execRes.stderr)
+    const stderrOut = execRes.timedOut
+      ? `运行超时（超过 ${timeLimitMs} ms 已终止进程）${execRes.stderr ? `\n${execRes.stderr}` : ''}`
+      : execRes.stderr
+    return {
+      mode: 'api-server',
+      verified: true,
+      compileOk: true,
+      compileCommand,
+      diagnostics: combinedDiag,
+      stdout: execRes.stdout,
+      stderr: stderrOut,
+      passed: 0,
+      total: 0,
+      ms: execRes.ms,
+      mem: '—',
+      caseResults: [],
+      notice: execRes.timedOut
+        ? `运行超时（>${timeLimitMs} ms）`
+        : execRes.ok
+          ? `运行完成（耗时 ${execRes.ms} ms）`
+          : `程序异常退出（退出码 ${execRes.exitCode}）`,
+    }
+  }
+
+  const caseResults = []
+  let passed = 0
+  let maxMs = 0
+  let lastStdout = ''
+  let lastStderr = compileStderr
+
+  for (const tc of targetCases) {
+    const execRes = await runProcessWithInput(execCmd, execArgs, {
+      cwd: workDir,
+      stdin: String(tc.input ?? ''),
+      timeoutMs: timeLimitMs,
+    })
+    maxMs = Math.max(maxMs, execRes.ms)
+    lastStdout = execRes.stdout
+
+    if (execRes.timedOut) {
+      const msg = `TLE (> ${timeLimitMs} ms)`
+      lastStderr = lastStderr ? `${lastStderr}\n[${tc.name ?? tc.label ?? tc.id}] ${msg}` : msg
+      caseResults.push({ caseId: String(tc.id), status: 'fail', actual: msg, ms: execRes.ms, mem: '—' })
+      continue
+    }
+
+    if (!execRes.ok) {
+      const msg = execRes.stderr.trim() || `RE (exit ${execRes.exitCode})`
+      lastStderr = lastStderr ? `${lastStderr}\n[${tc.name ?? tc.label ?? tc.id}] ${msg}` : msg
+      caseResults.push({ caseId: String(tc.id), status: 'fail', actual: msg, ms: execRes.ms, mem: '—' })
+      continue
+    }
+
+    const normActual = normalizeExpectedOutput(execRes.stdout)
+    const normExpect = normalizeExpectedOutput(tc.expect)
+    const isPass = normActual === normExpect
+    if (isPass) passed += 1
+    caseResults.push({
+      caseId: String(tc.id),
+      status: isPass ? 'pass' : 'fail',
+      actual: normActual || '(空输出)',
+      ms: execRes.ms,
+      mem: '—',
+    })
+  }
+
+  const combinedDiag = diagnostics.length > 0 ? diagnostics : parseCompilerDiagnostics(lastStderr)
+  return {
+    mode: 'api-server',
+    verified: true,
+    compileOk: true,
+    compileCommand,
+    diagnostics: combinedDiag,
+    stdout: lastStdout,
+    stderr: lastStderr,
+    passed,
+    total: targetCases.length,
+    ms: maxMs,
+    mem: '—',
+    caseResults,
+    notice:
+      passed === targetCases.length
+        ? `全部 ${passed}/${targetCases.length} 组用例真实运行通过`
+        : `真实运行完成：通过 ${passed}/${targetCases.length} 组用例`,
+  }
+}
+
+function normalizeLanguageFamily(rawLang, entryFile = '') {
+  const lower = String(rawLang ?? '').trim().toLowerCase()
+  if (lower === 'python' || lower === 'py') return 'python'
+  if (lower === 'javascript' || lower === 'js') return 'javascript'
+  if (lower === 'typescript' || lower === 'ts') return 'typescript'
+  if (lower === 'go' || lower === 'golang') return 'go'
+  if (lower === 'rust' || lower === 'rs') return 'rust'
+  if (lower === 'java') return 'java'
+  if (lower === 'shell' || lower === 'sh' || lower === 'bash') return 'shell'
+  if (lower.startsWith('c++') || lower === 'cpp' || lower === 'c' || /^c\d+$/.test(lower)) return 'cpp'
+
+  const ext = extname(String(entryFile)).toLowerCase()
+  if (ext === '.py') return 'python'
+  if (ext === '.js' || ext === '.mjs') return 'javascript'
+  if (ext === '.ts') return 'typescript'
+  if (ext === '.go') return 'go'
+  if (ext === '.rs') return 'rust'
+  if (ext === '.java') return 'java'
+  if (ext === '.sh') return 'shell'
+  return 'cpp'
+}
+
+export async function executeRequest(req) {
+  const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
+  const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
+  const timeLimitMs = Math.max(
+    MIN_TIME_LIMIT_MS,
+    Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 2000),
+  )
+
+  const family = normalizeLanguageFamily(req?.language, req?.entryFile)
+  if (family === 'cpp') {
+    return executeCppRequest({ ...req, cases })
+  }
+
+  const workDir = await mkdtemp(join(tmpdir(), 'fancode-run-'))
+  try {
+    const extByFamily = {
+      python: '.py',
+      javascript: '.mjs',
+      typescript: '.ts',
+      go: '.go',
+      rust: '.rs',
+      java: '.java',
+      shell: '.sh',
+    }
+    const defaultEntry = family === 'java' ? 'Main.java' : `main${extByFamily[family] || '.txt'}`
+    const safeEntry = sanitizeRelativePath(req?.entryFile) || defaultEntry
+
+    const incomingFiles = Array.isArray(req?.files) && req.files.length > 0 ? req.files : null
+    let entryWritten = false
+    if (incomingFiles) {
+      for (const item of incomingFiles) {
+        const rel = sanitizeRelativePath(item?.path)
+        if (!rel) {
+          return buildErrorResult(family, targetCases, `非法文件路径：${String(item?.path ?? '')}`, '检测到非法路径，已中止执行。')
+        }
+        const abs = resolve(workDir, rel)
+        if (relative(workDir, abs).startsWith('..')) throw new Error('Path traversal blocked')
+        await mkdir(dirname(abs), { recursive: true })
+        await writeFile(abs, String(item?.content ?? ''), 'utf8')
+        if (rel === safeEntry) entryWritten = true
+      }
+    }
+
+    if (!entryWritten) {
+      const entryAbs = resolve(workDir, safeEntry)
+      await mkdir(dirname(entryAbs), { recursive: true })
+      await writeFile(entryAbs, String(req?.code ?? ''), 'utf8')
+    }
+
+    if (family === 'python') {
+      if (!(await detectTool('python3'))) {
+        return buildErrorResult('python3', targetCases, '服务器未安装 python3', '未检测到 python3 运行环境')
+      }
+      return await runCasesWithCommand('python3', ['-I', safeEntry], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `python3 ${safeEntry}`,
+      })
+    }
+
+    if (family === 'javascript') {
+      return await runCasesWithCommand('node', [safeEntry], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `node ${safeEntry}`,
+      })
+    }
+
+    if (family === 'typescript') {
+      return await runCasesWithCommand('node', ['--experimental-strip-types', safeEntry], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `node --experimental-strip-types ${safeEntry}`,
+      })
+    }
+
+    if (family === 'shell') {
+      return await runCasesWithCommand('bash', [safeEntry], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `bash ${safeEntry}`,
+      })
+    }
+
+    if (family === 'go') {
+      if (!(await detectTool('go', ['version']))) {
+        return buildErrorResult('go', targetCases, '服务器未安装 Go 工具链', '未检测到 go 编译器')
+      }
+      const outBin = join(workDir, 'app')
+      const buildRes = await runProcessWithInput('go', ['build', '-o', outBin, safeEntry], {
+        cwd: workDir,
+        stdin: '',
+        timeoutMs: COMPILE_TIMEOUT_MS,
+      })
+      if (!buildRes.ok) {
+        return buildErrorResult(`go build ${safeEntry}`, targetCases, buildRes.stderr || 'Go 编译失败', 'Go 编译未通过', parseCompilerDiagnostics(buildRes.stderr))
+      }
+      return await runCasesWithCommand(outBin, [], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `go build ${safeEntry}`,
+      })
+    }
+
+    if (family === 'rust') {
+      if (!(await detectTool('rustc'))) {
+        return buildErrorResult('rustc', targetCases, '服务器未安装 Rust (rustc)', '未检测到 rustc 编译器')
+      }
+      const outBin = join(workDir, 'app')
+      const buildRes = await runProcessWithInput('rustc', ['-O', safeEntry, '-o', outBin], {
+        cwd: workDir,
+        stdin: '',
+        timeoutMs: COMPILE_TIMEOUT_MS,
+      })
+      if (!buildRes.ok) {
+        return buildErrorResult(`rustc ${safeEntry}`, targetCases, buildRes.stderr || 'Rust 编译失败', 'Rust 编译未通过', parseCompilerDiagnostics(buildRes.stderr))
+      }
+      return await runCasesWithCommand(outBin, [], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `rustc -O ${safeEntry}`,
+      })
+    }
+
+    if (family === 'java') {
+      if (!(await detectTool('javac', ['-version']))) {
+        return buildErrorResult('javac', targetCases, '服务器未安装 JDK (javac)', '未检测到 Java 编译器')
+      }
+      const buildRes = await runProcessWithInput('javac', [safeEntry], {
+        cwd: workDir,
+        stdin: '',
+        timeoutMs: COMPILE_TIMEOUT_MS,
+      })
+      if (!buildRes.ok) {
+        return buildErrorResult(`javac ${safeEntry}`, targetCases, buildRes.stderr || 'Java 编译失败', 'Java 编译未通过', parseCompilerDiagnostics(buildRes.stderr))
+      }
+      const className = basename(safeEntry, '.java')
+      return await runCasesWithCommand('java', ['-cp', dirname(safeEntry) || '.', className], {
+        workDir,
+        targetCases,
+        reqStdin: req?.stdin,
+        timeLimitMs,
+        compileCommand: `javac ${safeEntry} && java ${className}`,
+      })
+    }
+
+    return buildErrorResult(family, targetCases, `暂不支持运行语言：${family}`, '当前语言暂不支持云端运行')
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 export async function executeCppRequest(req) {
   const language = resolveSafeStandard(req?.language)
   const isC = language.startsWith('c') && !language.startsWith('c++')
@@ -204,31 +557,17 @@ export async function executeCppRequest(req) {
     Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 1000),
   )
 
-  const cases = Array.isArray(req?.cases) ? req.cases : []
+  const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
   const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
 
   if (rejected.length > 0) {
-    return {
-      mode: 'api-server',
-      verified: true,
-      compileOk: false,
-      compileCommand: `${compilerBin} -std=${language}`,
-      diagnostics: [{ line: 1, level: 'error', text: `包含未授权编译参数：${rejected.join(', ')}` }],
-      stdout: '',
-      stderr: `安全校验拦截：以下编译参数不在白名单中：${rejected.join(', ')}`,
-      passed: 0,
-      total: targetCases.length,
-      ms: 0,
-      mem: '—',
-      caseResults: targetCases.map((c) => ({
-        caseId: String(c.id),
-        status: 'fail',
-        actual: '参数被拦截',
-        ms: 0,
-        mem: '—',
-      })),
-      notice: '编译参数未通过本地安全白名单校验。',
-    }
+    return buildErrorResult(
+      `${compilerBin} -std=${language}`,
+      targetCases,
+      `安全校验拦截：以下编译参数不在白名单中：${rejected.join(', ')}`,
+      '编译参数未通过本地安全白名单校验。',
+      [{ line: 1, level: 'error', text: `包含未授权编译参数：${rejected.join(', ')}` }],
+    )
   }
 
   const workDir = await mkdtemp(join(tmpdir(), 'fancode-run-'))
@@ -240,27 +579,13 @@ export async function executeCppRequest(req) {
       for (const item of incomingFiles) {
         const rel = sanitizeRelativePath(item?.path)
         if (!rel) {
-          return {
-            mode: 'api-server',
-            verified: true,
-            compileOk: false,
-            compileCommand: `${compilerBin} -std=${language}`,
-            diagnostics: [{ line: 1, level: 'error', text: `非法文件路径：${String(item?.path ?? '')}` }],
-            stdout: '',
-            stderr: `安全校验拦截：拒绝写入越界或非法路径「${String(item?.path ?? '')}」`,
-            passed: 0,
-            total: targetCases.length,
-            ms: 0,
-            mem: '—',
-            caseResults: targetCases.map((c) => ({
-              caseId: String(c.id),
-              status: 'fail',
-              actual: '路径非法',
-              ms: 0,
-              mem: '—',
-            })),
-            notice: '多文件联编检测到非法路径，已中止执行。',
-          }
+          return buildErrorResult(
+            `${compilerBin} -std=${language}`,
+            targetCases,
+            `安全校验拦截：拒绝写入越界或非法路径「${String(item?.path ?? '')}」`,
+            '多文件联编检测到非法路径，已中止执行。',
+            [{ line: 1, level: 'error', text: `非法文件路径：${String(item?.path ?? '')}` }],
+          )
         }
         const abs = resolve(workDir, rel)
         const checkRel = relative(workDir, abs)
@@ -292,7 +617,8 @@ export async function executeCppRequest(req) {
       if (dir && dir !== '.') includeDirs.add(dir)
     }
     const includeArgs = Array.from(includeDirs).flatMap((d) => ['-I', d])
-    const compileArgs = [`-std=${language}`, ...safeFlags, ...includeArgs, ...sourceFiles, '-o', outBin]
+    const prefixedSources = sourceFiles.map((s) => (s.startsWith('.') ? s : `./${s}`))
+    const compileArgs = [`-std=${language}`, ...safeFlags, ...includeArgs, ...prefixedSources, '-o', outBin]
     const compileCommand = [compilerBin, `-std=${language}`, ...safeFlags, ...sourceFiles].join(' ')
 
     const compileRes = await runProcessWithInput(compilerBin, compileArgs, {
@@ -329,110 +655,15 @@ export async function executeCppRequest(req) {
       }
     }
 
-    // No test cases -> single free-run against req.stdin (e.g. Playground)
-    if (targetCases.length === 0) {
-      const execRes = await runProcessWithInput(outBin, [], {
-        cwd: workDir,
-        stdin: String(req?.stdin ?? ''),
-        timeoutMs: timeLimitMs,
-      })
-      const stderrOut = execRes.timedOut
-        ? `运行超时（超过 ${timeLimitMs} ms 已终止进程）${execRes.stderr ? `\n${execRes.stderr}` : ''}`
-        : execRes.stderr
-      return {
-        mode: 'api-server',
-        verified: true,
-        compileOk: true,
-        compileCommand,
-        diagnostics,
-        stdout: execRes.stdout,
-        stderr: stderrOut,
-        passed: 0,
-        total: 0,
-        ms: execRes.ms,
-        mem: '—',
-        caseResults: [],
-        notice: execRes.timedOut
-          ? `运行超时（>${timeLimitMs} ms）`
-          : execRes.ok
-            ? `编译并运行完成（耗时 ${execRes.ms} ms）`
-            : `程序异常退出（退出码 ${execRes.exitCode}）`,
-      }
-    }
-
-    // Execute all target cases
-    const caseResults = []
-    let passed = 0
-    let maxMs = 0
-    let lastStdout = ''
-    let lastStderr = compileRes.stderr
-
-    for (const tc of targetCases) {
-      const execRes = await runProcessWithInput(outBin, [], {
-        cwd: workDir,
-        stdin: String(tc.input ?? ''),
-        timeoutMs: timeLimitMs,
-      })
-      maxMs = Math.max(maxMs, execRes.ms)
-      lastStdout = execRes.stdout
-
-      if (execRes.timedOut) {
-        const msg = `TLE (> ${timeLimitMs} ms)`
-        lastStderr = lastStderr ? `${lastStderr}\n[${tc.label ?? tc.id}] ${msg}` : msg
-        caseResults.push({
-          caseId: String(tc.id),
-          status: 'fail',
-          actual: msg,
-          ms: execRes.ms,
-          mem: '—',
-        })
-        continue
-      }
-
-      if (!execRes.ok) {
-        const msg = execRes.stderr.trim() || `RE (exit ${execRes.exitCode})`
-        lastStderr = lastStderr ? `${lastStderr}\n[${tc.label ?? tc.id}] ${msg}` : msg
-        caseResults.push({
-          caseId: String(tc.id),
-          status: 'fail',
-          actual: msg,
-          ms: execRes.ms,
-          mem: '—',
-        })
-        continue
-      }
-
-      const normActual = normalizeExpectedOutput(execRes.stdout)
-      const normExpect = normalizeExpectedOutput(tc.expect)
-      const isPass = normActual === normExpect
-      if (isPass) passed += 1
-      caseResults.push({
-        caseId: String(tc.id),
-        status: isPass ? 'pass' : 'fail',
-        actual: normActual || '(空输出)',
-        ms: execRes.ms,
-        mem: '—',
-      })
-    }
-
-    return {
-      mode: 'api-server',
-      verified: true,
-      compileOk: true,
+    return await runCasesWithCommand(outBin, [], {
+      workDir,
+      targetCases,
+      reqStdin: req?.stdin,
+      timeLimitMs,
       compileCommand,
+      compileStderr: compileRes.stderr,
       diagnostics,
-      stdout: lastStdout,
-      stderr: lastStderr,
-      passed,
-      total: targetCases.length,
-      ms: maxMs,
-      mem: '—',
-      caseResults,
-      notice:
-        passed === targetCases.length
-          ? `全部 ${passed}/${targetCases.length} 组用例真实运行通过`
-          : `真实运行完成：通过 ${passed}/${targetCases.length} 组用例`,
-    }
+    })
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {})
   }

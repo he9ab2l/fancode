@@ -103,12 +103,10 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
     }
   }
   const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
-  if (!base) {
-    return { ok: false, statusText: '请先填写后端 Runner 地址' }
-  }
+  const endpoint = `${base}/api/health`
   try {
     const res = await fetchWithTimeout(
-      `${base}/api/health`,
+      endpoint,
       { method: 'GET', headers: buildBackendAuthHeaders(backend) },
       HEALTH_TIMEOUT_MS,
     )
@@ -138,7 +136,7 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
           : '网络异常'
     return {
       ok: false,
-      statusText: `无法连接到 ${base}（${msg}）`,
+      statusText: `无法连接到 ${base || '当前域名 /api'}（${msg}）`,
     }
   }
 }
@@ -150,7 +148,7 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
     ? req.cases.filter((c) => c.id === req.singleCaseId)
     : req.cases
 
-  if (backend.mode === 'api-server' && backend.apiBaseUrl.trim()) {
+  if (backend.mode === 'api-server') {
     const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
     const res = await fetchWithTimeout(
       `${base}/api/execute`,

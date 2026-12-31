@@ -28,6 +28,12 @@ export interface AppConfig {
 
 export const CONFIG_STORAGE_KEY = 'fancode-winc-config-v1'
 
+function isHostedProductionOrigin(): boolean {
+  if (typeof window === 'undefined') return false
+  const host = window.location.hostname
+  return Boolean(host && host !== 'localhost' && host !== '127.0.0.1' && host !== '::1')
+}
+
 export const DEFAULT_CONFIG: AppConfig = {
   themeMode: 'dark',
   sidebarCollapsed: false,
@@ -37,8 +43,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   showLineNumbers: true,
   codeFolding: true,
   backend: {
-    mode: 'local-browser',
-    apiBaseUrl: 'http://127.0.0.1:3456',
+    mode: isHostedProductionOrigin() ? 'api-server' : 'local-browser',
+    apiBaseUrl: isHostedProductionOrigin() ? '' : 'http://127.0.0.1:3456',
     apiToken: '',
   },
   ai: {
@@ -90,7 +96,7 @@ export function mergeConfig(partial?: Partial<AppConfig> | null): AppConfig {
     backend: {
       mode: partial.backend?.mode === 'api-server' ? 'api-server' : 'local-browser',
       apiBaseUrl:
-        typeof partial.backend?.apiBaseUrl === 'string' && partial.backend.apiBaseUrl.trim()
+        typeof partial.backend?.apiBaseUrl === 'string'
           ? partial.backend.apiBaseUrl.trim()
           : DEFAULT_CONFIG.backend.apiBaseUrl,
       apiToken: typeof partial.backend?.apiToken === 'string' ? partial.backend.apiToken.trim() : '',
