@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -47,6 +47,8 @@ export function CommandPaletteModal({
 
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
+  const idPrefix = useId()
+  const listboxId = `${idPrefix}-listbox`
   const inputRef = useRef<HTMLInputElement>(null)
   const skipRestoreFocusRef = useRef(false)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -179,14 +181,20 @@ export function CommandPaletteModal({
     setAiOpen,
   ])
 
+  const safeSelectedIdx =
+    items.length > 0 ? Math.max(0, Math.min(selectedIdx, items.length - 1)) : -1
+  const getOptionId = (itemId: string) => `${idPrefix}-option-${itemId}`
+  const activeOptionId =
+    safeSelectedIdx >= 0 ? getOptionId(items[safeSelectedIdx].id) : undefined
+
   useEffect(() => {
     setSelectedIdx(0)
   }, [query, open])
 
   useEffect(() => {
-    if (!open) return
-    itemRefs.current[selectedIdx]?.scrollIntoView?.({ block: 'nearest' })
-  }, [selectedIdx, open])
+    if (!open || safeSelectedIdx < 0) return
+    itemRefs.current[safeSelectedIdx]?.scrollIntoView?.({ block: 'nearest' })
+  }, [safeSelectedIdx, open])
 
   const execute = (item?: PaletteItem) => {
     if (!item) return
@@ -209,9 +217,14 @@ export function CommandPaletteModal({
       panelClassName="w-[540px] max-w-[92vw]"
     >
       <div className="flex h-[40px] items-center gap-2 border-b border-[var(--border)] px-3">
-        <Search className="h-3.5 w-3.5 text-[var(--muted)]" />
+        <Search className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
         <input
           ref={inputRef}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={items.length > 0}
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
           aria-label="搜索命令、文件、题目或笔记"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -219,15 +232,18 @@ export function CommandPaletteModal({
             if (e.nativeEvent.isComposing) return
             if (e.key === 'ArrowDown') {
               e.preventDefault()
+              if (items.length === 0) return
               setSelectedIdx((i) => Math.min(items.length - 1, i + 1))
             }
             if (e.key === 'ArrowUp') {
               e.preventDefault()
+              if (items.length === 0) return
               setSelectedIdx((i) => Math.max(0, i - 1))
             }
             if (e.key === 'Enter') {
               e.preventDefault()
-              execute(items[selectedIdx])
+              if (items.length === 0) return
+              execute(items[safeSelectedIdx])
             }
           }}
           placeholder="跳转文件、题目、笔记，或输入命令…"
@@ -238,10 +254,19 @@ export function CommandPaletteModal({
         </kbd>
       </div>
 
-      <div className="max-h-[340px] overflow-y-auto p-1.5">
+      <div
+        id={listboxId}
+        role="listbox"
+        aria-label="命令结果"
+        className="max-h-[340px] overflow-y-auto p-1.5"
+      >
         {items.map((item, idx) => (
           <button
             key={item.id}
+            id={getOptionId(item.id)}
+            role="option"
+            aria-selected={idx === safeSelectedIdx}
+            tabIndex={-1}
             ref={(el) => {
               itemRefs.current[idx] = el
             }}
@@ -250,27 +275,35 @@ export function CommandPaletteModal({
             onClick={() => execute(item)}
             className={cn(
               'flex h-[28px] w-full items-center justify-between rounded-[6px] px-2.5 text-left text-[12.5px] cursor-pointer',
-              idx === selectedIdx
+              idx === safeSelectedIdx
                 ? 'bg-[var(--active)] text-[var(--ink)]'
                 : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
             )}
           >
             <span className="flex min-w-0 items-center gap-2">
-              {item.icon === 'file' && <FileCode2 className="h-3.5 w-3.5 text-[var(--muted)]" />}
-              {item.icon === 'problem' && <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />}
-              {item.icon === 'note' && <BookOpen className="h-3.5 w-3.5 text-[var(--ok)]" />}
-              {item.icon === 'wb' && <PenTool className="h-3.5 w-3.5 text-[var(--warn)]" />}
+              {item.icon === 'file' && (
+                <FileCode2 className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+              )}
+              {item.icon === 'problem' && (
+                <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+              )}
+              {item.icon === 'note' && (
+                <BookOpen className="h-3.5 w-3.5 text-[var(--ok)]" aria-hidden="true" />
+              )}
+              {item.icon === 'wb' && (
+                <PenTool className="h-3.5 w-3.5 text-[var(--warn)]" aria-hidden="true" />
+              )}
               {item.icon === 'action' && (
                 item.id === 'act-theme' ? (
-                  <Moon className="h-3.5 w-3.5 text-[var(--muted)]" />
+                  <Moon className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                 ) : item.id === 'act-settings' ? (
-                  <Settings className="h-3.5 w-3.5 text-[var(--muted)]" />
+                  <Settings className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                 ) : item.id === 'act-ai' ? (
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
                 ) : item.id === 'act-stats' ? (
-                  <BarChart3 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <BarChart3 className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
                 ) : (
-                  <Plus className="h-3.5 w-3.5 text-[var(--muted)]" />
+                  <Plus className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                 )
               )}
               <span className="truncate">{item.label}</span>
@@ -281,7 +314,13 @@ export function CommandPaletteModal({
           </button>
         ))}
         {items.length === 0 && (
-          <div className="py-6 text-center text-[12px] text-[var(--dim)]">无匹配结果</div>
+          <div
+            role="status"
+            aria-live="polite"
+            className="py-6 text-center text-[12px] text-[var(--dim)]"
+          >
+            无匹配结果
+          </div>
         )}
       </div>
     </WincModalShell>
