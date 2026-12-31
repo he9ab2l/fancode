@@ -1,9 +1,16 @@
-import type { AiConfig } from '../core/config'
+import type { AiConfig, BackendConfig } from '../core/config'
 import type { Difficulty } from '../types/ide'
 import { checkCppSyntax } from './syntax'
 import type { AiAssistRequest, AiAssistResponse } from './types'
 
 const AI_TIMEOUT_MS = 30000
+
+export interface AiAssistOptions {
+  signal?: AbortSignal
+  backendMode?: BackendConfig['mode']
+  localApiBaseUrl?: string
+  localApiToken?: string
+}
 
 export interface ParsedProblemDraft {
   title: string
@@ -88,7 +95,7 @@ function buildPrompt(req: AiAssistRequest): string {
     title ? `当前对象：${title}` : '',
     statement ? `题面/说明：\n${statement}` : '',
     code ? `当前代码 (${lang})：\n\`\`\`${lang}\n${code}\n\`\`\`` : '',
-    selectedLine ? `当前光标行：第 ${selectedLine} 行` : '',
+    code && selectedLine ? `当前光标行：第 ${selectedLine} 行` : '',
     lastStderr ? `最近报错输出：\n${lastStderr}` : '',
     failedCase
       ? `失败样例：输入=${failedCase.input}，期望=${failedCase.expect}，实际=${failedCase.actual ?? '—'}`
@@ -98,7 +105,7 @@ function buildPrompt(req: AiAssistRequest): string {
     .join('\n\n')
 
   if (task === 'ask' && question) {
-    return `${context}\n\n用户问题：${question}`
+    return context ? `${context}\n\n用户问题：${question}` : `用户问题：${question}`
   }
   if (task === 'walkthrough') {
     return `${context}\n\n请用简明分步清单解释这段代码的执行流程与关键状态变化，指出核心不变量或容易踩坑的分支。`
@@ -131,7 +138,7 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
       mode: 'offline-heuristic',
       title: '代码走查（离线预览）',
       markdown: [
-        '> 未配置在线模型 Key，以下为本地结构摘要。在左下角「设置」填入 OpenAI 兼容接口即可启用实时 AI 助手。',
+        '> 未配置在线模型 Key，以下为本地结构摘要。请在右下角「设置 → AI 助手接口」填入 OpenAI 兼容接口后启用实时 AI 助手。',
         '',
         `- **语言**：\`${language}\` · 共 **${lines.length}** 行`,
         `- **控制流**：检测到 **${loops}** 处循环、**${branches}** 处条件分支`,
@@ -161,7 +168,7 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
     return {
       mode: 'offline-heuristic',
       title: '离线模式提示',
-      markdown: `收到问题「${question ?? ''}」。当前未配置在线 AI 接口，请在左下角「设置 → AI 助手」填写 API Base URL、Model 与 Key 后重试。`,
+      markdown: `收到问题「${question ?? ''}」。当前未配置在线 AI 接口，请在右下角「设置 → AI 助手接口」选择「OpenAI 兼容接口」并填写 Base URL、Model 与 API Key 后重试。`,
     }
   }
 
@@ -175,23 +182,60 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
   }
 }
 
+function formatHttpError(status: number, canUseProxy: boolean): string {
+  if (status === 401 || status === 403) {
+    return canUseProxy
+      ? `本地转发鉴权失败（HTTP ${status}）。请前往右下角「设置 → 代码运行后端」检查访问令牌，或核对「AI 助手接口」中的 API Key 后重试。`
+      : `AI 接口鉴权失败（HTTP ${status}）。请前往右下角「设置 → AI 助手接口」检查 API Key 是否有效后重试。`
+  }
+  if (status === 404) {
+    return canUseProxy
+      ? '本地转发接口不存在（HTTP 404）。请确认 Runner 后端已启用 /api/ai/chat，并在右下角「设置 → 代码运行后端」核对服务地址后重试。'
+      : 'AI 接口地址或模型不存在（HTTP 404）。请前往右下角「设置 → AI 助手接口」核对 Base URL 与 Model 名称后重试。'
+  }
+  if (status === 429) {
+    return 'AI 接口请求过于频繁或额度不足（HTTP 429）。请稍后重试，或前往右下角「设置 → AI 助手接口」检查账户额度与模型配置。'
+  }
+  if (status >= 500) {
+    return `AI 服务端暂时异常（HTTP ${status}）。请稍后重试，或前往右下角「设置 → AI 助手接口」切换备用接口或模型。`
+  }
+  return `AI 接口请求失败（HTTP ${status}）。请前往右下角「设置 → AI 助手接口」核对 Base URL、Model 与 API Key 后重试。`
+}
+
 export async function runAiAssist(
   req: AiAssistRequest,
   aiConfig: AiConfig,
-  options?: { signal?: AbortSignal; localApiBaseUrl?: string; localApiToken?: string },
+  options?: AiAssistOptions,
 ): Promise<AiAssistResponse> {
-  const canUseProxy =
-    aiConfig.provider === 'openai-compatible' &&
-    Boolean(aiConfig.useLocalProxy) &&
-    (options?.localApiBaseUrl !== undefined || Boolean(options?.localApiToken?.trim()))
+  const wantsProxy = aiConfig.provider === 'openai-compatible' && Boolean(aiConfig.useLocalProxy)
+  const proxyAllowed =
+    options?.backendMode !== undefined
+      ? options.backendMode === 'api-server'
+      : options?.localApiBaseUrl !== undefined || Boolean(options?.localApiToken?.trim())
+
+  if (wantsProxy && !proxyAllowed) {
+    throw new Error(
+      '本地转发不可用：当前代码运行后端处于「本地静态预检」模式，未连接后端服务。请前往右下角「设置 → 代码运行后端」切换为「连接 Runner 后端」，或在「设置 → AI 助手接口」取消本地转发并填写 API Key 后重试。',
+    )
+  }
+
+  const canUseProxy = wantsProxy && proxyAllowed
   const canCallDirect = aiConfig.provider === 'openai-compatible' && Boolean(aiConfig.apiKey.trim())
 
   if (canUseProxy || canCallDirect) {
     const base = aiConfig.baseUrl.trim().replace(/\/+$/, '')
     const controller = new AbortController()
-    const timer = globalThis.setTimeout(() => controller.abort(), AI_TIMEOUT_MS)
+    let timedOut = false
+    const timer = globalThis.setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, AI_TIMEOUT_MS)
     const onExternalAbort = () => controller.abort()
-    options?.signal?.addEventListener('abort', onExternalAbort, { once: true })
+    if (options?.signal?.aborted) {
+      controller.abort()
+    } else {
+      options?.signal?.addEventListener('abort', onExternalAbort, { once: true })
+    }
 
     const messages = [
       {
@@ -225,17 +269,39 @@ export async function runAiAssist(
         body: JSON.stringify(payload),
       })
       if (!res.ok) {
-        throw new Error(`模型接口返回异常（HTTP ${res.status}）`)
+        throw new Error(formatHttpError(res.status, canUseProxy))
       }
       const json = (await res.json()) as { choices?: { message?: { content?: string } }[] }
       const content = json.choices?.[0]?.message?.content?.trim()
-      if (content) {
-        return {
-          mode: 'openai-compatible',
-          title: `${model}${canUseProxy ? '（本地转发）' : ''}`,
-          markdown: content,
-        }
+      if (!content) {
+        throw new Error(
+          'AI 接口返回了空内容。请重试，或前往右下角「设置 → AI 助手接口」确认所选 Model 支持对话补全。',
+        )
       }
+      return {
+        mode: 'openai-compatible',
+        title: `${model}${canUseProxy ? '（本地转发）' : ''}`,
+        markdown: content,
+      }
+    } catch (err) {
+      if (options?.signal?.aborted) {
+        const abortErr = new Error('已取消本次 AI 请求。可修改问题后重试。')
+        abortErr.name = 'AbortError'
+        throw abortErr
+      }
+      if (timedOut) {
+        throw new Error(
+          'AI 请求超时（超过 30 秒未响应）。请检查网络或模型服务状态，也可前往右下角「设置 → AI 助手接口」更换接口后重试。',
+        )
+      }
+      if (err instanceof TypeError) {
+        throw new Error(
+          canUseProxy
+            ? '无法连接本地转发接口 /api/ai/chat。请确认后端服务已启动，并前往右下角「设置 → 代码运行后端」检查服务地址后重试。'
+            : '无法连接 AI 模型接口（网络异常或被浏览器跨域 CORS 拦截）。请前往右下角「设置 → AI 助手接口」检查 Base URL，或切换至 Runner 后端并启用本地转发后重试。',
+        )
+      }
+      throw err
     } finally {
       globalThis.clearTimeout(timer)
       options?.signal?.removeEventListener('abort', onExternalAbort)
@@ -248,7 +314,7 @@ export async function runAiAssist(
 export async function parseProblemWithAi(
   rawText: string,
   aiConfig: AiConfig,
-  options?: { localApiBaseUrl?: string; localApiToken?: string },
+  options?: AiAssistOptions,
 ): Promise<ParsedProblemDraft> {
   const fallback = parseRawProblemText(rawText)
   if (aiConfig.provider !== 'openai-compatible' || (!aiConfig.apiKey.trim() && !aiConfig.useLocalProxy)) {

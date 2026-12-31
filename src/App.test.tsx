@@ -491,4 +491,204 @@ describe('Winc IDE Workbench', () => {
     expect(useIdeStore.getState().settingsOpen).toBe(true)
     expect(useIdeStore.getState().paletteOpen).toBe(false)
   })
+
+  it('AI 抽屉按标签页隔离状态与晚到响应，非代码标签禁用代码快捷按钮，并支持就地取消与失败保稿', async () => {
+    const store = useIdeStore.getState()
+    const file = store.files[0]
+    const note = store.notes[0]
+    const firstProblemTabId = store.activeTabId!
+
+    store.openTab('file', file.id)
+    const fileTabId = useIdeStore.getState().activeTabId!
+    store.openTab('note', note.id)
+    const noteTabId = useIdeStore.getState().activeTabId!
+
+    // Start on problem tab with AI drawer open and online provider configured
+    useIdeStore.getState().setActiveTab(firstProblemTabId)
+    useIdeStore.getState().setAiOpen(true)
+    useConfigStore.getState().updateBackend({ mode: 'local-browser' })
+    useConfigStore.getState().updateAi({
+      provider: 'openai-compatible',
+      apiKey: 'sk-test-key',
+      useLocalProxy: false,
+    })
+
+    let resolveTabA!: (res: Response) => void
+    let capturedSignal: AbortSignal | undefined
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    // 1. Trigger a slow request on Problem tab (Tab A), switch to File tab (Tab B), then resolve Tab A
+    fetchSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveTabA = resolve
+        }),
+    )
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const drawer = () => container.querySelector('aside[aria-label="AI 助手"]')!
+    expect(drawer().textContent).toContain('两数之和')
+
+    const findButton = (el: Element, text: string) =>
+      Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === text) as HTMLButtonElement
+
+    act(() => {
+      findButton(drawer(), '逻辑走查').click()
+    })
+    expect(drawer().textContent).toContain('正在分析当前代码')
+
+    // Switch to File tab while Tab A is loading
+    act(() => {
+      useIdeStore.getState().setActiveTab(fileTabId)
+    })
+    expect(drawer().textContent).toContain(file.name)
+    expect(drawer().textContent).not.toContain('正在分析当前代码')
+
+    // Late response from Tab A arrives while user is viewing Tab B
+    await act(async () => {
+      resolveTabA(
+        new Response(JSON.stringify({ choices: [{ message: { content: 'TAB_A_ONLY_OUTPUT' } }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // Tab B must NOT show Tab A's output
+    expect(drawer().textContent).not.toContain('TAB_A_ONLY_OUTPUT')
+
+    // Returning to Tab A restores Tab A's response
+    act(() => {
+      useIdeStore.getState().setActiveTab(firstProblemTabId)
+    })
+    expect(drawer().textContent).toContain('TAB_A_ONLY_OUTPUT')
+
+    // 2. Switching to Note tab disables the 3 code quick actions and shows plain Chinese guidance
+    act(() => {
+      useIdeStore.getState().setActiveTab(noteTabId)
+    })
+    for (const label of ['逻辑走查', '报错诊断', '复杂度优化']) {
+      expect(findButton(drawer(), label).disabled).toBe(true)
+    }
+    expect(drawer().textContent).toContain('当前标签不是代码文件或题目')
+
+    // 3. In-place cancel button aborts fetch signal, stops loading, and retains typed prompt
+    act(() => {
+      useIdeStore.getState().setActiveTab(fileTabId)
+    })
+    fetchSpy.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = init?.signal ?? undefined
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted')
+            err.name = 'AbortError'
+            reject(err)
+          })
+        }),
+    )
+
+    const input = drawer().querySelector('input[aria-label="向 AI 助手提问"]') as HTMLInputElement
+    const setInput = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      act(() => {
+        setter.call(el, value)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    setInput(input, '这段代码怎么避免越界？')
+    act(() => {
+      ;(drawer().querySelector('button[aria-label="发送问题"]') as HTMLButtonElement).click()
+    })
+
+    const stopBtn = drawer().querySelector('button[aria-label="停止请求"]') as HTMLButtonElement | null
+    expect(stopBtn).not.toBeNull()
+    expect(capturedSignal?.aborted).toBe(false)
+
+    await act(async () => {
+      stopBtn!.click()
+      await Promise.resolve()
+    })
+
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(drawer().querySelector('button[aria-label="停止请求"]')).toBeNull()
+    expect(input.value).toBe('这段代码怎么避免越界？')
+    expect(drawer().textContent).toContain('已取消本次 AI 请求')
+
+    // 4. Failed ask request retains prompt and shows plain Chinese recovery pointing to bottom-right Settings
+    fetchSpy.mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
+    await act(async () => {
+      ;(drawer().querySelector('button[aria-label="发送问题"]') as HTMLButtonElement).click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(input.value).toBe('这段代码怎么避免越界？')
+    expect(drawer().textContent).toContain('HTTP 401')
+    expect(drawer().textContent).toContain('右下角')
+  })
+
+  it('设置弹窗支持清空 AI Base URL 与 Model 而不回弹，失焦时提交或恢复默认值', async () => {
+    useConfigStore.getState().updateAi({ provider: 'openai-compatible' })
+    useIdeStore.getState().setSettingsOpen(true)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    const findInputByLabel = (labelText: string) => {
+      const label = Array.from(dialog.querySelectorAll('label')).find((l) =>
+        l.textContent?.includes(labelText),
+      )
+      expect(label).toBeTruthy()
+      return label!.querySelector('input') as HTMLInputElement
+    }
+
+    const baseUrlInput = findInputByLabel('Base URL')
+    const modelInput = findInputByLabel('Model')
+
+    const setInput = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      act(() => {
+        setter.call(el, value)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    // Clearing Base URL stays empty while typing and shows default placeholder
+    setInput(baseUrlInput, '')
+    expect(baseUrlInput.value).toBe('')
+    expect(baseUrlInput.placeholder).toBe('https://api.openai.com/v1')
+
+    // Typing custom Base URL and blurring commits trimmed value to store
+    act(() => {
+      baseUrlInput.focus()
+    })
+    setInput(baseUrlInput, '  https://api.deepseek.com/v1  ')
+    act(() => {
+      baseUrlInput.blur()
+    })
+    expect(useConfigStore.getState().config.ai.baseUrl).toBe('https://api.deepseek.com/v1')
+    expect(baseUrlInput.value).toBe('https://api.deepseek.com/v1')
+
+    // Clearing Model stays empty while typing, and blurring while empty restores default
+    act(() => {
+      modelInput.focus()
+    })
+    setInput(modelInput, '')
+    expect(modelInput.value).toBe('')
+    expect(modelInput.placeholder).toBe('gpt-4o-mini')
+    act(() => {
+      modelInput.blur()
+    })
+    expect(useConfigStore.getState().config.ai.model).toBe('gpt-4o-mini')
+    expect(modelInput.value).toBe('gpt-4o-mini')
+  })
 })

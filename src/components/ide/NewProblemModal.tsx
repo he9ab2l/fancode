@@ -33,8 +33,9 @@ export function NewProblemModal({
     setParsing(true)
     try {
       const draft = await parseProblemWithAi(rawPaste, config.ai, {
-        localApiBaseUrl: config.backend.apiBaseUrl,
-        localApiToken: config.backend.apiToken,
+        backendMode: config.backend.mode,
+        localApiBaseUrl: config.backend.mode === 'api-server' ? config.backend.apiBaseUrl : undefined,
+        localApiToken: config.backend.mode === 'api-server' ? config.backend.apiToken : undefined,
       })
       setTitle(draft.title)
       setDifficulty(draft.difficulty)

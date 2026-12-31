@@ -37,4 +37,89 @@ describe('AI service', () => {
       fetchSpy.mockRestore()
     }
   })
+
+  it('blocks local /api/ai/chat proxy in local-browser mode without calling fetch and returns Chinese guidance', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    try {
+      await expect(
+        runAiAssist(
+          { task: 'diagnose', code: 'int main() {}', language: 'cpp' },
+          { ...DEFAULT_CONFIG.ai, provider: 'openai-compatible', useLocalProxy: true, apiKey: '' },
+          { backendMode: 'local-browser', localApiBaseUrl: 'http://127.0.0.1:3456' },
+        ),
+      ).rejects.toThrow(/本地静态预检.*右下角.*设置/)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('points offline fallback copy to bottom-right Settings', async () => {
+    const walkthrough = await runAiAssist(
+      { task: 'walkthrough', code: 'int main() {}', language: 'cpp' },
+      { ...DEFAULT_CONFIG.ai, provider: 'offline-heuristic' },
+    )
+    expect(walkthrough.markdown).toContain('右下角')
+    expect(walkthrough.markdown).not.toContain('左下角')
+
+    const ask = await runAiAssist(
+      { task: 'ask', question: '为什么超时？' },
+      { ...DEFAULT_CONFIG.ai, provider: 'offline-heuristic' },
+    )
+    expect(ask.markdown).toContain('右下角')
+    expect(ask.markdown).not.toContain('左下角')
+  })
+
+  it('formats HTTP 401/404/429/500 and external abort errors with plain Chinese recovery instructions', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    try {
+      fetchSpy.mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
+      await expect(
+        runAiAssist(
+          { task: 'ask', question: 'test' },
+          { ...DEFAULT_CONFIG.ai, provider: 'openai-compatible', apiKey: 'sk-bad' },
+          { backendMode: 'local-browser' },
+        ),
+      ).rejects.toThrow(/鉴权失败（HTTP 401）.*右下角.*API Key/)
+
+      fetchSpy.mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+      await expect(
+        runAiAssist(
+          { task: 'ask', question: 'test' },
+          { ...DEFAULT_CONFIG.ai, provider: 'openai-compatible', apiKey: 'sk-test' },
+          { backendMode: 'local-browser' },
+        ),
+      ).rejects.toThrow(/HTTP 404.*Base URL.*Model/)
+
+      fetchSpy.mockResolvedValueOnce(new Response('Too Many Requests', { status: 429 }))
+      await expect(
+        runAiAssist(
+          { task: 'ask', question: 'test' },
+          { ...DEFAULT_CONFIG.ai, provider: 'openai-compatible', apiKey: 'sk-test' },
+          { backendMode: 'local-browser' },
+        ),
+      ).rejects.toThrow(/HTTP 429.*右下角/)
+
+      const controller = new AbortController()
+      fetchSpy.mockImplementationOnce(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              const err = new Error('aborted')
+              err.name = 'AbortError'
+              reject(err)
+            })
+          }),
+      )
+      const pending = runAiAssist(
+        { task: 'ask', question: 'slow' },
+        { ...DEFAULT_CONFIG.ai, provider: 'openai-compatible', apiKey: 'sk-test' },
+        { signal: controller.signal, backendMode: 'local-browser' },
+      )
+      controller.abort()
+      await expect(pending).rejects.toThrow(/已取消本次 AI 请求/)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
 })
