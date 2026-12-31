@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 // @ts-expect-error ESM server modules are plain JS
 import { createFancodeServer } from './index.mjs'
@@ -132,16 +133,54 @@ describe('本地 C/C++ 编译运行服务（F1 & F2）', () => {
   })
 })
 
-describe('HTTP 服务端路由集成测试', () => {
-  let server: ReturnType<typeof createFancodeServer>
+function sendRawHttpRequest(options: {
+  port: number
+  method: string
+  path: string
+  headers?: Record<string, string>
+  body?: string
+}): Promise<{ statusCode: number; headers: Record<string, string | string[] | undefined>; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port: options.port,
+        method: options.method,
+        path: options.path,
+        headers: options.headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)))
+        res.on('end', () => {
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString('utf8'),
+          })
+        })
+      },
+    )
+    req.on('error', reject)
+    if (options.body) req.write(options.body)
+    req.end()
+  })
+}
+
+describe('HTTP 服务端路由与安全边界集成测试', () => {
+  let server: ReturnType<typeof createFancodeServer> & { apiToken: string }
   let baseUrl = ''
+  let port = 0
+  let authHeader: Record<string, string> = {}
 
   beforeAll(async () => {
     server = createFancodeServer()
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', () => {
         const addr = server.address() as AddressInfo
-        baseUrl = `http://127.0.0.1:${addr.port}`
+        port = addr.port
+        baseUrl = `http://127.0.0.1:${port}`
+        authHeader = { Authorization: `Bearer ${server.apiToken}` }
         resolve()
       })
     })
@@ -151,16 +190,29 @@ describe('HTTP 服务端路由集成测试', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
 
-  it('GET /api/health 与 POST /api/execute 端到端通过', async () => {
-    const healthRes = await fetch(`${baseUrl}/api/health`)
+  it('启动时生成高熵随机令牌，并允许携带正确 Bearer 令牌与 JSON 头的请求通过', async () => {
+    expect(server.apiToken).toMatch(/^[0-9a-f]{64}$/)
+
+    const healthRes = await fetch(`${baseUrl}/api/health`, {
+      headers: {
+        Origin: 'http://127.0.0.1:5180',
+        ...authHeader,
+      },
+    })
     expect(healthRes.status).toBe(200)
+    expect(healthRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5180')
+    expect(healthRes.headers.get('access-control-allow-private-network')).toBeNull()
     const health = (await healthRes.json()) as { ok: boolean; compilers: string[] }
     expect(health.ok).toBe(true)
     expect(health.compilers.length).toBeGreaterThan(0)
 
     const execRes = await fetch(`${baseUrl}/api/execute`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Origin: 'http://127.0.0.1:5180',
+        ...authHeader,
+      },
       body: JSON.stringify({
         problemId: 'pg',
         code: '#include <iostream>\nint main(){ std::string s; std::cin >> s; std::cout << "hi " << s; }\n',
@@ -180,7 +232,55 @@ describe('HTTP 服务端路由集成测试', () => {
     expect(data.stdout).toBe('hi fancode')
   })
 
-  it('CORS 校验允许本地回环来源与 OPTIONS 预检，拒绝外部站点来源', async () => {
+  it('缺少或错误 Bearer 令牌时拒绝 /api/health、/api/execute 与 /api/ai/chat（HTTP 401）', async () => {
+    const noAuthHealth = await fetch(`${baseUrl}/api/health`)
+    expect(noAuthHealth.status).toBe(401)
+    expect(noAuthHealth.headers.get('access-control-allow-origin')).toBeNull()
+    expect(noAuthHealth.headers.get('access-control-allow-private-network')).toBeNull()
+
+    const wrongAuthHealth = await fetch(`${baseUrl}/api/health`, {
+      headers: { Authorization: 'Bearer wrong-token', Origin: 'http://127.0.0.1:5180' },
+    })
+    expect(wrongAuthHealth.status).toBe(401)
+    expect(wrongAuthHealth.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5180')
+
+    const noAuthExec = await fetch(`${baseUrl}/api/execute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language: 'C++20', code: 'int main(){return 0;}', cases: [] }),
+    })
+    expect(noAuthExec.status).toBe(401)
+
+    const wrongAuthAi = await fetch(`${baseUrl}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer invalid' },
+      body: JSON.stringify({ messages: [] }),
+    })
+    expect(wrongAuthAi.status).toBe(401)
+  })
+
+  it('拒绝非本地回环 Host 头（防 DNS Rebinding，HTTP 403 且无 CORS 头）', async () => {
+    const badHost = await sendRawHttpRequest({
+      port,
+      method: 'GET',
+      path: '/api/health',
+      headers: { Host: `example.invalid:${port}` },
+    })
+    expect(badHost.statusCode).toBe(403)
+    expect(badHost.headers['access-control-allow-origin']).toBeUndefined()
+    expect(badHost.headers['access-control-allow-private-network']).toBeUndefined()
+
+    const wrongPortHost = await sendRawHttpRequest({
+      port,
+      method: 'GET',
+      path: '/api/health',
+      headers: { Host: '127.0.0.1:9999', ...authHeader },
+    })
+    expect(wrongPortHost.statusCode).toBe(403)
+    expect(wrongPortHost.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
+  it('严格校验 Origin 白名单与 OPTIONS 预检，拒绝未列出的本地端口与外部来源', async () => {
     const preflight = await fetch(`${baseUrl}/api/execute`, {
       method: 'OPTIONS',
       headers: { Origin: 'http://127.0.0.1:5181' },
@@ -188,14 +288,97 @@ describe('HTTP 服务端路由集成测试', () => {
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5181')
     expect(preflight.headers.get('access-control-allow-methods')).toContain('POST')
+    expect(preflight.headers.get('access-control-allow-private-network')).toBeNull()
 
-    const noOrigin = await fetch(`${baseUrl}/api/health`)
-    expect(noOrigin.status).toBe(200)
-    expect(noOrigin.headers.get('access-control-allow-origin')).toBe('*')
+    const noOriginHealth = await fetch(`${baseUrl}/api/health`, { headers: authHeader })
+    expect(noOriginHealth.status).toBe(200)
+    expect(noOriginHealth.headers.get('access-control-allow-origin')).toBeNull()
+    expect(noOriginHealth.headers.get('access-control-allow-private-network')).toBeNull()
 
-    const blocked = await fetch(`${baseUrl}/api/health`, {
-      headers: { Origin: 'https://evil.example.com' },
+    const unlistedLoopbackPreflight = await fetch(`${baseUrl}/api/execute`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:9999' },
     })
-    expect(blocked.status).toBe(403)
+    expect(unlistedLoopbackPreflight.status).toBe(403)
+    expect(unlistedLoopbackPreflight.headers.get('access-control-allow-origin')).toBeNull()
+
+    const noOriginPreflight = await fetch(`${baseUrl}/api/execute`, {
+      method: 'OPTIONS',
+    })
+    expect(noOriginPreflight.status).toBe(403)
+    expect(noOriginPreflight.headers.get('access-control-allow-origin')).toBeNull()
+
+    const unlistedLoopbackPost = await fetch(`${baseUrl}/api/execute`, {
+      method: 'POST',
+      headers: {
+        Origin: 'http://localhost:9999',
+        'Content-Type': 'text/plain',
+      },
+      body: JSON.stringify({ language: 'c++20', code: 'int main(){return 0;}', cases: [] }),
+    })
+    expect(unlistedLoopbackPost.status).toBe(403)
+    expect(unlistedLoopbackPost.headers.get('access-control-allow-origin')).toBeNull()
+
+    const externalBlocked = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'https://evil.example.com', ...authHeader },
+    })
+    expect(externalBlocked.status).toBe(403)
+    expect(externalBlocked.headers.get('access-control-allow-origin')).toBeNull()
+  })
+
+  it('POST 路由强制要求 Content-Type: application/json，拒绝 text/plain 或缺失头（HTTP 415）', async () => {
+    const textPlainExec = await fetch(`${baseUrl}/api/execute`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain',
+        ...authHeader,
+      },
+      body: JSON.stringify({ language: 'C++20', code: 'int main(){return 0;}', cases: [] }),
+    })
+    expect(textPlainExec.status).toBe(415)
+
+    const missingTypeAi = await sendRawHttpRequest({
+      port,
+      method: 'POST',
+      path: '/api/ai/chat',
+      headers: {
+        Host: `127.0.0.1:${port}`,
+        ...authHeader,
+      },
+      body: JSON.stringify({ messages: [] }),
+    })
+    expect(missingTypeAi.statusCode).toBe(415)
+  })
+
+  it('支持通过参数自定义 apiToken 与 allowedOrigins', async () => {
+    const customServer = createFancodeServer({
+      apiToken: 'custom-fixed-token',
+      allowedOrigins: 'http://localhost:4173, http://127.0.0.1:4174/',
+    }) as ReturnType<typeof createFancodeServer> & { apiToken: string }
+
+    await new Promise<void>((resolve) => customServer.listen(0, '127.0.0.1', () => resolve()))
+    try {
+      const addr = customServer.address() as AddressInfo
+      const customBase = `http://127.0.0.1:${addr.port}`
+
+      const allowed = await fetch(`${customBase}/api/health`, {
+        headers: {
+          Origin: 'http://localhost:4173',
+          Authorization: 'Bearer custom-fixed-token',
+        },
+      })
+      expect(allowed.status).toBe(200)
+      expect(allowed.headers.get('access-control-allow-origin')).toBe('http://localhost:4173')
+
+      const defaultOriginBlocked = await fetch(`${customBase}/api/health`, {
+        headers: {
+          Origin: 'http://127.0.0.1:5180',
+          Authorization: 'Bearer custom-fixed-token',
+        },
+      })
+      expect(defaultOriginBlocked.status).toBe(403)
+    } finally {
+      await new Promise<void>((resolve) => customServer.close(() => resolve()))
+    }
   })
 })

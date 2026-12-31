@@ -103,14 +103,29 @@ describe('execution service', () => {
     const emptyUrlHealth = await checkBackendHealth({ mode: 'api-server', apiBaseUrl: '   ' })
     expect(emptyUrlHealth.ok).toBe(false)
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ ok: true, statusText: 'clang++ ready', compilers: ['clang++'] }), { status: 200 }),
     )
-    const remoteHealth = await checkBackendHealth({ mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456/' })
+    const remoteHealth = await checkBackendHealth({
+      mode: 'api-server',
+      apiBaseUrl: 'http://127.0.0.1:3456/',
+      apiToken: 'tok-health-secret',
+    })
     expect(remoteHealth.ok).toBe(true)
     expect(remoteHealth.compilers).toEqual(['clang++'])
+    expect((fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>)?.Authorization).toBe('Bearer tok-health-secret')
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false }), { status: 401 }))
+    const unauthorizedHealth = await checkBackendHealth({
+      mode: 'api-server',
+      apiBaseUrl: 'http://127.0.0.1:3456',
+      apiToken: 'tok-wrong-secret',
+    })
+    expect(unauthorizedHealth.ok).toBe(false)
+    expect(unauthorizedHealth.statusText).toContain('401')
+    expect(unauthorizedHealth.statusText).not.toContain('tok-wrong-secret')
+
+    fetchSpy.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           mode: 'api-server',
@@ -141,10 +156,11 @@ describe('execution service', () => {
         memLimitMb: 256,
         cases: [sample.cases[0]],
       },
-      { mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456' },
+      { mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456', apiToken: 'tok-exec-secret' },
     )
     expect(apiRes.verified).toBe(true)
     expect(apiRes.passed).toBe(1)
     expect(apiRes.caseResults[0].status).toBe('pass')
+    expect((fetchSpy.mock.calls[2]?.[1]?.headers as Record<string, string>)?.Authorization).toBe('Bearer tok-exec-secret')
   })
 })

@@ -557,26 +557,50 @@ export default function SettingsPage() {
               />
             </SettingRow>
 
-            {config.backend.mode === 'api-server' && (
-              <div className="space-y-2 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4">
-                <label htmlFor="cfg-api-url" className="block text-[length:var(--text-xs)] font-medium text-[var(--ink-2)]">
-                  编译服务地址
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
+            {(config.backend.mode === 'api-server' ||
+              (config.ai.provider === 'openai-compatible' && Boolean(config.ai.useLocalProxy))) && (
+              <div className="space-y-3 rounded-[var(--radius-lg)] bg-[var(--bg)]/70 p-4">
+                <div className="space-y-1">
+                  <label htmlFor="cfg-api-url" className="block text-[length:var(--text-xs)] font-medium text-[var(--ink-2)]">
+                    编译服务地址
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      id="cfg-api-url"
+                      value={config.backend.apiBaseUrl}
+                      onChange={(e) => {
+                        updateBackend({ apiBaseUrl: e.target.value })
+                        setHealth(null)
+                      }}
+                      placeholder="http://127.0.0.1:3456"
+                      className="max-w-xs flex-1 font-mono text-[length:var(--text-xs)]"
+                    />
+                    {config.backend.mode === 'api-server' && (
+                      <Button size="sm" variant="outline" loading={checkingHealth} onClick={() => void testBackend()}>
+                        <Server className="h-3.5 w-3.5" />
+                        <span>检测连接</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="cfg-api-token" className="block text-[length:var(--text-xs)] font-medium text-[var(--ink-2)]">
+                    本地服务访问令牌（Bearer Token，仅存本机）
+                  </label>
                   <Input
-                    id="cfg-api-url"
-                    value={config.backend.apiBaseUrl}
+                    id="cfg-api-token"
+                    type="password"
+                    value={config.backend.apiToken ?? ''}
                     onChange={(e) => {
-                      updateBackend({ apiBaseUrl: e.target.value })
+                      updateBackend({ apiToken: e.target.value })
                       setHealth(null)
                     }}
-                    placeholder="http://127.0.0.1:3456"
-                    className="max-w-xs flex-1 font-mono text-[length:var(--text-xs)]"
+                    placeholder="粘贴服务端启动日志输出的令牌或 FANCODE_API_TOKEN"
+                    className="max-w-md font-mono text-[length:var(--text-xs)]"
                   />
-                  <Button size="sm" variant="outline" loading={checkingHealth} onClick={() => void testBackend()}>
-                    <Server className="h-3.5 w-3.5" />
-                    <span>检测连接</span>
-                  </Button>
+                  <p className="text-[length:var(--text-xs)] text-[var(--muted)]">
+                    用于校验 /api/health、/api/execute 与本地 AI 代理请求，不会随配置导出外发。
+                  </p>
                 </div>
                 {health && (
                   <p className={cn('text-[length:var(--text-xs)]', health.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]')}>

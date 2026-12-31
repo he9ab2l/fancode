@@ -69,20 +69,26 @@ describe('模块化与可调配置中心', () => {
     expect(useConfigStore.getState().config.codeFontSize).toBe(14)
   })
 
-  it('导出配置不含 API Key，导入无 Key 的配置时保留本机密钥', () => {
+  it('导出配置不含 API Key 与后端访问令牌，导入无凭据配置时保留本机密钥', () => {
     const store = useConfigStore.getState()
     store.updateAi({ apiKey: 'sk-local-secret' })
+    store.updateBackend({ apiToken: 'fancode-local-token' })
     store.updateConfig({ brandName: 'my-algo' })
 
     const raw = useConfigStore.getState().exportConfigJson()
     expect(raw).not.toContain('sk-local-secret')
+    expect(raw).not.toContain('fancode-local-token')
     expect(JSON.parse(raw).ai.apiKey).toBe('')
+    expect(JSON.parse(raw).backend.apiToken).toBe('')
     expect(useConfigStore.getState().config.ai.apiKey, '导出不应清空本机密钥').toBe('sk-local-secret')
+    expect(useConfigStore.getState().config.backend.apiToken, '导出不应清空本机后端令牌').toBe('fancode-local-token')
 
     useConfigStore.getState().resetConfig()
     useConfigStore.getState().updateAi({ apiKey: 'sk-current' })
+    useConfigStore.getState().updateBackend({ apiToken: 'fancode-current-token' })
     expect(useConfigStore.getState().importConfigJson(raw)).toBe(true)
     expect(useConfigStore.getState().config.brandName).toBe('my-algo')
     expect(useConfigStore.getState().config.ai.apiKey).toBe('sk-current')
+    expect(useConfigStore.getState().config.backend.apiToken).toBe('fancode-current-token')
   })
 })

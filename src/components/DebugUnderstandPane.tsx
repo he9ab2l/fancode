@@ -64,10 +64,11 @@ export default function DebugUnderstandPane({
   onToggleBreakpointEnabled: (line: number) => void
   onUpdateBreakpointCondition: (line: number, condition: string) => void
 }) {
-  const { aiConfig, localApiBaseUrl } = useConfigStore(
+  const { aiConfig, localApiBaseUrl, localApiToken } = useConfigStore(
     useShallow((s) => ({
       aiConfig: s.config.ai,
       localApiBaseUrl: s.config.backend.apiBaseUrl,
+      localApiToken: s.config.backend.apiToken,
     })),
   )
   const [primaryTab, setPrimaryTab] = useState<'debug' | 'ai'>(
@@ -146,6 +147,7 @@ export default function DebugUnderstandPane({
         {
           signal: controller.signal,
           localApiBaseUrl: aiConfig.useLocalProxy ? localApiBaseUrl : undefined,
+          localApiToken: aiConfig.useLocalProxy ? localApiToken : undefined,
         },
       )
       if (seq !== requestSeqRef.current) return
