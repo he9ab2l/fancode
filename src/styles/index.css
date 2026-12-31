@@ -48,8 +48,9 @@
   --bad-soft: rgba(194, 53, 53, 0.1);
   --info: #2b66d2;
   --info-soft: rgba(43, 102, 210, 0.1);
-  --heat-1: rgba(43, 102, 210, 0.28);
-  --heat-2: rgba(43, 102, 210, 0.58);
+  --heat-0-border: #787f8e;
+  --heat-1: #5986d6;
+  --heat-2: #3d74d4;
   --shadow-segment: 0 1px 2px rgba(15, 18, 24, 0.08);
 
   /* Compatibility aliases for shared UI primitives */
@@ -123,8 +124,9 @@
   --bad-soft: rgba(240, 127, 127, 0.14);
   --info: #78aef2;
   --info-soft: rgba(120, 174, 242, 0.14);
-  --heat-1: rgba(120, 174, 242, 0.35);
-  --heat-2: rgba(120, 174, 242, 0.65);
+  --heat-0-border: #6e7685;
+  --heat-1: #4578bd;
+  --heat-2: #5d93da;
   --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.28);
 
   --bg: var(--frame);
@@ -310,6 +312,55 @@ html.theme-switching *::after {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+}
+
+/* Accessible activity heatmap cells (WCAG 2.2 SC 1.4.1 & SC 1.4.11) */
+.fc-heat-cell {
+  border-radius: 3px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.fc-heat-l0 {
+  background-color: var(--card);
+  border: 1px solid var(--heat-0-border);
+}
+
+.fc-heat-l1 {
+  background-color: var(--heat-1);
+  background-image: radial-gradient(circle at center, var(--card) 1.5px, transparent 1.9px);
+  border: 1px solid var(--heat-1);
+}
+
+.fc-heat-l2 {
+  background-color: var(--heat-2);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 2.5px,
+    color-mix(in srgb, var(--card) 38%, transparent) 2.5px 4px
+  );
+  border: 1px solid var(--heat-2);
+}
+
+.fc-heat-l3 {
+  background-color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+@media (forced-colors: active) {
+  .fc-heat-l0 {
+    border: 1px dotted CanvasText;
+  }
+  .fc-heat-l1 {
+    border: 1px dashed CanvasText;
+  }
+  .fc-heat-l2 {
+    border: 1px solid CanvasText;
+  }
+  .fc-heat-l3 {
+    background-color: Highlight;
+    border: 2px solid Highlight;
+  }
 }
 
 /* Excalidraw quiet container */

@@ -246,4 +246,108 @@ describe('Winc IDE Workbench', () => {
     useConfigStore.getState().updateBackend({ mode: 'local-browser' })
     expect(useIdeStore.getState().cloudSyncState).toBe('local')
   })
+
+  it('统计热力图提供无障碍标签、单 Tab 焦点漫游、键盘导航与可见状态读数', async () => {
+    useIdeStore.getState().openTab('stats', 'stats')
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const grid = container.querySelector('[role="grid"][aria-label="近 12 周活跃热力图"]')
+    expect(grid).not.toBeNull()
+
+    const cells = Array.from(grid!.querySelectorAll<HTMLButtonElement>('button[role="gridcell"]'))
+    expect(cells).toHaveLength(84)
+
+    for (const cell of cells) {
+      expect(cell.getAttribute('aria-label')).toMatch(/^\d{4}-\d{2}-\d{2}：\d+ 次记录$/)
+      expect(cell.hasAttribute('title')).toBe(false)
+    }
+
+    // Single Tab stop (roving tabIndex)
+    const tabbable = cells.filter((c) => c.tabIndex === 0)
+    expect(tabbable).toHaveLength(1)
+    expect(cells.filter((c) => c.tabIndex === -1)).toHaveLength(83)
+
+    // Summary and 0-3 legend are present
+    expect(container.textContent).toMatch(/活跃 \d+ 天 · 共 \d+ 次记录/)
+    expect(container.querySelector('[aria-label="活跃度图例"]')).not.toBeNull()
+
+    const readout = container.querySelector('[data-testid="heatmap-readout"]')
+    expect(readout).not.toBeNull()
+    expect(readout!.textContent).toBe(tabbable[0].getAttribute('aria-label'))
+
+    // Keyboard navigation updates focus, roving tabIndex, and visible readout
+    act(() => {
+      tabbable[0].focus()
+      tabbable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    })
+    const afterRight = cells.filter((c) => c.tabIndex === 0)
+    expect(afterRight).toHaveLength(1)
+    expect(afterRight[0]).not.toBe(tabbable[0])
+    expect(document.activeElement).toBe(afterRight[0])
+    expect(readout!.textContent).toBe(afterRight[0].getAttribute('aria-label'))
+
+    act(() => {
+      afterRight[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+    })
+    const afterEnd = cells.filter((c) => c.tabIndex === 0)
+    expect(afterEnd).toHaveLength(1)
+    expect(document.activeElement).toBe(afterEnd[0])
+    expect(readout!.textContent).toBe(afterEnd[0].getAttribute('aria-label'))
+  })
+
+  it('RunnerDrawer 为通过/失败用例渲染显式状态文本与 aria-hidden 图标，未运行用例保持干净', async () => {
+    const store = useIdeStore.getState()
+    const firstProblem = store.problems[0]
+    useIdeStore.setState({
+      runnerOpen: true,
+      problems: store.problems.map((p) =>
+        p.id === firstProblem.id
+          ? {
+              ...p,
+              cases: [
+                { id: 'c-pass', name: '用例 1', input: '1 2', expect: '3', actual: '3', status: 'pass', ms: 4 },
+                { id: 'c-fail', name: '用例 2', input: '2 2', expect: '5', actual: '4', status: 'fail', ms: 6 },
+                { id: 'c-idle', name: '用例 3', input: '3 3', expect: '6', status: 'idle' },
+              ],
+            }
+          : p,
+      ),
+    })
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const drawer = container.querySelector('section[aria-label="运行与测试输出"]')
+    expect(drawer).not.toBeNull()
+
+    const findCaseRow = (name: string) =>
+      Array.from(drawer!.querySelectorAll('div')).find(
+        (el) =>
+          el.className.includes('justify-between') &&
+          el.className.includes('bg-[var(--group)]') &&
+          el.textContent?.includes(name),
+      )
+
+    const passRow = findCaseRow('用例 1')
+    const failRow = findCaseRow('用例 2')
+    const idleRow = findCaseRow('用例 3')
+
+    expect(passRow).toBeTruthy()
+    expect(failRow).toBeTruthy()
+    expect(idleRow).toBeTruthy()
+
+    expect(passRow!.textContent).toContain('通过')
+    expect(passRow!.textContent).not.toContain('失败')
+    expect(passRow!.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+
+    expect(failRow!.textContent).toContain('失败')
+    expect(failRow!.textContent).not.toContain('通过')
+    expect(failRow!.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+
+    expect(idleRow!.textContent).not.toContain('通过')
+    expect(idleRow!.textContent).not.toContain('失败')
+  })
 })

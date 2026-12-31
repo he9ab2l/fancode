@@ -447,6 +447,77 @@ const StatsTabView = memo(function StatsTabView() {
     return days
   }, [runHistory, problems])
 
+  const activeDays = useMemo(
+    () => heatmapDays.filter((d) => d.count > 0).length,
+    [heatmapDays],
+  )
+  const totalActivity = useMemo(
+    () => heatmapDays.reduce((sum, d) => sum + d.count, 0),
+    [heatmapDays],
+  )
+
+  const [focusedIndex, setFocusedIndex] = useState(0)
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+  const cellRefs = useRef<(HTMLButtonElement | null)[]>([])
+
+  const readoutIndex = hoveredIndex ?? focusedIndex
+  const readoutDay = heatmapDays[readoutIndex] ?? heatmapDays[0]
+
+  const moveHeatmapFocus = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(heatmapDays.length - 1, nextIndex))
+      setFocusedIndex(clamped)
+      setHoveredIndex(null)
+      const target = cellRefs.current[clamped]
+      if (target) {
+        target.focus()
+        target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+      }
+    },
+    [heatmapDays.length],
+  )
+
+  const handleHeatmapKeyDown = useCallback(
+    (index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+      switch (e.key) {
+        case 'ArrowRight':
+          e.preventDefault()
+          moveHeatmapFocus(index + 7)
+          break
+        case 'ArrowLeft':
+          e.preventDefault()
+          moveHeatmapFocus(index - 7)
+          break
+        case 'ArrowDown':
+          e.preventDefault()
+          moveHeatmapFocus(index + 1)
+          break
+        case 'ArrowUp':
+          e.preventDefault()
+          moveHeatmapFocus(index - 1)
+          break
+        case 'Home':
+          e.preventDefault()
+          moveHeatmapFocus(0)
+          break
+        case 'End':
+          e.preventDefault()
+          moveHeatmapFocus(heatmapDays.length - 1)
+          break
+      }
+    },
+    [heatmapDays.length, moveHeatmapFocus],
+  )
+
+  const heatLevelClass = (level: number) =>
+    level === 0
+      ? 'fc-heat-l0'
+      : level === 1
+        ? 'fc-heat-l1'
+        : level === 2
+          ? 'fc-heat-l2'
+          : 'fc-heat-l3'
+
   return (
     <div className="h-full overflow-y-auto px-6 py-5">
       <div className="mx-auto max-w-[820px] space-y-5">
@@ -475,32 +546,82 @@ const StatsTabView = memo(function StatsTabView() {
         </div>
 
         {/* 12-week heatmap */}
-        <section className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3.5">
-          <div className="mb-2.5 flex items-center justify-between text-[12px]">
-            <span className="font-medium text-[var(--ink)]">近 12 周活跃热力图</span>
-            <span className="text-[11px] text-[var(--muted)]">基于真实编码与运行记录</span>
+        <section
+          aria-labelledby="stats-heatmap-heading"
+          className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3.5"
+        >
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <h2 id="stats-heatmap-heading" className="font-medium text-[var(--ink)]">
+              近 12 周活跃热力图
+            </h2>
+            <span className="text-[11.5px] text-[var(--muted)] num">
+              活跃 {activeDays} 天 · 共 {totalActivity} 次记录
+            </span>
           </div>
-          <div className="grid grid-flow-col grid-rows-7 gap-1 overflow-x-auto pb-1">
-            {heatmapDays.map((d) => {
-              const level = d.count === 0 ? 0 : d.count === 1 ? 1 : d.count <= 3 ? 2 : 3
-              return (
-                <div
-                  key={d.date}
-                  title={`${d.date}：${d.count} 次记录`}
-                  className="h-3 w-3 rounded-[3px]"
-                  style={{
-                    background:
-                      level === 0
-                        ? 'var(--card)'
-                        : level === 1
-                          ? 'var(--heat-1)'
-                          : level === 2
-                            ? 'var(--heat-2)'
-                            : 'var(--accent)',
-                  }}
-                />
-              )
-            })}
+          <div className="overflow-x-auto pb-1">
+            <div
+              role="grid"
+              aria-label="近 12 周活跃热力图"
+              onMouseLeave={() => setHoveredIndex(null)}
+              className="inline-flex flex-col gap-1"
+            >
+              {Array.from({ length: 7 }, (_, row) => (
+                <div key={row} role="row" className="flex gap-1">
+                  {Array.from({ length: 12 }, (_, col) => {
+                    const idx = col * 7 + row
+                    const d = heatmapDays[idx]
+                    if (!d) return null
+                    const level = d.count === 0 ? 0 : d.count === 1 ? 1 : d.count <= 3 ? 2 : 3
+                    const label = `${d.date}：${d.count} 次记录`
+                    return (
+                      <button
+                        key={d.date}
+                        ref={(el) => {
+                          cellRefs.current[idx] = el
+                        }}
+                        type="button"
+                        role="gridcell"
+                        tabIndex={focusedIndex === idx ? 0 : -1}
+                        aria-label={label}
+                        data-level={level}
+                        onFocus={() => setFocusedIndex(idx)}
+                        onMouseEnter={() => setHoveredIndex(idx)}
+                        onKeyDown={(e) => handleHeatmapKeyDown(idx, e)}
+                        className={cn(
+                          'fc-heat-cell h-3.5 w-3.5 cursor-pointer',
+                          heatLevelClass(level),
+                        )}
+                      />
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-[11px] text-[var(--muted)]">
+            <span
+              data-testid="heatmap-readout"
+              aria-live="polite"
+              className="min-h-[16px] font-mono text-[var(--ink-2)] num"
+            >
+              {readoutDay ? `${readoutDay.date}：${readoutDay.count} 次记录` : ''}
+            </span>
+            <div aria-label="活跃度图例" className="flex items-center gap-2.5">
+              {[
+                { level: 0, label: '0 次' },
+                { level: 1, label: '1 次' },
+                { level: 2, label: '2–3 次' },
+                { level: 3, label: '4+ 次' },
+              ].map((item) => (
+                <span key={item.level} className="inline-flex items-center gap-1">
+                  <span
+                    aria-hidden="true"
+                    className={cn('fc-heat-cell inline-block h-3 w-3', heatLevelClass(item.level))}
+                  />
+                  <span className="num">{item.label}</span>
+                </span>
+              ))}
+            </div>
           </div>
         </section>
 
