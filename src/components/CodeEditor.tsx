@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react'
 import type * as MonacoNS from 'monaco-editor'
 import { useShallow } from 'zustand/react/shallow'
@@ -9,6 +9,13 @@ import type { SyntaxDiagnostic } from '../types/domain'
 import { Button } from './ui'
 
 const isTestEnv = import.meta.env.MODE === 'test'
+const EMPTY_NUMBERS: number[] = []
+const EMPTY_DIAGNOSTICS: SyntaxDiagnostic[] = []
+const EDITOR_LOADING_FALLBACK = (
+  <div className="flex h-full items-center justify-center text-[length:var(--text-sm)] text-[var(--muted)]">
+    正在准备编辑器…
+  </div>
+)
 
 function mapMonacoLanguage(lang: 'cpp' | 'h' | 'md' | 'txt'): string {
   if (lang === 'md') return 'markdown'
@@ -16,14 +23,14 @@ function mapMonacoLanguage(lang: 'cpp' | 'h' | 'md' | 'txt'): string {
   return 'cpp'
 }
 
-export function CodeEditor({
+export const CodeEditor = memo(function CodeEditor({
   value,
   onChange,
   language = 'cpp',
-  breakpoints = [],
-  disabledBreakpoints = [],
+  breakpoints = EMPTY_NUMBERS,
+  disabledBreakpoints = EMPTY_NUMBERS,
   activeDebugLine,
-  diagnostics = [],
+  diagnostics = EMPTY_DIAGNOSTICS,
   onToggleBreakpoint,
   onCursorLineChange,
   onSaveShortcut,
@@ -62,14 +69,46 @@ export function CodeEditor({
   const monacoRef = useRef<typeof MonacoNS | null>(null)
   const editorRef = useRef<MonacoNS.editor.IStandaloneCodeEditor | null>(null)
   const decorationsRef = useRef<MonacoNS.editor.IEditorDecorationsCollection | null>(null)
+  const onChangeRef = useRef(onChange)
   const toggleBpRef = useRef(onToggleBreakpoint)
   const cursorLineRef = useRef(onCursorLineChange)
   const saveRef = useRef(onSaveShortcut)
   const runRef = useRef(onRunShortcut)
+  onChangeRef.current = onChange
   toggleBpRef.current = onToggleBreakpoint
   cursorLineRef.current = onCursorLineChange
   saveRef.current = onSaveShortcut
   runRef.current = onRunShortcut
+
+  const handleEditorChange = useCallback((next: string | undefined) => {
+    onChangeRef.current?.(next ?? '')
+  }, [])
+
+  const handleMount: OnMount = useCallback((editor, monacoInstance) => {
+    editorRef.current = editor
+    monacoRef.current = monacoInstance
+    decorationsRef.current = editor.createDecorationsCollection([])
+
+    editor.onDidChangeCursorPosition((e) => {
+      cursorLineRef.current?.(e.position.lineNumber)
+    })
+
+    editor.onMouseDown((e) => {
+      if (
+        e.target.type === monacoInstance.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
+        e.target.position?.lineNumber
+      ) {
+        toggleBpRef.current?.(e.target.position.lineNumber)
+      }
+    })
+
+    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyS, () => {
+      saveRef.current?.()
+    })
+    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter, () => {
+      runRef.current?.()
+    })
+  }, [])
 
   useEffect(() => {
     if (isTestEnv) return
@@ -205,32 +244,6 @@ export function CodeEditor({
     )
   }
 
-  const handleMount: OnMount = (editor, monacoInstance) => {
-    editorRef.current = editor
-    monacoRef.current = monacoInstance
-    decorationsRef.current = editor.createDecorationsCollection([])
-
-    editor.onDidChangeCursorPosition((e) => {
-      cursorLineRef.current?.(e.position.lineNumber)
-    })
-
-    editor.onMouseDown((e) => {
-      if (
-        e.target.type === monacoInstance.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
-        e.target.position?.lineNumber
-      ) {
-        toggleBpRef.current?.(e.target.position.lineNumber)
-      }
-    })
-
-    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyS, () => {
-      saveRef.current?.()
-    })
-    editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter, () => {
-      runRef.current?.()
-    })
-  }
-
   return (
     <div className={cn('h-full w-full overflow-hidden', className)}>
       <Editor
@@ -238,18 +251,14 @@ export function CodeEditor({
         language={mapMonacoLanguage(language)}
         theme={resolvedTheme === 'dark' ? 'fancode-dark' : 'fancode-light'}
         value={value}
-        onChange={(next) => onChange?.(next ?? '')}
+        onChange={handleEditorChange}
         onMount={handleMount}
-        loading={
-          <div className="flex h-full items-center justify-center text-[length:var(--text-sm)] text-[var(--muted)]">
-            正在准备编辑器…
-          </div>
-        }
+        loading={EDITOR_LOADING_FALLBACK}
         options={editorOptions}
       />
     </div>
   )
-}
+})
 
 export function CodeDiffViewer({
   original,

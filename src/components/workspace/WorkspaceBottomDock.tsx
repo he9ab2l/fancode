@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { RunResult } from '../../lib/store'
 import { cn } from '../../lib/utils'
@@ -11,11 +11,9 @@ interface WorkspaceBottomDockProps {
   problem: ProblemEntry
   passedCount: number
   dockTab: WorkspaceDockTab
-  dockHeight: number
   lastRun: RunResult | null
   diagnostics: SyntaxDiagnostic[]
   onDockTabChange: (tab: WorkspaceDockTab) => void
-  onDockHeightChange: (height: number) => void
   onClose: () => void
   onRunSingleCase: (caseId: string) => void
   onAddCase: (label: string, input: string, expect: string) => void
@@ -27,15 +25,13 @@ interface WorkspaceBottomDockProps {
   ) => void
 }
 
-export default function WorkspaceBottomDock({
+const WorkspaceBottomDock = memo(function WorkspaceBottomDock({
   problem,
   passedCount,
   dockTab,
-  dockHeight,
   lastRun,
   diagnostics,
   onDockTabChange,
-  onDockHeightChange,
   onClose,
   onRunSingleCase,
   onAddCase,
@@ -44,7 +40,9 @@ export default function WorkspaceBottomDock({
   onUpdateStdin,
   onUpdateCompilerConfig,
 }: WorkspaceBottomDockProps) {
-  const dockDrag = useRef<{ y: number; height: number } | null>(null)
+  const [dockHeight, setDockHeight] = useState(208)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const dockDrag = useRef<{ y: number; height: number; current: number } | null>(null)
   const [addingCase, setAddingCase] = useState(false)
   const [caseInput, setCaseInput] = useState('')
   const [caseExpect, setCaseExpect] = useState('')
@@ -75,6 +73,7 @@ export default function WorkspaceBottomDock({
 
   return (
     <div
+      ref={dockRef}
       className="flex shrink-0 flex-col border-t border-[var(--line)] bg-[var(--surface)]"
       style={{ height: dockHeight }}
     >
@@ -90,24 +89,35 @@ export default function WorkspaceBottomDock({
         onKeyDown={(e) => {
           if (e.key === 'ArrowUp') {
             e.preventDefault()
-            onDockHeightChange(Math.min(440, dockHeight + 24))
+            setDockHeight((h) => Math.min(440, h + 24))
           }
           if (e.key === 'ArrowDown') {
             e.preventDefault()
-            onDockHeightChange(Math.max(120, dockHeight - 24))
+            setDockHeight((h) => Math.max(120, h - 24))
           }
         }}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId)
-          dockDrag.current = { y: e.clientY, height: dockHeight }
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          dockDrag.current = { y: e.clientY, height: dockHeight, current: dockHeight }
         }}
         onPointerMove={(e) => {
           if (!dockDrag.current) return
-          const next = dockDrag.current.height + (dockDrag.current.y - e.clientY)
-          onDockHeightChange(Math.max(120, Math.min(440, next)))
+          const next = Math.max(120, Math.min(440, dockDrag.current.height + (dockDrag.current.y - e.clientY)))
+          dockDrag.current.current = next
+          if (dockRef.current) dockRef.current.style.height = `${next}px`
+          e.currentTarget.setAttribute('aria-valuenow', String(next))
         }}
         onPointerUp={() => {
+          if (!dockDrag.current) return
+          const finalHeight = dockDrag.current.current
           dockDrag.current = null
+          setDockHeight(finalHeight)
+        }}
+        onPointerCancel={() => {
+          if (!dockDrag.current) return
+          const finalHeight = dockDrag.current.current
+          dockDrag.current = null
+          setDockHeight(finalHeight)
         }}
         className="h-1.5 w-full cursor-row-resize transition-colors duration-[var(--m-in)] hover:bg-[var(--accent)]/35 focus-visible:bg-[var(--accent)]/50"
       />
@@ -406,4 +416,6 @@ export default function WorkspaceBottomDock({
       </div>
     </div>
   )
-}
+})
+
+export default WorkspaceBottomDock

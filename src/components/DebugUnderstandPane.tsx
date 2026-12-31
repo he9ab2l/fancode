@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -31,7 +31,7 @@ const EVENT_KIND_LABEL: Record<DebugFrame['events'][number]['kind'], string> = {
   return: '返回',
 }
 
-export default function DebugUnderstandPane({
+const DebugUnderstandPane = memo(function DebugUnderstandPane({
   problem,
   activeCode,
   selectedLine,
@@ -664,4 +664,6 @@ export default function DebugUnderstandPane({
       )}
     </div>
   )
-}
+})
+
+export default DebugUnderstandPane

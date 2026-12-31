@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, History, Maximize2, Minimize2, Plus, Save, Trash2 } from 'lucide-react'
 import { useConfigStore } from '../stores/useConfigStore'
 import type { CanvasBoard } from '../types/domain'
@@ -6,6 +6,15 @@ import ErrorBoundary from './ErrorBoundary'
 import { Button, ConfirmDialog, Input, Select } from './ui'
 
 const isTestEnv = import.meta.env.MODE === 'test'
+
+const EXCALIDRAW_UI_OPTIONS = {
+  canvasActions: {
+    loadScene: false,
+    export: { saveFileToDisk: true },
+    saveAsImage: true,
+    toggleTheme: false,
+  },
+}
 
 type ExcalidrawModule = typeof import('@excalidraw/excalidraw')
 
@@ -49,7 +58,7 @@ function seedBoardToElements(board: CanvasBoard, mod: ExcalidrawModule) {
   return mod.convertToExcalidrawElements(skeletons)
 }
 
-export default function ExcalidrawBoard({
+const ExcalidrawBoard = memo(function ExcalidrawBoard({
   boards,
   activeBoard,
   expanded,
@@ -165,6 +174,25 @@ export default function ExcalidrawBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardMountKey, excalidrawMod])
 
+  const initialData = useMemo(
+    () => ({
+      elements: initialElements as never,
+      appState: {
+        viewBackgroundColor: resolvedTheme === 'dark' ? '#121316' : '#ffffff',
+      },
+    }),
+    [initialElements, resolvedTheme],
+  )
+
+  const handleExcalidrawAPI = useCallback((api: unknown) => {
+    apiRef.current = api as never
+  }, [])
+
+  const boardSelectItems = useMemo(
+    () => boards.map((b) => ({ value: b.id, label: b.name })),
+    [boards],
+  )
+
   useEffect(() => {
     if (isTestEnv || !excalidrawMod || !initialElements.length) return
     if (fittedKeyRef.current === boardMountKey) return
@@ -194,7 +222,7 @@ export default function ExcalidrawBoard({
               flushPendingSave()
               onSelectBoard(id)
             }}
-            items={boards.map((b) => ({ value: b.id, label: b.name }))}
+            items={boardSelectItems}
           />
           <Button
             size="icon-sm"
@@ -337,26 +365,12 @@ export default function ExcalidrawBoard({
           ) : (
             <ExcalidrawComp
               key={boardMountKey}
-              excalidrawAPI={(api) => {
-                apiRef.current = api as never
-              }}
+              excalidrawAPI={handleExcalidrawAPI}
               theme={resolvedTheme}
               langCode="zh-CN"
-              initialData={{
-                elements: initialElements as never,
-                appState: {
-                  viewBackgroundColor: resolvedTheme === 'dark' ? '#121316' : '#ffffff',
-                },
-              }}
-              onChange={(elements) => handleSceneChange(elements)}
-              UIOptions={{
-                canvasActions: {
-                  loadScene: false,
-                  export: { saveFileToDisk: true },
-                  saveAsImage: true,
-                  toggleTheme: false,
-                },
-              }}
+              initialData={initialData}
+              onChange={handleSceneChange}
+              UIOptions={EXCALIDRAW_UI_OPTIONS}
             />
           )}
         </ErrorBoundary>
@@ -371,4 +385,6 @@ export default function ExcalidrawBoard({
       />
     </div>
   )
-}
+})
+
+export default ExcalidrawBoard

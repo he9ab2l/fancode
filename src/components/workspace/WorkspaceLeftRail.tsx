@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, FileCode, Folder, MoreHorizontal, Plus } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { CodeTemplate, ProblemEntry, WorkspaceFile } from '../../types/domain'
@@ -41,7 +41,7 @@ interface WorkspaceLeftRailProps {
   className?: string
 }
 
-export default function WorkspaceLeftRail({
+const WorkspaceLeftRail = memo(function WorkspaceLeftRail({
   problem,
   activeFile,
   templates,
@@ -533,4 +533,6 @@ export default function WorkspaceLeftRail({
       />
     </aside>
   )
-}
+})
+
+export default WorkspaceLeftRail
