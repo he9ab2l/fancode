@@ -330,6 +330,9 @@ function buildErrorResult(compileCommand, targetCases, stderr, notice, diagnosti
     mode: 'api-server',
     verified: true,
     compileOk: false,
+    runOk: false,
+    timedOut: false,
+    exitCode: 1,
     compileCommand,
     diagnostics,
     stdout: '',
@@ -349,8 +352,8 @@ function buildErrorResult(compileCommand, targetCases, stderr, notice, diagnosti
   }
 }
 
-async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, reqStdin, timeLimitMs, compileCommand, compileStderr = '', diagnostics = [] }) {
-  if (targetCases.length === 0) {
+async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, reqStdin, runMode = 'cases', timeLimitMs, compileCommand, compileStderr = '', diagnostics = [] }) {
+  if (runMode === 'stdin' || targetCases.length === 0) {
     const execRes = await runProcessWithInput(execCmd, execArgs, {
       cwd: workDir,
       stdin: String(reqStdin ?? ''),
@@ -364,6 +367,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
       mode: 'api-server',
       verified: true,
       compileOk: true,
+      runOk: execRes.ok,
+      timedOut: execRes.timedOut,
+      exitCode: execRes.exitCode,
       compileCommand,
       diagnostics: combinedDiag,
       stdout: execRes.stdout,
@@ -386,6 +392,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
   let maxMs = 0
   let lastStdout = ''
   let lastStderr = compileStderr
+  let anyTimedOut = false
+  let anyRuntimeError = false
+  let firstErrorExitCode = 0
 
   for (const tc of targetCases) {
     const execRes = await runProcessWithInput(execCmd, execArgs, {
@@ -397,6 +406,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
     lastStdout = execRes.stdout
 
     if (execRes.timedOut) {
+      anyTimedOut = true
+      anyRuntimeError = true
+      if (firstErrorExitCode === 0) firstErrorExitCode = execRes.exitCode
       const msg = `TLE (> ${timeLimitMs} ms)`
       lastStderr = lastStderr ? `${lastStderr}\n[${tc.name ?? tc.label ?? tc.id}] ${msg}` : msg
       caseResults.push({ caseId: String(tc.id), status: 'fail', actual: msg, ms: execRes.ms, mem: '—' })
@@ -404,6 +416,8 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
     }
 
     if (!execRes.ok) {
+      anyRuntimeError = true
+      if (firstErrorExitCode === 0) firstErrorExitCode = execRes.exitCode
       const msg = execRes.stderr.trim() || `RE (exit ${execRes.exitCode})`
       lastStderr = lastStderr ? `${lastStderr}\n[${tc.name ?? tc.label ?? tc.id}] ${msg}` : msg
       caseResults.push({ caseId: String(tc.id), status: 'fail', actual: msg, ms: execRes.ms, mem: '—' })
@@ -428,6 +442,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
     mode: 'api-server',
     verified: true,
     compileOk: true,
+    runOk: !anyTimedOut && !anyRuntimeError,
+    timedOut: anyTimedOut,
+    exitCode: anyRuntimeError ? firstErrorExitCode : 0,
     compileCommand,
     diagnostics: combinedDiag,
     stdout: lastStdout,
@@ -474,160 +491,201 @@ export async function executeRequest(req) {
   return withRunSlot(() => executeNonCppRequest(req, family))
 }
 
+/**
+ * 统一将 req.files 多文件或 req.code 单文件安全落盘到 workDir。
+ * options: { defaultEntry, collectSources?, compileCommandLabel, targetCases }
+ * 返回 { ok, errorResult, safeEntry, sourceFiles }。
+ */
+export async function stageWorkspaceFiles(workDir, req, options = {}) {
+  const { defaultEntry, collectSources, compileCommandLabel, targetCases = [] } = options
+  const isCppMode = typeof collectSources === 'function'
+  const safeEntry = sanitizeRelativePath(req?.entryFile) || defaultEntry
+  const incomingFiles = Array.isArray(req?.files) && req.files.length > 0 ? req.files : null
+  const sourceFiles = []
+  const writtenFiles = []
+
+  if (incomingFiles) {
+    for (const item of incomingFiles) {
+      const rel = sanitizeRelativePath(item?.path)
+      if (!rel) {
+        const rawPath = String(item?.path ?? '')
+        const errorResult = isCppMode
+          ? buildErrorResult(
+              compileCommandLabel,
+              targetCases,
+              `安全校验拦截：拒绝写入越界或非法路径「${rawPath}」`,
+              '多文件联编检测到非法路径，已中止执行。',
+              [{ line: 1, level: 'error', text: `非法文件路径：${rawPath}` }],
+            )
+          : buildErrorResult(
+              compileCommandLabel,
+              targetCases,
+              `非法文件路径：${rawPath}`,
+              '检测到非法路径，已中止执行。',
+            )
+        return { ok: false, errorResult, safeEntry, sourceFiles: [] }
+      }
+      const abs = resolve(workDir, rel)
+      const checkRel = relative(workDir, abs)
+      if (checkRel.startsWith('..') || checkRel === '') {
+        throw new Error('Path traversal blocked')
+      }
+      await mkdir(dirname(abs), { recursive: true })
+      await writeFile(abs, String(item?.content ?? ''), 'utf8')
+      writtenFiles.push(rel)
+      if (isCppMode && collectSources(rel)) {
+        sourceFiles.push(rel)
+      }
+    }
+  }
+
+  const entryWritten = writtenFiles.includes(safeEntry)
+  const shouldWriteCode = isCppMode ? sourceFiles.length === 0 : !entryWritten
+  if (shouldWriteCode) {
+    const entryAbs = resolve(workDir, safeEntry)
+    const checkRel = relative(workDir, entryAbs)
+    if (checkRel.startsWith('..') || checkRel === '') {
+      throw new Error('Path traversal blocked')
+    }
+    await mkdir(dirname(entryAbs), { recursive: true })
+    await writeFile(entryAbs, String(req?.code ?? ''), 'utf8')
+    writtenFiles.push(safeEntry)
+    if (isCppMode) sourceFiles.push(safeEntry)
+  }
+
+  return {
+    ok: true,
+    errorResult: null,
+    safeEntry,
+    sourceFiles: isCppMode ? sourceFiles : writtenFiles,
+  }
+}
+
+/**
+ * 非 C/C++ 语言声明式运行配置：
+ * - defaultEntry: 默认入口文件名
+ * - probe: 探测工具及参数；missing: 缺失时的错误信息
+ * - compile: 可选编译步骤；exec: 生成最终执行命令
+ */
+const NON_CPP_RUNNERS = {
+  python: {
+    defaultEntry: 'main.py',
+    probe: { bin: 'python3', args: ['--version'], command: 'python3', stderr: '服务器未安装 python3', notice: '未检测到 python3 运行环境' },
+    exec: (safeEntry) => ({ cmd: 'python3', args: ['-I', safeEntry], label: `python3 ${safeEntry}` }),
+  },
+  javascript: {
+    defaultEntry: 'main.mjs',
+    exec: (safeEntry) => ({ cmd: 'node', args: [safeEntry], label: `node ${safeEntry}` }),
+  },
+  typescript: {
+    defaultEntry: 'main.ts',
+    exec: (safeEntry) => ({ cmd: 'node', args: ['--experimental-strip-types', safeEntry], label: `node --experimental-strip-types ${safeEntry}` }),
+  },
+  shell: {
+    defaultEntry: 'main.sh',
+    exec: (safeEntry) => ({ cmd: 'bash', args: [safeEntry], label: `bash ${safeEntry}` }),
+  },
+  go: {
+    defaultEntry: 'main.go',
+    probe: { bin: 'go', args: ['version'], command: 'go', stderr: '服务器未安装 Go 工具链', notice: '未检测到 go 编译器' },
+    compile: (safeEntry, workDir) => ({
+      cmd: 'go',
+      args: ['build', '-o', join(workDir, 'app'), safeEntry],
+      failureCommand: `go build ${safeEntry}`,
+      failureStderr: 'Go 编译失败',
+      failureNotice: 'Go 编译未通过',
+    }),
+    exec: (safeEntry, workDir) => ({ cmd: join(workDir, 'app'), args: [], label: `go build ${safeEntry}` }),
+  },
+  rust: {
+    defaultEntry: 'main.rs',
+    probe: { bin: 'rustc', args: ['--version'], command: 'rustc', stderr: '服务器未安装 Rust (rustc)', notice: '未检测到 rustc 编译器' },
+    compile: (safeEntry, workDir) => ({
+      cmd: 'rustc',
+      args: ['-O', safeEntry, '-o', join(workDir, 'app')],
+      failureCommand: `rustc ${safeEntry}`,
+      failureStderr: 'Rust 编译失败',
+      failureNotice: 'Rust 编译未通过',
+    }),
+    exec: (safeEntry, workDir) => ({ cmd: join(workDir, 'app'), args: [], label: `rustc -O ${safeEntry}` }),
+  },
+  java: {
+    defaultEntry: 'Main.java',
+    probe: { bin: 'javac', args: ['-version'], command: 'javac', stderr: '服务器未安装 JDK (javac)', notice: '未检测到 Java 编译器' },
+    compile: (safeEntry) => ({
+      cmd: 'javac',
+      args: [safeEntry],
+      failureCommand: `javac ${safeEntry}`,
+      failureStderr: 'Java 编译失败',
+      failureNotice: 'Java 编译未通过',
+    }),
+    exec: (safeEntry) => {
+      const className = basename(safeEntry, '.java')
+      return {
+        cmd: 'java',
+        args: ['-cp', dirname(safeEntry) || '.', className],
+        label: `javac ${safeEntry} && java ${className}`,
+      }
+    },
+  },
+}
+
 async function executeNonCppRequest(req, family) {
+  const runMode = req?.runMode === 'stdin' ? 'stdin' : 'cases'
   const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
-  const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
+  const targetCases =
+    runMode === 'stdin' ? [] : req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
   const timeLimitMs = Math.max(
     MIN_TIME_LIMIT_MS,
     Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 2000),
   )
 
+  const runner = NON_CPP_RUNNERS[family]
+  if (!runner) {
+    return buildErrorResult(family, targetCases, `暂不支持运行语言：${family}`, '当前语言暂不支持云端运行')
+  }
+
   const workDir = await mkdtemp(join(tmpdir(), 'fancode-run-'))
   try {
-    const extByFamily = {
-      python: '.py',
-      javascript: '.mjs',
-      typescript: '.ts',
-      go: '.go',
-      rust: '.rs',
-      java: '.java',
-      shell: '.sh',
-    }
-    const defaultEntry = family === 'java' ? 'Main.java' : `main${extByFamily[family] || '.txt'}`
-    const safeEntry = sanitizeRelativePath(req?.entryFile) || defaultEntry
+    const staged = await stageWorkspaceFiles(workDir, req, {
+      defaultEntry: runner.defaultEntry,
+      compileCommandLabel: family,
+      targetCases,
+    })
+    if (!staged.ok) return staged.errorResult
+    const { safeEntry } = staged
 
-    const incomingFiles = Array.isArray(req?.files) && req.files.length > 0 ? req.files : null
-    let entryWritten = false
-    if (incomingFiles) {
-      for (const item of incomingFiles) {
-        const rel = sanitizeRelativePath(item?.path)
-        if (!rel) {
-          return buildErrorResult(family, targetCases, `非法文件路径：${String(item?.path ?? '')}`, '检测到非法路径，已中止执行。')
-        }
-        const abs = resolve(workDir, rel)
-        if (relative(workDir, abs).startsWith('..')) throw new Error('Path traversal blocked')
-        await mkdir(dirname(abs), { recursive: true })
-        await writeFile(abs, String(item?.content ?? ''), 'utf8')
-        if (rel === safeEntry) entryWritten = true
-      }
+    if (runner.probe && !(await detectTool(runner.probe.bin, runner.probe.args))) {
+      return buildErrorResult(runner.probe.command, targetCases, runner.probe.stderr, runner.probe.notice)
     }
 
-    if (!entryWritten) {
-      const entryAbs = resolve(workDir, safeEntry)
-      await mkdir(dirname(entryAbs), { recursive: true })
-      await writeFile(entryAbs, String(req?.code ?? ''), 'utf8')
-    }
-
-    if (family === 'python') {
-      if (!(await detectTool('python3'))) {
-        return buildErrorResult('python3', targetCases, '服务器未安装 python3', '未检测到 python3 运行环境')
-      }
-      return await runCasesWithCommand('python3', ['-I', safeEntry], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `python3 ${safeEntry}`,
-      })
-    }
-
-    if (family === 'javascript') {
-      return await runCasesWithCommand('node', [safeEntry], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `node ${safeEntry}`,
-      })
-    }
-
-    if (family === 'typescript') {
-      return await runCasesWithCommand('node', ['--experimental-strip-types', safeEntry], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `node --experimental-strip-types ${safeEntry}`,
-      })
-    }
-
-    if (family === 'shell') {
-      return await runCasesWithCommand('bash', [safeEntry], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `bash ${safeEntry}`,
-      })
-    }
-
-    if (family === 'go') {
-      if (!(await detectTool('go', ['version']))) {
-        return buildErrorResult('go', targetCases, '服务器未安装 Go 工具链', '未检测到 go 编译器')
-      }
-      const outBin = join(workDir, 'app')
-      const buildRes = await runProcessWithInput('go', ['build', '-o', outBin, safeEntry], {
+    if (runner.compile) {
+      const build = runner.compile(safeEntry, workDir)
+      const buildRes = await runProcessWithInput(build.cmd, build.args, {
         cwd: workDir,
         stdin: '',
         timeoutMs: COMPILE_TIMEOUT_MS,
       })
       if (!buildRes.ok) {
-        return buildErrorResult(`go build ${safeEntry}`, targetCases, buildRes.stderr || 'Go 编译失败', 'Go 编译未通过', parseCompilerDiagnostics(buildRes.stderr))
+        return buildErrorResult(
+          build.failureCommand,
+          targetCases,
+          buildRes.stderr || build.failureStderr,
+          build.failureNotice,
+          parseCompilerDiagnostics(buildRes.stderr),
+        )
       }
-      return await runCasesWithCommand(outBin, [], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `go build ${safeEntry}`,
-      })
     }
 
-    if (family === 'rust') {
-      if (!(await detectTool('rustc'))) {
-        return buildErrorResult('rustc', targetCases, '服务器未安装 Rust (rustc)', '未检测到 rustc 编译器')
-      }
-      const outBin = join(workDir, 'app')
-      const buildRes = await runProcessWithInput('rustc', ['-O', safeEntry, '-o', outBin], {
-        cwd: workDir,
-        stdin: '',
-        timeoutMs: COMPILE_TIMEOUT_MS,
-      })
-      if (!buildRes.ok) {
-        return buildErrorResult(`rustc ${safeEntry}`, targetCases, buildRes.stderr || 'Rust 编译失败', 'Rust 编译未通过', parseCompilerDiagnostics(buildRes.stderr))
-      }
-      return await runCasesWithCommand(outBin, [], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `rustc -O ${safeEntry}`,
-      })
-    }
-
-    if (family === 'java') {
-      if (!(await detectTool('javac', ['-version']))) {
-        return buildErrorResult('javac', targetCases, '服务器未安装 JDK (javac)', '未检测到 Java 编译器')
-      }
-      const buildRes = await runProcessWithInput('javac', [safeEntry], {
-        cwd: workDir,
-        stdin: '',
-        timeoutMs: COMPILE_TIMEOUT_MS,
-      })
-      if (!buildRes.ok) {
-        return buildErrorResult(`javac ${safeEntry}`, targetCases, buildRes.stderr || 'Java 编译失败', 'Java 编译未通过', parseCompilerDiagnostics(buildRes.stderr))
-      }
-      const className = basename(safeEntry, '.java')
-      return await runCasesWithCommand('java', ['-cp', dirname(safeEntry) || '.', className], {
-        workDir,
-        targetCases,
-        reqStdin: req?.stdin,
-        timeLimitMs,
-        compileCommand: `javac ${safeEntry} && java ${className}`,
-      })
-    }
-
-    return buildErrorResult(family, targetCases, `暂不支持运行语言：${family}`, '当前语言暂不支持云端运行')
+    const exec = runner.exec(safeEntry, workDir)
+    return await runCasesWithCommand(exec.cmd, exec.args, {
+      workDir,
+      targetCases,
+      reqStdin: req?.stdin,
+      runMode,
+      timeLimitMs,
+      compileCommand: exec.label,
+    })
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {})
   }
@@ -647,8 +705,10 @@ async function executeCppRequestInner(req) {
     Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 1000),
   )
 
+  const runMode = req?.runMode === 'stdin' ? 'stdin' : 'cases'
   const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
-  const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
+  const targetCases =
+    runMode === 'stdin' ? [] : req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
 
   if (rejected.length > 0) {
     return buildErrorResult(
@@ -662,43 +722,17 @@ async function executeCppRequestInner(req) {
 
   const workDir = await mkdtemp(join(tmpdir(), 'fancode-run-'))
   try {
-    const sourceFiles = []
-    const incomingFiles = Array.isArray(req?.files) && req.files.length > 0 ? req.files : null
-
-    if (incomingFiles) {
-      for (const item of incomingFiles) {
-        const rel = sanitizeRelativePath(item?.path)
-        if (!rel) {
-          return buildErrorResult(
-            `${compilerBin} -std=${language}`,
-            targetCases,
-            `安全校验拦截：拒绝写入越界或非法路径「${String(item?.path ?? '')}」`,
-            '多文件联编检测到非法路径，已中止执行。',
-            [{ line: 1, level: 'error', text: `非法文件路径：${String(item?.path ?? '')}` }],
-          )
-        }
-        const abs = resolve(workDir, rel)
-        const checkRel = relative(workDir, abs)
-        if (checkRel.startsWith('..') || checkRel === '') {
-          throw new Error('Path traversal blocked')
-        }
-        await mkdir(dirname(abs), { recursive: true })
-        await writeFile(abs, String(item?.content ?? ''), 'utf8')
-
+    const staged = await stageWorkspaceFiles(workDir, req, {
+      defaultEntry: isC ? 'main.c' : 'main.cpp',
+      compileCommandLabel: `${compilerBin} -std=${language}`,
+      targetCases,
+      collectSources: (rel) => {
         const ext = extname(rel).toLowerCase()
-        if (isC ? ext === '.c' : ext === '.cpp' || ext === '.cc' || ext === '.cxx') {
-          sourceFiles.push(rel)
-        }
-      }
-    }
-
-    if (sourceFiles.length === 0) {
-      const entryName = sanitizeRelativePath(req?.entryFile) || (isC ? 'main.c' : 'main.cpp')
-      const entryAbs = resolve(workDir, entryName)
-      await mkdir(dirname(entryAbs), { recursive: true })
-      await writeFile(entryAbs, String(req?.code ?? ''), 'utf8')
-      sourceFiles.push(entryName)
-    }
+        return isC ? ext === '.c' : ext === '.cpp' || ext === '.cc' || ext === '.cxx'
+      },
+    })
+    if (!staged.ok) return staged.errorResult
+    const { sourceFiles } = staged
 
     const outBin = join(workDir, 'a.out')
     const includeDirs = new Set(['.'])
@@ -724,6 +758,9 @@ async function executeCppRequestInner(req) {
         mode: 'api-server',
         verified: true,
         compileOk: false,
+        runOk: false,
+        timedOut: Boolean(compileRes.timedOut),
+        exitCode: compileRes.exitCode,
         compileCommand,
         diagnostics,
         stdout: compileRes.stdout,
@@ -749,6 +786,7 @@ async function executeCppRequestInner(req) {
       workDir,
       targetCases,
       reqStdin: req?.stdin,
+      runMode,
       timeLimitMs,
       compileCommand,
       compileStderr: compileRes.stderr,

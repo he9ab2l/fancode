@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Download, RotateCcw, Upload, X } from 'lucide-react'
+import { DEFAULT_CONFIG } from '../../core/config'
 import { cn } from '../../lib/utils'
 import { checkBackendHealth } from '../../services/execution'
 import { useConfigStore } from '../../stores/useConfigStore'
@@ -10,6 +11,9 @@ export function SettingsModal() {
   const open = useIdeStore((s) => s.settingsOpen)
   const setOpen = useIdeStore((s) => s.setSettingsOpen)
   const syncFromCloud = useIdeStore((s) => s.syncFromCloud)
+  const resolveCloudConflict = useIdeStore((s) => s.resolveCloudConflict)
+  const cloudSyncState = useIdeStore((s) => s.cloudSyncState)
+  const pendingCloudConflict = useIdeStore((s) => s.pendingCloudConflict)
   const exportWorkspaceJson = useIdeStore((s) => s.exportWorkspaceJson)
   const importWorkspaceJson = useIdeStore((s) => s.importWorkspaceJson)
   const resetWorkspace = useIdeStore((s) => s.resetWorkspace)
@@ -23,7 +27,39 @@ export function SettingsModal() {
   const [testingHealth, setTestingHealth] = useState(false)
   const [dataNotice, setDataNotice] = useState('')
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const [aiBaseUrlDraft, setAiBaseUrlDraft] = useState(config.ai.baseUrl)
+  const [aiModelDraft, setAiModelDraft] = useState(config.ai.model)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setAiBaseUrlDraft(config.ai.baseUrl)
+  }, [open, config.ai.baseUrl])
+
+  useEffect(() => {
+    setAiModelDraft(config.ai.model)
+  }, [open, config.ai.model])
+
+  const commitAiBaseUrl = () => {
+    const next = aiBaseUrlDraft.trim() || DEFAULT_CONFIG.ai.baseUrl
+    setAiBaseUrlDraft(next)
+    if (next !== config.ai.baseUrl) {
+      updateAi({ baseUrl: next })
+    }
+  }
+
+  const commitAiModel = () => {
+    const next = aiModelDraft.trim() || DEFAULT_CONFIG.ai.model
+    setAiModelDraft(next)
+    if (next !== config.ai.model) {
+      updateAi({ model: next })
+    }
+  }
+
+  const handleClose = () => {
+    commitAiBaseUrl()
+    commitAiModel()
+    setOpen(false)
+  }
 
   const testBackend = async () => {
     setTestingHealth(true)
@@ -61,7 +97,7 @@ export function SettingsModal() {
   return (
     <WincModalShell
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={handleClose}
       ariaLabel="设置"
       panelClassName="flex max-h-[84vh] w-[580px] max-w-full flex-col"
     >
@@ -71,10 +107,10 @@ export function SettingsModal() {
           <button
             type="button"
             aria-label="关闭设置"
-            onClick={() => setOpen(false)}
+            onClick={handleClose}
             className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -254,6 +290,32 @@ export function SettingsModal() {
                       </span>
                     )}
                   </div>
+                  {(cloudSyncState === 'conflict' || pendingCloudConflict) && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[11.5px]"
+                    >
+                      <span className="text-[var(--warn)]">检测到本地与云端均有改动：</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void resolveCloudConflict('keep-local').then((r) => setDataNotice(r.message))
+                        }}
+                        className="min-h-[24px] rounded-[5px] bg-[var(--accent-fill)] px-2 text-[11.5px] font-medium text-[var(--on-accent)] hover:opacity-90 cursor-pointer"
+                      >
+                        推送本地覆盖云端
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void resolveCloudConflict('use-cloud').then((r) => setDataNotice(r.message))
+                        }}
+                        className="min-h-[24px] rounded-[5px] border border-[var(--control-border)] bg-[var(--group)] px-2 text-[11.5px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                      >
+                        采用云端版本
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -295,17 +357,33 @@ export function SettingsModal() {
                     <label className="block space-y-1">
                       <span className="text-[11.5px] text-[var(--muted)]">Base URL</span>
                       <input
-                        value={config.ai.baseUrl}
-                        onChange={(e) => updateAi({ baseUrl: e.target.value })}
-                        className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                        value={aiBaseUrlDraft}
+                        onChange={(e) => setAiBaseUrlDraft(e.target.value)}
+                        onBlur={commitAiBaseUrl}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault()
+                            commitAiBaseUrl()
+                          }
+                        }}
+                        placeholder={DEFAULT_CONFIG.ai.baseUrl}
+                        className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2 font-mono text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
                       />
                     </label>
                     <label className="block space-y-1">
                       <span className="text-[11.5px] text-[var(--muted)]">Model</span>
                       <input
-                        value={config.ai.model}
-                        onChange={(e) => updateAi({ model: e.target.value })}
-                        className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                        value={aiModelDraft}
+                        onChange={(e) => setAiModelDraft(e.target.value)}
+                        onBlur={commitAiModel}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault()
+                            commitAiModel()
+                          }
+                        }}
+                        placeholder={DEFAULT_CONFIG.ai.model}
+                        className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2 font-mono text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
                       />
                     </label>
                   </div>
@@ -316,18 +394,25 @@ export function SettingsModal() {
                       value={config.ai.apiKey}
                       onChange={(e) => updateAi({ apiKey: e.target.value })}
                       placeholder="sk-..."
-                      className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                      className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
                     />
                   </label>
-                  <label className="flex items-center gap-2 text-[11.5px] text-[var(--muted)] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.ai.useLocalProxy}
-                      onChange={(e) => updateAi({ useLocalProxy: e.target.checked })}
-                      className="h-3.5 w-3.5 accent-[var(--accent-fill)]"
-                    />
-                    <span>通过本地后端 /api/ai/chat 转发（防 CORS，支持服务端 Key）</span>
-                  </label>
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-2 text-[11.5px] text-[var(--muted)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.ai.useLocalProxy}
+                        onChange={(e) => updateAi({ useLocalProxy: e.target.checked })}
+                        className="h-3.5 w-3.5 accent-[var(--accent-fill)]"
+                      />
+                      <span>通过本地后端 /api/ai/chat 转发（防 CORS，支持服务端 Key）</span>
+                    </label>
+                    {config.ai.useLocalProxy && config.backend.mode !== 'api-server' && (
+                      <p className="text-[11.5px] text-[var(--warn)]">
+                        当前代码运行后端处于「本地静态预检」模式，请先在上方切换为「连接 Runner 后端」后再使用本地转发，或取消勾选并填写 API Key 直连。
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

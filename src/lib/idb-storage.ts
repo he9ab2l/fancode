@@ -4,6 +4,19 @@ const DB_NAME = 'fancode-ide-db'
 const DB_VERSION = 1
 const STORE_NAME = 'kv'
 const WORKSPACE_KEY = 'workspace-v3'
+const SYNC_META_KEY = 'workspace-sync-meta-v1'
+
+export interface WorkspaceSyncMeta {
+  localUpdatedAt: string | null
+  lastSyncedRemoteAt: string | null
+  hasUnsyncedChanges: boolean
+}
+
+const DEFAULT_SYNC_META: WorkspaceSyncMeta = {
+  localUpdatedAt: null,
+  lastSyncedRemoteAt: null,
+  hasUnsyncedChanges: false,
+}
 
 /**
  * 统一工作区持久化抽象层：使用复用的异步 IndexedDB 连接（不泄漏句柄、不阻塞主线程）。
@@ -12,6 +25,9 @@ export interface WorkspaceRepository {
   load(): Promise<WorkspaceSnapshot | null>
   save(snapshot: WorkspaceSnapshot): Promise<void>
   clear(): Promise<void>
+  loadSyncMeta(): Promise<WorkspaceSyncMeta>
+  saveSyncMeta(meta: WorkspaceSyncMeta): Promise<void>
+  clearSyncMeta(): Promise<void>
 }
 
 function hasIndexedDb(): boolean {
@@ -55,6 +71,17 @@ function getDb(): Promise<IDBDatabase> {
 }
 
 let memoryFallback: WorkspaceSnapshot | null = null
+let memorySyncMeta: WorkspaceSyncMeta = { ...DEFAULT_SYNC_META }
+
+function normalizeSyncMeta(raw: unknown): WorkspaceSyncMeta {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SYNC_META }
+  const obj = raw as Partial<WorkspaceSyncMeta>
+  return {
+    localUpdatedAt: typeof obj.localUpdatedAt === 'string' ? obj.localUpdatedAt : null,
+    lastSyncedRemoteAt: typeof obj.lastSyncedRemoteAt === 'string' ? obj.lastSyncedRemoteAt : null,
+    hasUnsyncedChanges: Boolean(obj.hasUnsyncedChanges),
+  }
+}
 
 export const indexedDbWorkspaceRepository: WorkspaceRepository = {
   async load() {
@@ -93,14 +120,65 @@ export const indexedDbWorkspaceRepository: WorkspaceRepository = {
 
   async clear() {
     memoryFallback = null
+    memorySyncMeta = { ...DEFAULT_SYNC_META }
     if (!hasIndexedDb()) return
     try {
       const db = await getDb()
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite')
-        tx.objectStore(STORE_NAME).delete(WORKSPACE_KEY)
+        const store = tx.objectStore(STORE_NAME)
+        store.delete(WORKSPACE_KEY)
+        store.delete(SYNC_META_KEY)
         tx.oncomplete = () => resolve()
         tx.onerror = () => reject(tx.error ?? new Error('IndexedDB clear failed'))
+      })
+    } catch {
+      // ignore
+    }
+  },
+
+  async loadSyncMeta() {
+    if (!hasIndexedDb()) return { ...memorySyncMeta }
+    try {
+      const db = await getDb()
+      return await new Promise<WorkspaceSyncMeta>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly')
+        const req = tx.objectStore(STORE_NAME).get(SYNC_META_KEY)
+        req.onsuccess = () => resolve(normalizeSyncMeta(req.result))
+        req.onerror = () => reject(req.error ?? new Error('IndexedDB meta read failed'))
+      })
+    } catch {
+      return { ...memorySyncMeta }
+    }
+  },
+
+  async saveSyncMeta(meta) {
+    const clean = normalizeSyncMeta(meta)
+    memorySyncMeta = clean
+    if (!hasIndexedDb()) return
+    try {
+      const db = await getDb()
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite')
+        tx.objectStore(STORE_NAME).put(clean, SYNC_META_KEY)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB meta write failed'))
+      })
+    } catch {
+      // Fallback kept in memorySyncMeta
+    }
+  },
+
+  async clearSyncMeta() {
+    memorySyncMeta = { ...DEFAULT_SYNC_META }
+    if (!hasIndexedDb()) return
+    try {
+      const db = await getDb()
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite')
+        tx.objectStore(STORE_NAME).delete(SYNC_META_KEY)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB meta clear failed'))
       })
     } catch {
       // ignore

@@ -1,5 +1,8 @@
 import { create } from 'zustand'
-import { indexedDbWorkspaceRepository } from '../lib/idb-storage'
+import {
+  indexedDbWorkspaceRepository,
+  type WorkspaceSyncMeta,
+} from '../lib/idb-storage'
 import { createInitialWorkspace } from '../lib/seed-ide'
 import { getDisplayTitle, UNTITLED_NOTE_TITLE, UNTITLED_WHITEBOARD_TITLE } from '../lib/utils'
 import {
@@ -9,9 +12,10 @@ import {
   pushCloudWorkspace,
 } from '../services/cloud-sync'
 import { executeCode, resolveCompilerCommand } from '../services/execution'
-import type { ExecuteResponse } from '../services/types'
+import type { ExecuteResponse, ExecuteRunMode } from '../services/types'
 import {
   detectLanguageFromFilename,
+  isRunnableLanguage,
   type CodeTemplate,
   type Difficulty,
   type IdeTab,
@@ -93,12 +97,21 @@ export type PendingUndo =
       lastRunEntries: { refId: string; response: ExecuteResponse }[]
     }
 
+export type CloudSyncState = 'local' | 'unverified' | 'syncing' | 'synced' | 'conflict' | 'error'
+
+export interface CloudConflictInfo {
+  remoteSnapshot: WorkspaceSnapshot
+  remoteUpdatedAt: string | null
+}
+
 export interface IdeStoreState extends WorkspaceSnapshot {
   hydrated: boolean
   saving: boolean
   lastSavedAt: string | null
-  cloudSyncState: 'local' | 'syncing' | 'synced' | 'error'
+  cloudSyncState: CloudSyncState
   cloudSyncMessage: string
+  cloudSyncAuthError: boolean
+  pendingCloudConflict: CloudConflictInfo | null
   pendingUndo: PendingUndo | null
   // Transient UI panels (default collapsed for Winc restraint)
   runnerOpen: boolean
@@ -114,7 +127,8 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   // Lifecycle & persistence
   hydrate: () => Promise<void>
   flushPersistNow: () => Promise<void>
-  syncFromCloud: () => Promise<{ ok: boolean; message: string }>
+  syncFromCloud: (options?: { forcePull?: boolean }) => Promise<{ ok: boolean; message: string }>
+  resolveCloudConflict: (choice: 'keep-local' | 'use-cloud') => Promise<{ ok: boolean; message: string }>
   retryCloudSync: () => Promise<{ ok: boolean; message: string }>
   resetCloudSyncState: () => void
   exportWorkspaceJson: () => string
@@ -180,7 +194,11 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   insertTemplateIntoActive: (templateId: string) => boolean
 
   // Execution
-  runActiveCode: (options?: { singleCaseId?: string; stdin?: string }) => Promise<ExecuteResponse | null>
+  runActiveCode: (options?: {
+    singleCaseId?: string
+    stdin?: string
+    mode?: ExecuteRunMode
+  }) => Promise<ExecuteResponse | null>
 }
 
 function extractSnapshot(s: IdeStoreState): WorkspaceSnapshot {
@@ -246,6 +264,8 @@ function buildRunErrorResponse(
     mode: 'api-server',
     verified: true,
     compileOk: false,
+    runOk: false,
+    timedOut: isAbort,
     compileCommand,
     diagnostics: [],
     stdout: '',
@@ -322,6 +342,15 @@ let pendingCloudSnapshot: WorkspaceSnapshot | null = null
 let cloudPushInFlight = false
 let queuedCloudSnap: WorkspaceSnapshot | null = null
 let syncSeq = 0
+let localSyncMeta: WorkspaceSyncMeta = {
+  localUpdatedAt: null,
+  lastSyncedRemoteAt: null,
+  hasUnsyncedChanges: false,
+}
+
+function isAuthErrorMessage(msg?: string): boolean {
+  return Boolean(msg && (msg.includes('401') || msg.includes('令牌无效')))
+}
 
 function pushCloudWithSequence(snap: WorkspaceSnapshot): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
   const backend = useConfigStore.getState().config.backend
@@ -330,20 +359,37 @@ function pushCloudWithSequence(snap: WorkspaceSnapshot): Promise<{ ok: boolean; 
   // Coalesce overlapping PUTs: at most one cloud PUT in flight at a time
   if (cloudPushInFlight) {
     queuedCloudSnap = snap
-    useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
+    useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…', cloudSyncAuthError: false })
     return Promise.resolve({ ok: true })
   }
 
   cloudPushInFlight = true
   const seq = ++syncSeq
-  useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
+  useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…', cloudSyncAuthError: false })
   return pushCloudWorkspace(snap, backend)
     .then((res) => {
       if (seq === syncSeq) {
-        useIdeStore.setState({
-          cloudSyncState: res.ok ? 'synced' : 'error',
-          cloudSyncMessage: res.ok ? '云端已同步' : res.error ?? '同步失败',
-        })
+        if (res.ok) {
+          localSyncMeta = {
+            localUpdatedAt: localSyncMeta.localUpdatedAt ?? new Date().toISOString(),
+            lastSyncedRemoteAt: res.updatedAt ?? new Date().toISOString(),
+            hasUnsyncedChanges: false,
+          }
+          void indexedDbWorkspaceRepository.saveSyncMeta(localSyncMeta)
+          useIdeStore.setState({
+            cloudSyncState: 'synced',
+            cloudSyncMessage: '云端已同步',
+            cloudSyncAuthError: false,
+            pendingCloudConflict: null,
+          })
+        } else {
+          const authErr = isAuthErrorMessage(res.error)
+          useIdeStore.setState({
+            cloudSyncState: 'error',
+            cloudSyncMessage: res.error ?? '同步失败',
+            cloudSyncAuthError: authErr,
+          })
+        }
       }
       return res
     })
@@ -359,6 +405,13 @@ function pushCloudWithSequence(snap: WorkspaceSnapshot): Promise<{ ok: boolean; 
 
 function schedulePersist(state: IdeStoreState) {
   const snap = extractSnapshot(state)
+  // Immediately invalidate any in-flight startup/pull sync so local edits always win
+  syncSeq += 1
+  localSyncMeta = {
+    ...localSyncMeta,
+    localUpdatedAt: new Date().toISOString(),
+    hasUnsyncedChanges: true,
+  }
   pendingSnapshot = snap
   if (persistTimer) clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {
@@ -366,7 +419,10 @@ function schedulePersist(state: IdeStoreState) {
     pendingSnapshot = null
     persistTimer = null
     if (!localSnap) return
-    void indexedDbWorkspaceRepository.save(localSnap).finally(() => {
+    void Promise.all([
+      indexedDbWorkspaceRepository.save(localSnap),
+      indexedDbWorkspaceRepository.saveSyncMeta(localSyncMeta),
+    ]).finally(() => {
       useIdeStore.setState({ saving: false, lastSavedAt: new Date().toISOString() })
     })
 
@@ -374,7 +430,7 @@ function schedulePersist(state: IdeStoreState) {
     if (isCloudSyncReady(backend)) {
       pendingCloudSnapshot = localSnap
       if (cloudSyncTimer) clearTimeout(cloudSyncTimer)
-      useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
+      useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…', cloudSyncAuthError: false })
       cloudSyncTimer = setTimeout(() => {
         const cloudSnap = pendingCloudSnapshot
         pendingCloudSnapshot = null
@@ -440,8 +496,10 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     hydrated: false,
     saving: false,
     lastSavedAt: null,
-    cloudSyncState: 'local',
+    cloudSyncState: isCloudSyncReady(useConfigStore.getState().config.backend) ? 'unverified' : 'local',
     cloudSyncMessage: '',
+    cloudSyncAuthError: false,
+    pendingCloudConflict: null,
     pendingUndo: null,
     runnerOpen: false,
     aiOpen: false,
@@ -454,14 +512,26 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     cursorLine: 1,
 
     hydrate: async () => {
-      const saved = sanitizeWorkspaceSnapshot(await indexedDbWorkspaceRepository.load())
+      const [loadedSnap, loadedMeta] = await Promise.all([
+        indexedDbWorkspaceRepository.load(),
+        indexedDbWorkspaceRepository.loadSyncMeta(),
+      ])
+      localSyncMeta = loadedMeta
+      const saved = sanitizeWorkspaceSnapshot(loadedSnap)
+      const backend = useConfigStore.getState().config.backend
       if (saved) {
-        set({ ...saved, hydrated: true })
+        set({
+          ...saved,
+          hydrated: true,
+          cloudSyncState: isCloudSyncReady(backend) ? 'unverified' : 'local',
+        })
       } else {
         clearStoredWorkspaceEtag()
-        set({ hydrated: true })
+        set({
+          hydrated: true,
+          cloudSyncState: isCloudSyncReady(backend) ? 'unverified' : 'local',
+        })
       }
-      const backend = useConfigStore.getState().config.backend
       if (isCloudSyncReady(backend)) {
         void get().syncFromCloud()
       }
@@ -473,7 +543,10 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       pendingCloudSnapshot = null
       const snap = extractSnapshot(get())
       set({ saving: true })
-      await indexedDbWorkspaceRepository.save(snap)
+      await Promise.all([
+        indexedDbWorkspaceRepository.save(snap),
+        indexedDbWorkspaceRepository.saveSyncMeta(localSyncMeta),
+      ])
       set({ saving: false, lastSavedAt: new Date().toISOString() })
       const backend = useConfigStore.getState().config.backend
       if (isCloudSyncReady(backend)) {
@@ -490,7 +563,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       queuedCloudSnap = null
       syncSeq += 1
       clearStoredWorkspaceEtag()
-      set({ cloudSyncState: 'local', cloudSyncMessage: '' })
+      const ready = isCloudSyncReady(useConfigStore.getState().config.backend)
+      set({
+        cloudSyncState: ready ? 'unverified' : 'local',
+        cloudSyncMessage: '',
+        cloudSyncAuthError: false,
+        pendingCloudConflict: null,
+      })
     },
 
     retryCloudSync: async () => {
@@ -511,49 +590,141 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       }
     },
 
-    syncFromCloud: async () => {
+    resolveCloudConflict: async (choice) => {
+      const conflict = get().pendingCloudConflict
+      if (choice === 'keep-local') {
+        set({ pendingCloudConflict: null })
+        return get().retryCloudSync()
+      }
+      if (!conflict) {
+        return get().syncFromCloud({ forcePull: true })
+      }
+      if (undoTimer) {
+        clearTimeout(undoTimer)
+        undoTimer = null
+      }
+      const nowIso = new Date().toISOString()
+      localSyncMeta = {
+        localUpdatedAt: nowIso,
+        lastSyncedRemoteAt: conflict.remoteUpdatedAt ?? nowIso,
+        hasUnsyncedChanges: false,
+      }
+      set({
+        ...conflict.remoteSnapshot,
+        pendingUndo: null,
+        pendingCloudConflict: null,
+        cloudSyncState: 'synced',
+        cloudSyncMessage: '云端已同步',
+        cloudSyncAuthError: false,
+        lastSavedAt: nowIso,
+      })
+      await Promise.all([
+        indexedDbWorkspaceRepository.save(conflict.remoteSnapshot),
+        indexedDbWorkspaceRepository.saveSyncMeta(localSyncMeta),
+      ])
+      return { ok: true, message: '已采用云端工作区版本' }
+    },
+
+    syncFromCloud: async (options) => {
       const backend = useConfigStore.getState().config.backend
       if (!isCloudSyncReady(backend)) {
         get().resetCloudSyncState()
         return { ok: false, message: '请先填写访问令牌' }
       }
       const seq = ++syncSeq
-      set({ cloudSyncState: 'syncing', cloudSyncMessage: '正在拉取云端数据…' })
-      const res = await fetchCloudWorkspace(backend)
+      set({ cloudSyncState: 'syncing', cloudSyncMessage: '正在拉取云端数据…', cloudSyncAuthError: false })
+      const res = await fetchCloudWorkspace(backend, options?.forcePull ? { etag: null } : undefined)
       if (seq !== syncSeq) return { ok: false, message: '同步已过期' }
       if (!res.ok) {
-        set({ cloudSyncState: 'error', cloudSyncMessage: res.error ?? '云端同步失败' })
+        const authErr = isAuthErrorMessage(res.error)
+        set({
+          cloudSyncState: 'error',
+          cloudSyncMessage: res.error ?? '云端同步失败',
+          cloudSyncAuthError: authErr,
+        })
         return { ok: false, message: res.error ?? '云端同步失败' }
       }
       if (res.notModified) {
+        if (localSyncMeta.hasUnsyncedChanges) {
+          const pushed = await pushCloudWithSequence(extractSnapshot(get()))
+          return {
+            ok: pushed.ok,
+            message: pushed.ok ? '已将本地未同步修改推送至云端' : pushed.error ?? '同步失败',
+          }
+        }
         set({
           cloudSyncState: 'synced',
           cloudSyncMessage: '云端已同步',
+          cloudSyncAuthError: false,
+          pendingCloudConflict: null,
         })
         return { ok: true, message: '云端工作区无变更' }
       }
       const cleanSnap = sanitizeWorkspaceSnapshot(res.snapshot)
       if (cleanSnap) {
+        if (!options?.forcePull && localSyncMeta.hasUnsyncedChanges) {
+          const remoteUnchanged =
+            Boolean(localSyncMeta.lastSyncedRemoteAt) &&
+            res.updatedAt === localSyncMeta.lastSyncedRemoteAt
+          if (remoteUnchanged) {
+            const pushed = await pushCloudWithSequence(extractSnapshot(get()))
+            return {
+              ok: pushed.ok,
+              message: pushed.ok ? '检测到本地较新修改，已自动同步至云端' : pushed.error ?? '同步失败',
+            }
+          }
+          set({
+            cloudSyncState: 'conflict',
+            cloudSyncMessage: '本地与云端均有修改',
+            cloudSyncAuthError: false,
+            pendingCloudConflict: {
+              remoteSnapshot: cleanSnap,
+              remoteUpdatedAt: res.updatedAt ?? null,
+            },
+          })
+          return { ok: false, message: '检测到本地与云端均有改动，请在设置中选择保留本地或采用云端' }
+        }
+
         if (undoTimer) {
           clearTimeout(undoTimer)
           undoTimer = null
         }
+        const nowIso = new Date().toISOString()
+        localSyncMeta = {
+          localUpdatedAt: nowIso,
+          lastSyncedRemoteAt: res.updatedAt ?? nowIso,
+          hasUnsyncedChanges: false,
+        }
         set({
           ...cleanSnap,
           pendingUndo: null,
+          pendingCloudConflict: null,
           cloudSyncState: 'synced',
           cloudSyncMessage: '云端已同步',
-          lastSavedAt: new Date().toISOString(),
+          cloudSyncAuthError: false,
+          lastSavedAt: nowIso,
         })
-        await indexedDbWorkspaceRepository.save(cleanSnap)
+        await Promise.all([
+          indexedDbWorkspaceRepository.save(cleanSnap),
+          indexedDbWorkspaceRepository.saveSyncMeta(localSyncMeta),
+        ])
         return { ok: true, message: '已从云端恢复最新工作区' }
       }
       // Server empty: initialize server with local snapshot
       const pushed = await pushCloudWorkspace(extractSnapshot(get()), backend)
       if (seq !== syncSeq) return { ok: false, message: '同步已过期' }
+      if (pushed.ok) {
+        localSyncMeta = {
+          localUpdatedAt: localSyncMeta.localUpdatedAt ?? new Date().toISOString(),
+          lastSyncedRemoteAt: pushed.updatedAt ?? new Date().toISOString(),
+          hasUnsyncedChanges: false,
+        }
+        void indexedDbWorkspaceRepository.saveSyncMeta(localSyncMeta)
+      }
       set({
         cloudSyncState: pushed.ok ? 'synced' : 'error',
         cloudSyncMessage: pushed.ok ? '云端已同步' : pushed.error ?? '同步失败',
+        cloudSyncAuthError: !pushed.ok && isAuthErrorMessage(pushed.error),
       })
       return {
         ok: pushed.ok,
@@ -582,6 +753,12 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       clearPendingTimers()
       pendingSnapshot = null
       pendingCloudSnapshot = null
+      queuedCloudSnap = null
+      localSyncMeta = {
+        localUpdatedAt: null,
+        lastSyncedRemoteAt: null,
+        hasUnsyncedChanges: false,
+      }
       syncSeq += 1
       if (undoTimer) {
         clearTimeout(undoTimer)
@@ -590,6 +767,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       await indexedDbWorkspaceRepository.clear()
       clearStoredWorkspaceEtag()
       const fresh = createInitialWorkspace()
+      const ready = isCloudSyncReady(useConfigStore.getState().config.backend)
       set({
         ...fresh,
         lastRunByRefId: {},
@@ -600,8 +778,10 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         paletteOpen: false,
         saving: false,
         lastSavedAt: null,
-        cloudSyncState: 'local',
+        cloudSyncState: ready ? 'unverified' : 'local',
         cloudSyncMessage: '',
+        cloudSyncAuthError: false,
+        pendingCloudConflict: null,
         pendingUndo: null,
       })
     },
@@ -1212,18 +1392,32 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       const activeTab = s.openTabs.find((t) => t.id === s.activeTabId)
       if (!activeTab || (activeTab.kind !== 'file' && activeTab.kind !== 'problem')) return null
 
+      const activeProb =
+        activeTab.kind === 'problem' ? s.problems.find((p) => p.id === activeTab.refId) : null
+      const activeFile =
+        activeTab.kind === 'file' ? s.files.find((f) => f.id === activeTab.refId) : null
+
+      if (activeTab.kind === 'problem') {
+        if (!activeProb || !isRunnableLanguage(activeProb.language)) return null
+      } else {
+        if (!activeFile || !isRunnableLanguage(activeFile.language)) return null
+      }
+
       const backend = useConfigStore.getState().config.backend
       set({ running: true, runnerOpen: true })
 
       try {
-        if (activeTab.kind === 'problem') {
-          const prob = s.problems.find((p) => p.id === activeTab.refId)
-          if (!prob) return null
+        if (activeTab.kind === 'problem' && activeProb) {
+          const prob = activeProb
+          const runMode: ExecuteRunMode = options?.mode ?? 'cases'
           const entryFile = prob.language === 'cpp' ? 'main.cpp' : `main.${prob.language}`
           const lang = prob.language === 'cpp' ? 'c++20' : prob.language
-          const targetCases = options?.singleCaseId
-            ? prob.cases.filter((c) => c.id === options.singleCaseId)
-            : prob.cases
+          const targetCases =
+            runMode === 'stdin'
+              ? []
+              : options?.singleCaseId
+                ? prob.cases.filter((c) => c.id === options.singleCaseId)
+                : prob.cases
 
           let res: ExecuteResponse
           try {
@@ -1239,7 +1433,8 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
                 memLimitMb: 256,
                 stdin: options?.stdin ?? s.stdinDraft,
                 cases: prob.cases,
-                singleCaseId: options?.singleCaseId,
+                singleCaseId: runMode === 'stdin' ? undefined : options?.singleCaseId,
+                runMode,
               },
               backend,
             )
@@ -1256,20 +1451,6 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
             return res
           }
 
-          const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
-          const nextCases = prob.cases.map((c) => {
-            const matched = caseMap.get(c.id)
-            return matched
-              ? { ...c, status: matched.status, actual: matched.actual, ms: matched.ms }
-              : c
-          })
-          let nextStatus: ProblemStatus = prob.status
-          if (res.verified && res.compileOk && res.total > 0 && res.passed === res.total) {
-            nextStatus = '已完成'
-          } else if (prob.status === '未开始') {
-            nextStatus = '练习中'
-          }
-
           const record: RunRecord = {
             id: makeId('run'),
             targetId: prob.id,
@@ -1280,9 +1461,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
               ? 'compile-error'
               : !res.verified
                 ? 'preview'
-                : res.passed === res.total
-                  ? 'pass'
-                  : 'fail',
+                : runMode === 'stdin'
+                  ? res.runOk === false
+                    ? 'fail'
+                    : 'pass'
+                  : res.passed === res.total
+                    ? 'pass'
+                    : 'fail',
             verified: res.verified,
             passed: res.passed,
             total: res.total,
@@ -1290,12 +1475,32 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
             createdAt: new Date().toISOString(),
           }
 
-          commit((cur) => ({
-            problems: cur.problems.map((p) =>
-              p.id === prob.id ? { ...p, cases: nextCases, status: nextStatus, updatedAt: todayStr() } : p,
-            ),
-            runHistory: [record, ...cur.runHistory].slice(0, 200),
-          }))
+          if (runMode === 'stdin') {
+            commit((cur) => ({
+              runHistory: [record, ...cur.runHistory].slice(0, 200),
+            }))
+          } else {
+            const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
+            commit((cur) => ({
+              problems: cur.problems.map((p) => {
+                if (p.id !== prob.id) return p
+                const nextCases = p.cases.map((c) => {
+                  const matched = caseMap.get(c.id)
+                  return matched
+                    ? { ...c, status: matched.status, actual: matched.actual, ms: matched.ms }
+                    : c
+                })
+                let nextStatus: ProblemStatus = p.status
+                if (res.verified && res.compileOk && res.total > 0 && res.passed === res.total) {
+                  nextStatus = '已完成'
+                } else if (p.status === '未开始') {
+                  nextStatus = '练习中'
+                }
+                return { ...p, cases: nextCases, status: nextStatus, updatedAt: todayStr() }
+              }),
+              runHistory: [record, ...cur.runHistory].slice(0, 200),
+            }))
+          }
           set((cur) => ({
             lastRunByRefId: { ...cur.lastRunByRefId, [prob.id]: res },
             diagnosticsByTarget: { ...cur.diagnosticsByTarget, [prob.id]: res.diagnostics },
@@ -1303,7 +1508,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           return res
         }
 
-        const file = s.files.find((f) => f.id === activeTab.refId)
+        const file = activeFile
         if (!file) return null
         const lang = file.language === 'cpp' ? 'c++20' : file.language
 
@@ -1324,6 +1529,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
               memLimitMb: 256,
               stdin: options?.stdin ?? s.stdinDraft,
               cases: [],
+              runMode: 'stdin',
             },
             backend,
           )
@@ -1346,7 +1552,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           targetKind: 'file',
           targetTitle: file.folder ? `${file.folder}/${file.name}` : file.name,
           language: file.language,
-          status: !res.compileOk ? 'compile-error' : res.verified ? 'pass' : 'preview',
+          status: !res.compileOk
+            ? 'compile-error'
+            : !res.verified
+              ? 'preview'
+              : res.runOk === false
+                ? 'fail'
+                : 'pass',
           verified: res.verified,
           passed: res.passed,
           total: res.total,

@@ -83,4 +83,57 @@ describe('execution service', () => {
       fetchSpy.mockRestore()
     }
   })
+
+  it('normalizes runOk, timedOut, exitCode and forwards runMode: stdin', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          compileOk: true,
+          runOk: false,
+          timedOut: true,
+          exitCode: 1,
+          passed: 0,
+          total: 0,
+          ms: 251,
+          stdout: '',
+          stderr: '运行超时',
+          caseResults: [],
+          notice: '运行超时（>250 ms）',
+        }),
+        { status: 200 },
+      ),
+    )
+
+    try {
+      const backend = {
+        mode: 'api-server' as const,
+        apiBaseUrl: 'http://127.0.0.1:3456',
+        apiToken: 'tok-xyz',
+      }
+      const res = await executeCode(
+        {
+          problemId: 'p1',
+          code: 'int main() { while (true) {} }',
+          language: 'cpp',
+          compiler: 'g++',
+          flags: '-O2',
+          timeLimitMs: 250,
+          memLimitMb: 256,
+          runMode: 'stdin',
+          stdin: 'hello',
+          cases: [{ id: 'c1', name: 's1', input: '1', expect: '2' }],
+        },
+        backend,
+      )
+      expect(res.compileOk).toBe(true)
+      expect(res.runOk).toBe(false)
+      expect(res.timedOut).toBe(true)
+      expect(res.exitCode).toBe(1)
+      expect(res.total).toBe(0)
+      const body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as { runMode?: string }
+      expect(body.runMode).toBe('stdin')
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
 })

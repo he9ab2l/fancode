@@ -768,6 +768,11 @@ if (isMain) {
   const server = createFancodeServer()
   server.listen(port, host, () => {
     console.log(`[fancode-server] listening on http://${host}:${port}`)
-    console.log(`[fancode-server] api token: ${server.apiToken}`)
+    const envToken = String(process.env.FANCODE_API_TOKEN ?? '').trim()
+    if (envToken) {
+      console.log('[fancode-server] api token: <configured via FANCODE_API_TOKEN>')
+    } else {
+      console.log(`[fancode-server] api token: ${server.apiToken}`)
+    }
   })
 }
