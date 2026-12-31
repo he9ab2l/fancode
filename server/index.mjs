@@ -1,10 +1,31 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { createServer } from 'node:http'
+import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { executeCppRequest, probeEnvironment } from './runner.mjs'
 
 const MAX_BODY_BYTES = 1024 * 1024 // 1 MB
 const DEFAULT_ALLOWED_ORIGINS = ['http://127.0.0.1:5180', 'http://127.0.0.1:5181']
+const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
+const MAX_ERROR_MESSAGE_LENGTH = 300
+
+const DEFAULT_ALLOWED_AI_HOSTS = new Set([
+  'api.openai.com',
+  'api.anthropic.com',
+  'api.deepseek.com',
+  'generativelanguage.googleapis.com',
+  'openrouter.ai',
+  'api.groq.com',
+  'api.mistral.ai',
+  'api.together.xyz',
+  'api.x.ai',
+  'dashscope.aliyuncs.com',
+  'ark.cn-beijing.volces.com',
+  'api.moonshot.cn',
+  'open.bigmodel.cn',
+  'api.siliconflow.cn',
+])
 
 function normalizeOrigin(raw) {
   if (typeof raw !== 'string') return null
@@ -104,43 +125,323 @@ async function readJsonBody(req) {
   }
 }
 
-async function handleAiProxy(body) {
-  const baseUrl = String(body?.baseUrl ?? process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1')
+function createHttpError(message, statusCode) {
+  return Object.assign(new Error(message), { statusCode })
+}
+
+function stripIpv6Brackets(hostname) {
+  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname
+}
+
+function isBlockedIpv4(ip) {
+  const parts = ip.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true
+  }
+  const [a, b, c] = parts
+  if (a === 0) return true // 0.0.0.0/8 unspecified
+  if (a === 10) return true // 10.0.0.0/8 private
+  if (a === 100 && b >= 64 && b <= 127) return true // 100.64.0.0/10 CGNAT
+  if (a === 127) return true // 127.0.0.0/8 loopback
+  if (a === 169 && b === 254) return true // 169.254.0.0/16 link-local & cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12 private
+  if (a === 192 && b === 0 && c === 0) return true // 192.0.0.0/24 IETF protocol
+  if (a === 192 && b === 0 && c === 2) return true // 192.0.2.0/24 TEST-NET-1
+  if (a === 192 && b === 168) return true // 192.168.0.0/16 private
+  if (a === 198 && (b === 18 || b === 19)) return true // 198.18.0.0/15 benchmarking
+  if (a === 198 && b === 51 && c === 100) return true // 198.51.100.0/24 TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true // 203.0.113.0/24 TEST-NET-3
+  if (a >= 224) return true // 224.0.0.0/4 multicast & 240.0.0.0/4 reserved/broadcast
+  return false
+}
+
+function parseIpv6ToHextets(rawIp) {
+  const ip = rawIp.split('%')[0].toLowerCase()
+  const halves = ip.split('::')
+  if (halves.length > 2) return null
+
+  const parsePart = (part) => {
+    if (!part) return []
+    const tokens = part.split(':')
+    const result = []
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]
+      if (token.includes('.')) {
+        if (i !== tokens.length - 1 || isIP(token) !== 4) return null
+        const octets = token.split('.').map(Number)
+        result.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3])
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(token)) return null
+        result.push(parseInt(token, 16))
+      }
+    }
+    return result
+  }
+
+  const left = parsePart(halves[0])
+  if (!left) return null
+  if (halves.length === 1) {
+    return left.length === 8 ? left : null
+  }
+  const right = parsePart(halves[1])
+  if (!right) return null
+  const missing = 8 - (left.length + right.length)
+  if (missing < 1) return null
+  return [...left, ...Array(missing).fill(0), ...right]
+}
+
+function hextetsToIpv4(hi, lo) {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`
+}
+
+function isBlockedIpv6(ip) {
+  const hextets = parseIpv6ToHextets(ip)
+  if (!hextets) return true
+
+  const isAllZeroPrefix = (count) => {
+    for (let i = 0; i < count; i++) {
+      if (hextets[i] !== 0) return false
+    }
+    return true
+  }
+
+  // :: (unspecified) and ::1 (loopback)
+  if (isAllZeroPrefix(7) && (hextets[7] === 0 || hextets[7] === 1)) {
+    return true
+  }
+
+  // ::ffff:0:0/96 IPv4-mapped IPv6
+  if (isAllZeroPrefix(5) && hextets[5] === 0xffff) {
+    return isBlockedIpv4(hextetsToIpv4(hextets[6], hextets[7]))
+  }
+
+  // 64:ff9b::/96 NAT64 well-known prefix
+  if (hextets[0] === 0x0064 && hextets[1] === 0xff9b && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0) {
+    return isBlockedIpv4(hextetsToIpv4(hextets[6], hextets[7]))
+  }
+
+  // fc00::/7 unique local address
+  if ((hextets[0] & 0xfe00) === 0xfc00) return true
+  // fe80::/10 link-local
+  if ((hextets[0] & 0xffc0) === 0xfe80) return true
+  // fec0::/10 deprecated site-local
+  if ((hextets[0] & 0xffc0) === 0xfec0) return true
+  // ff00::/8 multicast
+  if ((hextets[0] & 0xff00) === 0xff00) return true
+  // 2001:db8::/32 documentation
+  if (hextets[0] === 0x2001 && hextets[1] === 0x0db8) return true
+
+  return false
+}
+
+export function isBlockedIp(rawIp) {
+  const ip = stripIpv6Brackets(String(rawIp || '').trim())
+  const version = isIP(ip)
+  if (version === 4) return isBlockedIpv4(ip)
+  if (version === 6) return isBlockedIpv6(ip)
+  return true
+}
+
+function parseStrictBaseUrl(rawValue, errorStatus = 400) {
+  const raw = String(rawValue ?? '').trim()
+  if (!raw) {
+    throw createHttpError('AI 接口地址不能为空', errorStatus)
+  }
+  if (raw.includes('?') || raw.includes('#')) {
+    throw createHttpError('AI 接口地址不允许包含查询参数或锚点', errorStatus)
+  }
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw createHttpError('无效的 AI 接口地址', errorStatus)
+  }
+  if (parsed.username || parsed.password) {
+    throw createHttpError('AI 接口地址不允许包含内嵌认证信息', errorStatus)
+  }
+  if (parsed.search || parsed.hash) {
+    throw createHttpError('AI 接口地址不允许包含查询参数或锚点', errorStatus)
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw createHttpError('AI 接口地址仅支持 HTTPS 协议', errorStatus)
+  }
+  const normalizedPathname = parsed.pathname.replace(/\/+$/, '')
+  return {
+    url: parsed,
+    normalizedPathname,
+    canonical: `${parsed.origin}${normalizedPathname}`,
+  }
+}
+
+function parseAllowedAiHosts(envValue) {
+  const hosts = new Set()
+  for (const entry of String(envValue || '').split(',')) {
+    const cleaned = entry.trim().toLowerCase()
+    if (cleaned) hosts.add(cleaned)
+  }
+  return hosts
+}
+
+async function assertPublicTargetHost(hostname, lookupFn) {
+  const bareHost = stripIpv6Brackets(hostname)
+  if (isIP(bareHost) !== 0) {
+    if (isBlockedIp(bareHost)) {
+      throw createHttpError('拒绝访问本地回环、私有网络或云元数据地址', 400)
+    }
+    return
+  }
+
+  let addresses
+  try {
+    addresses = await lookupFn(bareHost, { all: true, verbatim: true })
+  } catch {
+    throw createHttpError('无法解析目标 AI 接口域名', 502)
+  }
+
+  if (!Array.isArray(addresses) || addresses.length === 0) {
+    throw createHttpError('无法解析目标 AI 接口域名', 502)
+  }
+
+  for (const entry of addresses) {
+    const addr = typeof entry === 'string' ? entry : entry?.address
+    if (!addr || isBlockedIp(addr)) {
+      throw createHttpError('目标 AI 接口解析到受限网络地址，已拒绝连接', 400)
+    }
+  }
+}
+
+function sanitizeErrorMessage(rawMessage, fallback) {
+  if (typeof rawMessage !== 'string') return fallback
+  const cleaned = rawMessage
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .trim()
-    .replace(/\/+$/, '')
-  if (!/^https?:\/\//i.test(baseUrl)) {
-    throw Object.assign(new Error('AI 接口地址必须以 http:// 或 https:// 开头'), { statusCode: 400 })
+    .slice(0, MAX_ERROR_MESSAGE_LENGTH)
+  return cleaned || fallback
+}
+
+function normalizeUpstreamError(status, parsed) {
+  const fallback = `上游 AI 接口请求失败（HTTP ${status}）`
+  if (!parsed || typeof parsed !== 'object') {
+    return { error: { message: fallback } }
   }
-  const apiKey = String(process.env.OPENAI_API_KEY || body?.apiKey || '').trim()
+  const candidate =
+    typeof parsed?.error?.message === 'string'
+      ? parsed.error.message
+      : typeof parsed?.error === 'string'
+        ? parsed.error
+        : typeof parsed?.message === 'string'
+          ? parsed.message
+          : null
+  return { error: { message: sanitizeErrorMessage(candidate, fallback) } }
+}
+
+function isRedirectFetchError(err) {
+  const message = String(err?.message || '')
+  const causeMessage = String(err?.cause?.message || '')
+  return /redirect/i.test(message) || /redirect/i.test(causeMessage)
+}
+
+export async function handleAiProxy(body, options = {}) {
+  const env = options.env || process.env
+  const fetchFn = options.fetch || globalThis.fetch
+  const lookupFn = options.lookup || dnsLookup
+
+  const explicitServerBaseUrl = String(env.OPENAI_BASE_URL || '').trim()
+  const configuredBase = parseStrictBaseUrl(explicitServerBaseUrl || DEFAULT_OPENAI_BASE_URL, 500)
+  const rawTargetBase =
+    body?.baseUrl !== undefined && body?.baseUrl !== null
+      ? String(body.baseUrl)
+      : configuredBase.canonical
+  const target = parseStrictBaseUrl(rawTargetBase, 400)
+
+  const matchesConfiguredBase = target.canonical === configuredBase.canonical
+  const matchesExplicitServerBase = Boolean(explicitServerBaseUrl) && matchesConfiguredBase
+
+  if (target.url.protocol !== 'https:' && !matchesExplicitServerBase) {
+    throw createHttpError('AI 接口地址必须使用 https:// 协议', 400)
+  }
+
+  const extraAllowedHosts = parseAllowedAiHosts(env.ALLOWED_AI_HOSTS)
+  const targetHostname = target.url.hostname.toLowerCase()
+  const targetHost = target.url.host.toLowerCase()
+  const isStandardHttpsPort = target.url.port === '' || target.url.port === '443'
+
+  const isHostAllowed =
+    matchesConfiguredBase ||
+    (isStandardHttpsPort && DEFAULT_ALLOWED_AI_HOSTS.has(targetHostname)) ||
+    extraAllowedHosts.has(targetHost) ||
+    (isStandardHttpsPort && extraAllowedHosts.has(targetHostname))
+
+  if (!isHostAllowed) {
+    throw createHttpError('目标 AI 接口主机不在允许列表中', 400)
+  }
+
+  if (!matchesExplicitServerBase) {
+    await assertPublicTargetHost(target.url.hostname, lookupFn)
+  }
+
+  const serverApiKey = String(env.OPENAI_API_KEY || '').trim()
+  const callerApiKey = String(body?.apiKey || '').trim()
+  const apiKey = matchesConfiguredBase ? serverApiKey || callerApiKey : callerApiKey
+
   if (!apiKey) {
-    throw Object.assign(new Error('未配置 API Key（可在服务端设置 OPENAI_API_KEY 或在设置页填写）'), {
-      statusCode: 400,
-    })
+    const message = matchesConfiguredBase
+      ? '未配置 API Key（可在服务端设置 OPENAI_API_KEY 或在设置页填写）'
+      : '使用自定义 AI 接口地址时必须由请求提供 API Key（服务端 OPENAI_API_KEY 仅用于预设接口）'
+    throw createHttpError(message, 400)
   }
+
+  const endpointUrl = new URL(target.url.href)
+  endpointUrl.pathname = `${target.normalizedPathname}/chat/completions`
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 30000)
   try {
-    const upstream = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: String(body?.model || 'gpt-4o-mini'),
-        temperature: typeof body?.temperature === 'number' ? body.temperature : 0.2,
-        messages: Array.isArray(body?.messages) ? body.messages : [],
-      }),
-    })
+    let upstream
+    try {
+      upstream = await fetchFn(endpointUrl.href, {
+        method: 'POST',
+        redirect: 'error',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: String(body?.model || 'gpt-4o-mini'),
+          temperature: typeof body?.temperature === 'number' ? body.temperature : 0.2,
+          messages: Array.isArray(body?.messages) ? body.messages : [],
+        }),
+      })
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw createHttpError('上游 AI 接口请求超时', 504)
+      }
+      if (isRedirectFetchError(err)) {
+        throw createHttpError('上游 AI 接口尝试重定向，已出于安全策略拦截', 502)
+      }
+      throw createHttpError('上游 AI 接口连接失败', 502)
+    }
+
     const text = await upstream.text()
-    let parsed
+    let parsed = null
     try {
       parsed = JSON.parse(text)
     } catch {
-      parsed = { error: { message: text || `HTTP ${upstream.status}` } }
+      parsed = null
     }
+
+    if (!upstream.ok) {
+      return { status: upstream.status, data: normalizeUpstreamError(upstream.status, parsed) }
+    }
+
+    if (!parsed || typeof parsed !== 'object') {
+      return {
+        status: 502,
+        data: { error: { message: '上游 AI 接口返回了无效的 JSON 响应' } },
+      }
+    }
+
     return { status: upstream.status, data: parsed }
   } finally {
     clearTimeout(timer)

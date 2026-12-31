@@ -28,12 +28,15 @@ if (typeof Storage !== 'undefined' && !globalThis.localStorage) {
   proto.key = function (this: object, index: number) {
     return [...bucket(this).keys()][index] ?? null
   }
-  Object.defineProperty(Storage.prototype, 'length', {
-    configurable: true,
-    get(this: object) {
-      return bucket(this).size
-    },
-  })
+  const lengthDesc = Object.getOwnPropertyDescriptor(Storage.prototype, 'length')
+  if (!lengthDesc || lengthDesc.configurable) {
+    Object.defineProperty(Storage.prototype, 'length', {
+      configurable: true,
+      get(this: object) {
+        return bucket(this).size
+      },
+    })
+  }
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: Object.create(Storage.prototype),
