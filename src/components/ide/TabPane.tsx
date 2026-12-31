@@ -1,0 +1,476 @@
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Edit3, Eye, Columns2, PanelLeft } from 'lucide-react'
+import { cn } from '../../lib/utils'
+import { useConfigStore } from '../../stores/useConfigStore'
+import { useIdeStore } from '../../stores/useIdeStore'
+import type { IdeTab, ProblemStatus, SyntaxDiagnostic } from '../../types/ide'
+
+const EMPTY_DIAGNOSTICS: SyntaxDiagnostic[] = []
+import { CodeEditor } from '../CodeEditor'
+import MarkdownView from '../MarkdownView'
+
+const isTestEnv = import.meta.env.MODE === 'test'
+type ExcalidrawModule = typeof import('@excalidraw/excalidraw')
+let wbModPromise: Promise<ExcalidrawModule> | null = null
+
+function loadExcalidraw(): Promise<ExcalidrawModule> {
+  if (!wbModPromise) {
+    wbModPromise = Promise.all([
+      import('@excalidraw/excalidraw'),
+      import('@excalidraw/excalidraw/index.css'),
+    ]).then(([mod]) => mod)
+  }
+  return wbModPromise
+}
+
+const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId: string }) {
+  const board = useIdeStore((s) => s.whiteboards.find((w) => w.id === boardId))
+  const updateWhiteboardScene = useIdeStore((s) => s.updateWhiteboardScene)
+  const resolvedTheme = useConfigStore((s) => s.resolvedTheme)
+  const [mod, setMod] = useState<ExcalidrawModule | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const lastJsonRef = useRef<string>(board?.sceneData ?? '')
+
+  useEffect(() => {
+    if (isTestEnv) return
+    let active = true
+    void loadExcalidraw().then((m) => {
+      if (active) setMod(m)
+    })
+    return () => {
+      active = false
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    }
+  }, [])
+
+  const initialElements = useMemo(() => {
+    if (!board?.sceneData) return []
+    try {
+      const parsed = JSON.parse(board.sceneData) as { elements?: unknown[] }
+      return Array.isArray(parsed.elements) ? parsed.elements : []
+    } catch {
+      return []
+    }
+  }, [board?.id])
+
+  if (!board) {
+    return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">白板不存在</div>
+  }
+
+  if (isTestEnv) {
+    return (
+      <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+        Excalidraw 白板：{board.title}
+      </div>
+    )
+  }
+
+  if (!mod) {
+    return (
+      <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+        正在加载 Excalidraw 白板…
+      </div>
+    )
+  }
+
+  const ExcalidrawComp = mod.Excalidraw
+  return (
+    <div className="fc-excalidraw h-full w-full">
+      <ExcalidrawComp
+        key={board.id}
+        theme={resolvedTheme}
+        initialData={{
+          elements: initialElements as never,
+          appState: {
+            viewBackgroundColor: resolvedTheme === 'dark' ? '#1B1E24' : '#FBFBFC',
+          },
+        }}
+        onChange={(elements) => {
+          const next = JSON.stringify({ elements })
+          if (next === lastJsonRef.current) return
+          lastJsonRef.current = next
+          if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+          saveTimerRef.current = window.setTimeout(() => {
+            updateWhiteboardScene(board.id, next)
+          }, 500)
+        }}
+      />
+    </div>
+  )
+})
+
+const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
+  const note = useIdeStore((s) => s.notes.find((n) => n.id === noteId))
+  const updateNote = useIdeStore((s) => s.updateNote)
+  const [mode, setMode] = useState<'edit' | 'split' | 'preview'>('split')
+
+  if (!note) {
+    return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">笔记不存在</div>
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-[var(--border)] px-3">
+        <input
+          value={note.title}
+          onChange={(e) => updateNote(note.id, { title: e.target.value })}
+          aria-label="笔记标题"
+          className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-[var(--ink)] focus:outline-none"
+        />
+        <div className="flex items-center rounded-[6px] bg-[var(--group)] p-0.5 text-[11px]">
+          {(
+            [
+              ['edit', '源码', Edit3],
+              ['split', '分栏', Columns2],
+              ['preview', '预览', Eye],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setMode(id)}
+              className={cn(
+                'flex items-center gap-1 rounded-[4px] px-2 py-0.5 cursor-pointer',
+                mode === id
+                  ? 'bg-[var(--card)] font-medium text-[var(--ink)]'
+                  : 'text-[var(--muted)] hover:text-[var(--ink)]',
+              )}
+            >
+              <Icon className="h-3 w-3" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {mode !== 'preview' && (
+          <div className={cn('h-full min-w-0', mode === 'split' ? 'w-1/2 border-r border-[var(--border)]' : 'w-full')}>
+            <CodeEditor
+              value={note.content}
+              language="markdown"
+              onChange={(val) => updateNote(note.id, { content: val })}
+            />
+          </div>
+        )}
+        {mode !== 'edit' && (
+          <div className={cn('h-full overflow-y-auto px-6 py-4', mode === 'split' ? 'w-1/2' : 'mx-auto w-full max-w-[780px]')}>
+            <MarkdownView content={note.content} />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+})
+
+const ProblemTabView = memo(function ProblemTabView({ problemId }: { problemId: string }) {
+  const problem = useIdeStore((s) => s.problems.find((p) => p.id === problemId))
+  const updateProblem = useIdeStore((s) => s.updateProblem)
+  const diagnostics = useIdeStore((s) => s.diagnosticsByTarget[problemId] ?? EMPTY_DIAGNOSTICS)
+  const setCursorLine = useIdeStore((s) => s.setCursorLine)
+  const runActiveCode = useIdeStore((s) => s.runActiveCode)
+
+  const [showStatement, setShowStatement] = useState(true)
+  const [editingStatement, setEditingStatement] = useState(false)
+
+  if (!problem) {
+    return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">题目不存在</div>
+  }
+
+  return (
+    <div className="flex h-full min-h-0 overflow-hidden">
+      {showStatement && (
+        <div className="flex w-[40%] min-w-[260px] max-w-[460px] flex-col border-r border-[var(--border)] overflow-hidden">
+          {/* Quiet problem header */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3.5 py-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[11.5px] text-[var(--dim)]">#{problem.code}</span>
+                <h2 className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{problem.title}</h2>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span
+                  className={cn(
+                    'rounded-[4px] px-1.5 py-0.5 font-medium',
+                    problem.difficulty === '简单'
+                      ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
+                      : problem.difficulty === '困难'
+                        ? 'bg-[var(--bad-soft)] text-[var(--bad)]'
+                        : 'bg-[var(--warn-soft)] text-[var(--warn)]',
+                  )}
+                >
+                  {problem.difficulty}
+                </span>
+                <select
+                  aria-label="题目状态"
+                  value={problem.status}
+                  onChange={(e) =>
+                    updateProblem(problem.id, { status: e.target.value as ProblemStatus })
+                  }
+                  className="rounded-[4px] border border-[var(--border)] bg-[var(--group)] px-1.5 py-0.5 text-[11px] text-[var(--ink-2)] focus:outline-none cursor-pointer"
+                >
+                  <option value="未开始">未开始</option>
+                  <option value="练习中">练习中</option>
+                  <option value="已完成">已完成</option>
+                  <option value="需复习">需复习</option>
+                </select>
+                {problem.tags.map((tag) => (
+                  <span key={tag} className="rounded-[4px] bg-[var(--group)] px-1.5 py-0.5 text-[var(--muted)]">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => setEditingStatement((v) => !v)}
+                title={editingStatement ? '完成编辑题面' : '编辑题面'}
+                className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                {editingStatement ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Edit3 className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowStatement(false)}
+                title="收起题面，专注代码"
+                className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <PanelLeft className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Problem body */}
+          <div className="flex-1 overflow-y-auto px-4 py-3">
+            {editingStatement ? (
+              <textarea
+                value={problem.statement}
+                onChange={(e) => updateProblem(problem.id, { statement: e.target.value })}
+                className="h-full min-h-[260px] w-full resize-none bg-transparent font-mono text-[12.5px] leading-relaxed text-[var(--ink)] focus:outline-none"
+              />
+            ) : (
+              <MarkdownView content={problem.statement} />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Solution code editor */}
+      <div className="relative min-w-0 flex-1">
+        {!showStatement && (
+          <button
+            type="button"
+            onClick={() => setShowStatement(true)}
+            className="absolute right-3 top-2 z-10 flex items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--popup)] px-2 py-1 text-[11.5px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <PanelLeft className="h-3 w-3" />
+            <span>显示题面</span>
+          </button>
+        )}
+        <CodeEditor
+          value={problem.solutionCode}
+          language={problem.language}
+          diagnostics={diagnostics}
+          onChange={(val) => updateProblem(problem.id, { solutionCode: val })}
+          onCursorLineChange={setCursorLine}
+          onRunShortcut={() => void runActiveCode()}
+        />
+      </div>
+    </div>
+  )
+})
+
+const StatsTabView = memo(function StatsTabView() {
+  const problems = useIdeStore((s) => s.problems)
+  const files = useIdeStore((s) => s.files)
+  const notes = useIdeStore((s) => s.notes)
+  const runHistory = useIdeStore((s) => s.runHistory)
+  const openTab = useIdeStore((s) => s.openTab)
+
+  const doneCount = problems.filter((p) => p.status === '已完成').length
+  const reviewList = problems.filter((p) => p.status === '需复习' || p.status === '练习中')
+  const verifiedRuns = runHistory.filter((r) => r.verified)
+  const passRate =
+    verifiedRuns.length > 0
+      ? `${Math.round((verifiedRuns.filter((r) => r.status === 'pass').length / verifiedRuns.length) * 100)}%`
+      : '—'
+
+  // Build real 84-day (12-week) activity heatmap from runHistory & entity updates
+  const heatmapDays = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const r of runHistory) {
+      const d = r.createdAt.slice(0, 10)
+      counts.set(d, (counts.get(d) ?? 0) + 1)
+    }
+    for (const p of problems) {
+      counts.set(p.updatedAt, (counts.get(p.updatedAt) ?? 0) + 1)
+    }
+    const today = new Date()
+    const days: { date: string; count: number }[] = []
+    for (let i = 83; i >= 0; i--) {
+      const dt = new Date(today)
+      dt.setDate(today.getDate() - i)
+      const key = dt.toISOString().slice(0, 10)
+      days.push({ date: key, count: counts.get(key) ?? 0 })
+    }
+    return days
+  }, [runHistory, problems])
+
+  return (
+    <div className="h-full overflow-y-auto px-6 py-5">
+      <div className="mx-auto max-w-[820px] space-y-5">
+        <div>
+          <h1 className="text-[16px] font-semibold text-[var(--ink)]">学习与编码统计</h1>
+          <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+            全部数据来自真实题目状态与运行记录，无伪造样本曲线。
+          </p>
+        </div>
+
+        {/* 4 quiet KPI tiles */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {[
+            { label: '已完成题目', value: `${doneCount} / ${problems.length}` },
+            { label: '待复习 / 练习中', value: String(reviewList.length) },
+            { label: '真实运行通过率', value: passRate },
+            { label: '代码文件 / 笔记', value: `${files.length} / ${notes.length}` },
+          ].map((kpi) => (
+            <div key={kpi.label} className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3">
+              <div className="text-[11.5px] text-[var(--muted)]">{kpi.label}</div>
+              <div className="mt-1 font-mono text-[18px] font-semibold text-[var(--ink)] num">
+                {kpi.value}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* 12-week heatmap */}
+        <section className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3.5">
+          <div className="mb-2.5 flex items-center justify-between text-[12px]">
+            <span className="font-medium text-[var(--ink)]">近 12 周活跃热力图</span>
+            <span className="text-[11px] text-[var(--muted)]">基于真实编码与运行记录</span>
+          </div>
+          <div className="grid grid-flow-col grid-rows-7 gap-1 overflow-x-auto pb-1">
+            {heatmapDays.map((d) => {
+              const level = d.count === 0 ? 0 : d.count === 1 ? 1 : d.count <= 3 ? 2 : 3
+              return (
+                <div
+                  key={d.date}
+                  title={`${d.date}：${d.count} 次记录`}
+                  className="h-3 w-3 rounded-[3px]"
+                  style={{
+                    background:
+                      level === 0
+                        ? 'var(--card)'
+                        : level === 1
+                          ? 'rgba(120, 174, 242, 0.35)'
+                          : level === 2
+                            ? 'rgba(120, 174, 242, 0.65)'
+                            : 'var(--accent)',
+                  }}
+                />
+              )
+            })}
+          </div>
+        </section>
+
+        {/* Review Queue & Run History */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <section className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3.5">
+            <h2 className="mb-2 text-[12.5px] font-medium text-[var(--ink)]">
+              今日待复习队列 ({reviewList.length})
+            </h2>
+            <div className="space-y-1">
+              {reviewList.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => openTab('problem', p.id)}
+                  className="flex h-[28px] w-full items-center justify-between rounded-[6px] bg-[var(--card)] px-2.5 text-[12px] text-[var(--ink)] hover:bg-[var(--active)] cursor-pointer"
+                >
+                  <span className="truncate">
+                    <span className="mr-1.5 font-mono text-[11px] text-[var(--dim)]">#{p.code}</span>
+                    {p.title}
+                  </span>
+                  <span className="shrink-0 text-[11px] text-[var(--warn)]">{p.status}</span>
+                </button>
+              ))}
+              {reviewList.length === 0 && (
+                <p className="py-3 text-[12px] text-[var(--dim)]">当前没有待复习题目</p>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3.5">
+            <h2 className="mb-2 text-[12.5px] font-medium text-[var(--ink)]">
+              最近运行记录 ({runHistory.length})
+            </h2>
+            <div className="space-y-1">
+              {runHistory.slice(0, 8).map((r) => (
+                <div
+                  key={r.id}
+                  className="flex h-[28px] items-center justify-between rounded-[6px] bg-[var(--card)] px-2.5 text-[12px]"
+                >
+                  <span className="truncate text-[var(--ink-2)]">{r.targetTitle}</span>
+                  <span className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+                    <span
+                      className={cn(
+                        r.status === 'pass'
+                          ? 'text-[var(--ok)]'
+                          : r.status === 'fail' || r.status === 'compile-error'
+                            ? 'text-[var(--bad)]'
+                            : 'text-[var(--muted)]',
+                      )}
+                    >
+                      {r.status === 'pass'
+                        ? 'PASS'
+                        : r.status === 'fail'
+                          ? `${r.passed}/${r.total}`
+                          : r.status === 'compile-error'
+                            ? 'CE'
+                            : 'PREVIEW'}
+                    </span>
+                    {r.ms > 0 && <span className="text-[var(--dim)] num">{r.ms}ms</span>}
+                  </span>
+                </div>
+              ))}
+              {runHistory.length === 0 && (
+                <p className="py-3 text-[12px] text-[var(--dim)]">尚未运行过代码，按 ⌘↵ 即可运行</p>
+              )}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+})
+
+export const TabPane = memo(function TabPane({ tab }: { tab: IdeTab }) {
+  const file = useIdeStore((s) => (tab.kind === 'file' ? s.files.find((f) => f.id === tab.refId) : null))
+  const updateFileContent = useIdeStore((s) => s.updateFileContent)
+  const diagnostics = useIdeStore((s) => s.diagnosticsByTarget[tab.refId] ?? EMPTY_DIAGNOSTICS)
+  const setCursorLine = useIdeStore((s) => s.setCursorLine)
+  const runActiveCode = useIdeStore((s) => s.runActiveCode)
+
+  if (tab.kind === 'file') {
+    if (!file) {
+      return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">文件不存在</div>
+    }
+    return (
+      <CodeEditor
+        value={file.content}
+        language={file.language}
+        diagnostics={diagnostics}
+        onChange={(val) => updateFileContent(file.id, val)}
+        onCursorLineChange={setCursorLine}
+        onRunShortcut={() => void runActiveCode()}
+      />
+    )
+  }
+
+  if (tab.kind === 'problem') return <ProblemTabView problemId={tab.refId} />
+  if (tab.kind === 'note') return <NoteTabView noteId={tab.refId} />
+  if (tab.kind === 'whiteboard') return <WhiteboardTabView boardId={tab.refId} />
+  return <StatsTabView />
+})

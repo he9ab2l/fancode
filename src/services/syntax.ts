@@ -1,4 +1,4 @@
-import type { SyntaxDiagnostic } from '../types/domain'
+import type { SyntaxDiagnostic } from '../types/ide'
 
 /**
  * 词法感知的 C/C++ 静态语法预检。

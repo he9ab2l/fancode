@@ -1,0 +1,372 @@
+import { useRef, useState } from 'react'
+import { Check, Download, RotateCcw, Upload, X } from 'lucide-react'
+import { cn } from '../../lib/utils'
+import { checkBackendHealth } from '../../services/execution'
+import { useConfigStore } from '../../stores/useConfigStore'
+import { useIdeStore } from '../../stores/useIdeStore'
+
+export function SettingsModal() {
+  const open = useIdeStore((s) => s.settingsOpen)
+  const setOpen = useIdeStore((s) => s.setSettingsOpen)
+  const exportWorkspaceJson = useIdeStore((s) => s.exportWorkspaceJson)
+  const importWorkspaceJson = useIdeStore((s) => s.importWorkspaceJson)
+  const resetWorkspace = useIdeStore((s) => s.resetWorkspace)
+
+  const config = useConfigStore((s) => s.config)
+  const updateConfig = useConfigStore((s) => s.updateConfig)
+  const updateBackend = useConfigStore((s) => s.updateBackend)
+  const updateAi = useConfigStore((s) => s.updateAi)
+
+  const [healthMsg, setHealthMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [testingHealth, setTestingHealth] = useState(false)
+  const [dataNotice, setDataNotice] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  if (!open) return null
+
+  const testBackend = async () => {
+    setTestingHealth(true)
+    try {
+      const res = await checkBackendHealth(config.backend)
+      setHealthMsg({ ok: res.ok, text: res.statusText })
+    } finally {
+      setTestingHealth(false)
+    }
+  }
+
+  const handleExport = () => {
+    const json = exportWorkspaceJson()
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `fancode-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    setDataNotice('已导出 JSON 备份')
+  }
+
+  const handleImport = async (file: File) => {
+    const text = await file.text()
+    const res = importWorkspaceJson(text)
+    setDataNotice(res.ok ? '备份已恢复' : res.error ?? '导入失败')
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onClick={() => setOpen(false)}
+    >
+      <div
+        role="dialog"
+        aria-label="设置"
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[84vh] w-[580px] max-w-full flex-col overflow-hidden rounded-[10px] border border-[var(--popup-border)] bg-[var(--popup)] shadow-[var(--shadow-popup)]"
+      >
+        {/* Header */}
+        <div className="flex h-[42px] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
+          <h2 className="text-[13.5px] font-semibold text-[var(--ink)]">设置</h2>
+          <button
+            type="button"
+            aria-label="关闭设置"
+            onClick={() => setOpen(false)}
+            className="flex h-[26px] w-[26px] items-center justify-center rounded-[6px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body: Winc-style stepped groups */}
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 text-[12.5px]">
+          {/* Appearance */}
+          <section className="space-y-1.5">
+            <h3 className="px-1 text-[11.5px] font-medium text-[var(--muted)]">外观</h3>
+            <div className="flex items-center justify-between rounded-[8px] border border-[var(--border)] bg-[var(--group)] px-3 py-2.5">
+              <div>
+                <div className="font-medium text-[var(--ink)]">主题配色</div>
+                <div className="text-[11.5px] text-[var(--muted)]">
+                  Winc 夜航（蓝灰炭底）与 Winc 晴昼（低眩光柔白）
+                </div>
+              </div>
+              <div className="flex rounded-[6px] bg-[var(--card)] p-0.5 border border-[var(--border)]">
+                {(
+                  [
+                    ['dark', '夜航'],
+                    ['light', '晴昼'],
+                    ['system', '跟随系统'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => updateConfig({ themeMode: mode })}
+                    className={cn(
+                      'rounded-[4px] px-2.5 py-1 text-[11.5px] transition-colors cursor-pointer',
+                      config.themeMode === mode
+                        ? 'bg-[var(--accent-fill)] font-medium text-[var(--on-accent)]'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Editor */}
+          <section className="space-y-1.5">
+            <h3 className="px-1 text-[11.5px] font-medium text-[var(--muted)]">编辑器</h3>
+            <div className="divide-y divide-[var(--border)] rounded-[8px] border border-[var(--border)] bg-[var(--group)]">
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-[var(--ink)]">代码字号</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => updateConfig({ codeFontSize: config.codeFontSize - 1 })}
+                    className="h-[24px] w-[24px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span className="w-10 text-center font-mono text-[12px] num">
+                    {config.codeFontSize}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateConfig({ codeFontSize: config.codeFontSize + 1 })}
+                    className="h-[24px] w-[24px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-[var(--ink)]">显示行号</span>
+                <input
+                  type="checkbox"
+                  checked={config.showLineNumbers}
+                  onChange={(e) => updateConfig({ showLineNumbers: e.target.checked })}
+                  className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-[var(--ink)]">代码折叠</span>
+                <input
+                  type="checkbox"
+                  checked={config.codeFolding}
+                  onChange={(e) => updateConfig({ codeFolding: e.target.checked })}
+                  className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Execution Backend */}
+          <section className="space-y-1.5">
+            <h3 className="px-1 text-[11.5px] font-medium text-[var(--muted)]">代码运行后端</h3>
+            <div className="space-y-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[var(--ink)]">执行模式</span>
+                <div className="flex rounded-[6px] bg-[var(--card)] p-0.5 border border-[var(--border)]">
+                  {(
+                    [
+                      ['local-browser', '本地静态预检'],
+                      ['api-server', '连接 Runner 后端'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => updateBackend({ mode })}
+                      className={cn(
+                        'rounded-[4px] px-2.5 py-1 text-[11.5px] cursor-pointer',
+                        config.backend.mode === mode
+                          ? 'bg-[var(--accent-fill)] font-medium text-[var(--on-accent)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {config.backend.mode === 'api-server' && (
+                <div className="space-y-2 pt-1">
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] text-[var(--muted)]">服务地址 (API Base URL)</span>
+                    <input
+                      value={config.backend.apiBaseUrl}
+                      onChange={(e) => updateBackend({ apiBaseUrl: e.target.value })}
+                      placeholder="http://127.0.0.1:3456"
+                      className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] text-[var(--muted)]">
+                      访问令牌 (Bearer Token，启动 server 时终端打印)
+                    </span>
+                    <input
+                      type="password"
+                      value={config.backend.apiToken}
+                      onChange={(e) => updateBackend({ apiToken: e.target.value })}
+                      placeholder="粘贴 FANCODE_API_TOKEN"
+                      className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      disabled={testingHealth}
+                      onClick={() => void testBackend()}
+                      className="rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[11.5px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                    >
+                      {testingHealth ? '检测中…' : '检测连接'}
+                    </button>
+                    {healthMsg && (
+                      <span
+                        className={cn(
+                          'text-[11.5px]',
+                          healthMsg.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]',
+                        )}
+                      >
+                        {healthMsg.text}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* AI Config */}
+          <section className="space-y-1.5">
+            <h3 className="px-1 text-[11.5px] font-medium text-[var(--muted)]">AI 助手接口</h3>
+            <div className="space-y-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[var(--ink)]">模式</span>
+                <div className="flex rounded-[6px] bg-[var(--card)] p-0.5 border border-[var(--border)]">
+                  {(
+                    [
+                      ['offline-heuristic', '离线分析'],
+                      ['openai-compatible', 'OpenAI 兼容接口'],
+                    ] as const
+                  ).map(([provider, label]) => (
+                    <button
+                      key={provider}
+                      type="button"
+                      onClick={() => updateAi({ provider })}
+                      className={cn(
+                        'rounded-[4px] px-2.5 py-1 text-[11.5px] cursor-pointer',
+                        config.ai.provider === provider
+                          ? 'bg-[var(--accent-fill)] font-medium text-[var(--on-accent)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {config.ai.provider === 'openai-compatible' && (
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block space-y-1">
+                      <span className="text-[11.5px] text-[var(--muted)]">Base URL</span>
+                      <input
+                        value={config.ai.baseUrl}
+                        onChange={(e) => updateAi({ baseUrl: e.target.value })}
+                        className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11.5px] text-[var(--muted)]">Model</span>
+                      <input
+                        value={config.ai.model}
+                        onChange={(e) => updateAi({ model: e.target.value })}
+                        className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] text-[var(--muted)]">API Key</span>
+                    <input
+                      type="password"
+                      value={config.ai.apiKey}
+                      onChange={(e) => updateAi({ apiKey: e.target.value })}
+                      placeholder="sk-..."
+                      className="h-[28px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-[11.5px] text-[var(--muted)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={config.ai.useLocalProxy}
+                      onChange={(e) => updateAi({ useLocalProxy: e.target.checked })}
+                      className="h-3.5 w-3.5 accent-[var(--accent-fill)]"
+                    />
+                    <span>通过本地后端 /api/ai/chat 转发（防 CORS，支持服务端 Key）</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Data */}
+          <section className="space-y-1.5">
+            <h3 className="px-1 text-[11.5px] font-medium text-[var(--muted)]">工作区数据 (IndexedDB)</h3>
+            <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3">
+              <button
+                type="button"
+                onClick={handleExport}
+                className="flex items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>导出备份</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="flex items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>导入备份</span>
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) void handleImport(f)
+                  e.target.value = ''
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void resetWorkspace()
+                  setDataNotice('已重置为初始工作区')
+                }}
+                className="ml-auto flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[12px] text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>重置数据</span>
+              </button>
+              {dataNotice && (
+                <span className="flex w-full items-center gap-1 text-[11.5px] text-[var(--ok)]">
+                  <Check className="h-3.5 w-3.5" />
+                  {dataNotice}
+                </span>
+              )}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -5,10 +5,21 @@ import type { BackendHealth, CaseExecutionResult, ExecuteRequest, ExecuteRespons
 const HEALTH_TIMEOUT_MS = 5000
 const EXECUTE_TIMEOUT_MS = 15000
 
-/**
- * 将编译器展示名归一化为可执行命令（避免 GCC 14 -> gcc++ 或 g++ -> g++++）。
- */
-export function resolveCompilerCommand(compiler: string, language: string, flags: string, fileName = 'main.cpp'): string {
+export function resolveCompilerCommand(
+  compiler: string,
+  language: string,
+  flags: string,
+  fileName = 'main.cpp',
+): string {
+  const lowerLang = language.trim().toLowerCase()
+  if (lowerLang === 'python') return `python3 ${fileName}`
+  if (lowerLang === 'javascript') return `node ${fileName}`
+  if (lowerLang === 'typescript') return `tsx ${fileName}`
+  if (lowerLang === 'go') return `go run ${fileName}`
+  if (lowerLang === 'rust') return `rustc ${fileName}`
+  if (lowerLang === 'java') return `javac ${fileName}`
+  if (lowerLang === 'shell') return `bash ${fileName}`
+
   const lower = compiler.trim().toLowerCase()
   let bin = 'clang++'
   if (lower.includes('clang')) {
@@ -22,7 +33,7 @@ export function resolveCompilerCommand(compiler: string, language: string, flags
     bin = token.endsWith('++') ? token : `${token}++`
   }
 
-  const stdToken = language.trim().toLowerCase().replace(/^c\+\+/, 'c++')
+  const stdToken = lowerLang === 'cpp' ? 'c++20' : lowerLang === 'c' ? 'c17' : lowerLang
   const stdFlag = stdToken ? `-std=${stdToken}` : '-std=c++20'
   return [bin, stdFlag, flags.trim(), fileName].filter(Boolean).join(' ')
 }
@@ -37,7 +48,16 @@ async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs: num
   }
 }
 
-function normalizeBackendExecuteResponse(raw: unknown, fallbackCommand: string, totalFallback: number): ExecuteResponse {
+function buildBackendAuthHeaders(backend: BackendConfig): Record<string, string> {
+  const token = backend.apiToken?.trim()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+function normalizeBackendExecuteResponse(
+  raw: unknown,
+  fallbackCommand: string,
+  totalFallback: number,
+): ExecuteResponse {
   if (!raw || typeof raw !== 'object') {
     throw new Error('后端返回的数据格式无效')
   }
@@ -45,7 +65,10 @@ function normalizeBackendExecuteResponse(raw: unknown, fallbackCommand: string, 
   const caseResults: CaseExecutionResult[] = Array.isArray(data.caseResults)
     ? data.caseResults.map((item) => ({
         caseId: String(item.caseId ?? ''),
-        status: item.status === 'pass' || item.status === 'fail' || item.status === 'skipped' ? item.status : 'fail',
+        status:
+          item.status === 'pass' || item.status === 'fail' || item.status === 'skipped'
+            ? item.status
+            : 'fail',
         actual: typeof item.actual === 'string' ? item.actual : '—',
         ms: typeof item.ms === 'number' && Number.isFinite(item.ms) ? item.ms : 0,
         mem: typeof item.mem === 'string' ? item.mem : '—',
@@ -56,7 +79,10 @@ function normalizeBackendExecuteResponse(raw: unknown, fallbackCommand: string, 
     mode: 'api-server',
     verified: true,
     compileOk: Boolean(data.compileOk),
-    compileCommand: typeof data.compileCommand === 'string' && data.compileCommand ? data.compileCommand : fallbackCommand,
+    compileCommand:
+      typeof data.compileCommand === 'string' && data.compileCommand
+        ? data.compileCommand
+        : fallbackCommand,
     diagnostics: Array.isArray(data.diagnostics) ? data.diagnostics : [],
     stdout: typeof data.stdout === 'string' ? data.stdout : '',
     stderr: typeof data.stderr === 'string' ? data.stderr : '',
@@ -69,21 +95,16 @@ function normalizeBackendExecuteResponse(raw: unknown, fallbackCommand: string, 
   }
 }
 
-function buildBackendAuthHeaders(backend: BackendConfig): Record<string, string> {
-  const token = backend.apiToken?.trim()
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
 export async function checkBackendHealth(backend: BackendConfig): Promise<BackendHealth> {
   if (backend.mode === 'local-browser') {
     return {
       ok: true,
-      statusText: '当前为本地静态预检模式（未启用编译服务）',
+      statusText: '本地预览模式（未连接编译运行后端）',
     }
   }
   const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
   if (!base) {
-    return { ok: false, statusText: '请先填写编译服务地址' }
+    return { ok: false, statusText: '请先填写后端 Runner 地址' }
   }
   try {
     const res = await fetchWithTimeout(
@@ -96,15 +117,16 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
         ok: false,
         statusText:
           res.status === 401
-            ? '服务端鉴权失败（HTTP 401），请核对本地服务访问令牌'
+            ? '服务端鉴权失败（HTTP 401），请核对访问令牌 (Bearer Token)'
             : `服务端返回 HTTP ${res.status}`,
       }
     }
     const data = (await res.json()) as Partial<BackendHealth>
     return {
       ok: data.ok !== false,
-      statusText: data.statusText ?? '编译服务连接正常',
+      statusText: data.statusText ?? '运行后端连接正常',
       compilers: Array.isArray(data.compilers) ? data.compilers : undefined,
+      languages: Array.isArray(data.languages) ? data.languages : undefined,
       debugger: data.debugger ?? null,
     }
   } catch (err) {
@@ -121,13 +143,9 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
   }
 }
 
-/**
- * 执行代码入口：
- * - 若配置为 api-server，则透传给后端 /api/execute 执行真实编译与沙箱对拍
- * - 否则只做纯前端静态预检：不执行用例、不返回任何「通过」，结果标为 verified: false
- */
 export async function executeCode(req: ExecuteRequest, backend: BackendConfig): Promise<ExecuteResponse> {
-  const compileCommand = resolveCompilerCommand(req.compiler, req.language, req.flags)
+  const entry = req.entryFile || 'main.cpp'
+  const compileCommand = resolveCompilerCommand(req.compiler, req.language, req.flags, entry)
   const targetCases = req.singleCaseId
     ? req.cases.filter((c) => c.id === req.singleCaseId)
     : req.cases
@@ -149,16 +167,24 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
     if (!res.ok) {
       throw new Error(
         res.status === 401
-          ? '编译服务鉴权失败（HTTP 401），请在设置中填写有效的访问令牌'
-          : `编译服务返回异常（HTTP ${res.status}）`,
+          ? '运行后端鉴权失败（HTTP 401），请在设置中核对访问令牌'
+          : `运行后端返回异常（HTTP ${res.status}）`,
       )
     }
     const json: unknown = await res.json()
     return normalizeBackendExecuteResponse(json, compileCommand, targetCases.length)
   }
 
-  // 本地浏览器预检模式
-  const diagnostics = checkCppSyntax(req.code)
+  // 本地浏览器静态预检模式（诚实不伪造通过率）
+  const isCppLike =
+    req.language.toLowerCase().startsWith('c++') ||
+    req.language.toLowerCase() === 'cpp' ||
+    req.language.toLowerCase() === 'c'
+  const diagnostics = isCppLike
+    ? checkCppSyntax(req.code)
+    : !req.code.trim()
+      ? [{ line: 1, level: 'error' as const, text: '代码为空，无法运行。' }]
+      : []
   const errors = diagnostics.filter((d) => d.level === 'error')
 
   if (errors.length > 0) {
@@ -169,7 +195,7 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
       compileCommand,
       diagnostics,
       stdout: '',
-      stderr: errors.map((e) => `main.cpp:${e.line}: error: ${e.text}`).join('\n'),
+      stderr: errors.map((e) => `${entry}:${e.line}: error: ${e.text}`).join('\n'),
       passed: 0,
       total: targetCases.length,
       ms: 0,
@@ -181,17 +207,9 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
         ms: 0,
         mem: '—',
       })),
-      notice: '静态预检发现语法错误，用例未执行。可在「设置 → 后端执行与 AI 接口」接入编译服务。',
+      notice: '静态预检发现错误，未执行代码。在设置中接入运行后端后可真实编译与执行。',
     }
   }
-
-  const caseResults: CaseExecutionResult[] = targetCases.map((c) => ({
-    caseId: c.id,
-    status: 'skipped',
-    actual: '—',
-    ms: 0,
-    mem: '—',
-  }))
 
   return {
     mode: 'local-preview',
@@ -205,7 +223,13 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
     total: targetCases.length,
     ms: 0,
     mem: '—',
-    caseResults,
-    notice: '静态预检通过，但未执行任何用例：结果不计入通过率与题目进度。前往「设置 → 后端执行与 AI 接口」接入编译服务后即可真实运行。',
+    caseResults: targetCases.map((c) => ({
+      caseId: c.id,
+      status: 'skipped',
+      actual: '—',
+      ms: 0,
+      mem: '—',
+    })),
+    notice: '静态预检通过（未连接后端，用例未真实执行）。在左下角「设置」中填入后端地址与令牌即可真实运行。',
   }
 }

@@ -1,224 +1,136 @@
 @import "tailwindcss";
-@source not "../../DESIGN.md";
-@source not "../../.agents";
-@source not "../../docs";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/*
+ * Winc-inspired Clean Desktop IDE Design System
+ * - Light: 「Winc 晴昼」 (low-glare off-white card on quiet cool-gray frame)
+ * - Dark:  「Winc 夜航」 (calm blue-charcoal surfaces, no pure black glare)
+ * - Contrast: primary >= 7:1 (AAA), secondary >= 4.5:1 (AA), controls >= 3:1
+ */
 :root {
   color-scheme: light;
 
-  /* ==========================================================================
-   * Atlassian Design System (ADS) Unified Design Tokens — Light Theme
-   * Reference: DESIGN.md (single source of truth for all surfaces, spacing,
-   * typography, radii, elevation, z-index, and motion)
-   * ========================================================================== */
+  /* 3-layer Winc surfaces: frame -> unified card (sidebar + editor) -> popup */
+  --frame: #e9ebef;
+  --card: #fbfbfc;
+  --popup: #ffffff;
+  --group: #f1f2f5;
+  --hover: rgba(36, 39, 46, 0.055);
+  --active: rgba(43, 102, 210, 0.11);
 
-  /* 1. 4-Tier Flat Elevation Surfaces */
-  --surface-sunken: #f5f6f8;
-  --surface-default: #ffffff;
-  --surface-raised: #f0f1f4;
-  --surface-overlay: #ffffff;
+  /* Text hierarchy */
+  --ink: #24272e;
+  --ink-2: #3c414d;
+  --muted: #5c6370;
+  --dim: #737a87;
 
-  /* Semantic surface aliases (consumed across components) */
-  --bg: var(--surface-sunken);
-  --surface: var(--surface-default);
-  --surface-2: var(--surface-raised);
-  --surface-3: #e4e6eb;
+  /* Borders & dividers (restraint + 3:1 accessible control border) */
+  --border: rgba(36, 39, 46, 0.1);
+  --popup-border: rgba(36, 39, 46, 0.08);
+  --control-border: rgba(36, 39, 46, 0.24);
+  --tab-divider: rgba(36, 39, 46, 0.12);
 
-  /* 2. Neutral Ink Scale (WCAG AA/AAA calibrated on #ffffff) */
-  --ink: #101216;
-  --ink-2: #3a3d46;
-  --muted: #5c606d;
-  --faint: #6d717e;
-
-  --line: rgba(16, 18, 22, 0.09);
-  --line-2: rgba(16, 18, 22, 0.16);
-
-  /* 3. Configurable Accent Tokens (WCAG AA derived by src/core/config.ts & index.html) */
-  --accent: #0e8064;
-  --accent-ink: #0e8064;
-  --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
+  /* Calm Winc blue accent */
+  --accent: #2b66d2;
+  --accent-fill: #2b66d2;
+  --accent-soft: rgba(43, 102, 210, 0.1);
   --on-accent: #ffffff;
+  --tab-active-bg: rgba(43, 102, 210, 0.09);
+  --tab-active-border: rgba(43, 102, 210, 0.26);
 
-  /* 4. Semantic Status Tokens (WCAG AA >= 4.5:1 on #ffffff) */
-  --ok: #15803d;
-  --ok-soft: rgba(21, 128, 61, 0.1);
-  --warn: #a15206;
-  --warn-soft: rgba(161, 82, 6, 0.11);
-  --bad: #cf222e;
-  --bad-soft: rgba(207, 34, 46, 0.1);
-  --info: #1d4ed8;
-  --info-soft: rgba(29, 78, 216, 0.1);
+  /* Semantic status */
+  --ok: #1d8a64;
+  --ok-soft: rgba(29, 138, 100, 0.11);
+  --warn: #a66908;
+  --warn-soft: rgba(166, 105, 8, 0.11);
+  --bad: #c93b3b;
+  --bad-soft: rgba(201, 59, 59, 0.1);
+  --info: #2b66d2;
+  --info-soft: rgba(43, 102, 210, 0.1);
 
-  /* 5. Minimal Elevation Shadows (ADS: only raised & overlay cast shadows) */
-  --shadow-raised: 0 1px 2px rgba(16, 18, 22, 0.06), 0 0 1px rgba(16, 18, 22, 0.08);
-  --shadow-overlay: 0 8px 24px -4px rgba(16, 18, 22, 0.12), 0 2px 6px -1px rgba(16, 18, 22, 0.06);
-  --shadow-xs: var(--shadow-raised);
-  --shadow-md: var(--shadow-overlay);
+  /* Compatibility aliases for shared UI primitives */
+  --bg: var(--frame);
+  --surface: var(--card);
+  --surface-2: var(--group);
+  --surface-3: rgba(36, 39, 46, 0.09);
+  --faint: var(--dim);
+  --line: var(--border);
+  --line-2: var(--control-border);
+  --accent-ink: var(--accent);
 
-  /* 6. Z-Index Stack (ADS Elevation Order) */
-  --z-sticky: 100;
-  --z-nav: 200;
-  --z-popover: 400;
-  --z-backdrop: 500;
-  --z-modal: 510;
-  --z-tooltip: 800;
-
-  /* 7. Spacing Scale (ADS 8px Base Unit / 4px Sub-Grid) */
-  --space-0: 0px;
-  --space-025: 2px;
-  --space-050: 4px;
-  --space-075: 6px;
-  --space-100: 8px;
-  --space-150: 12px;
-  --space-200: 16px;
-  --space-250: 20px;
-  --space-300: 24px;
-  --space-400: 32px;
-  --space-500: 40px;
-  --space-600: 48px;
-  --space-800: 64px;
-  --space-1000: 80px;
-
-  /* 8. Standardized Control Heights (Strict 4px Step Ladder) */
-  --control-xs: 28px;
-  --control-sm: 32px;
-  --control-md: 36px;
-  --control-lg: 40px;
-
-  /* 9. Radius Scale (Balanced = ADS Default: 2/4/6/8/12/9999px) */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
+  /* Winc geometry & rhythm */
+  --island-margin: 6px;
+  --island-gap: 6px;
+  --top-bar: 40px;
+  --status-h: 26px;
+  --radius-card: 10px;
+  --radius-lg: 10px;
   --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-full: 9999px;
+  --radius-sm: 4px;
+  --code-size: 13px;
+  --code-lh: 1.55;
 
-  /* 10. Density Tokens (Default: compact) */
-  --density-pad: var(--space-150);
-  --density-gap: var(--space-150);
-  --density-section-gap: var(--space-300);
-  --density-row-py: var(--space-100);
-  --density-shell-px: var(--space-300);
-  --density-shell-py: var(--space-250);
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-base: 13px;
 
-  /* 11. Typography Scale (Inter Variable + JetBrains Mono, 4px Line-Height Grid) */
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --font-weight-body: 430;
-  --text-micro: 11px;
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 14px;
-  --text-md: 16px;
-  --text-lg: 20px;
-  --text-xl: 24px;
-  --text-display: clamp(2rem, 3.8vw, 2.75rem);
-  --ui-text-base: var(--text-sm);
-  --code-size: 13px;
-  --code-lh: 1.6;
 
-  /* 12. Grid Max-Width Tokens (ADS Fixed-wide / Fixed-narrow) */
-  --grid-wide: 1232px;
-  --grid-narrow: 800px;
-
-  /* 13. Motion Tokens (Explicit properties only, close faster than open) */
-  --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-out: var(--m-ease);
-  --m-press: 100ms;
-  --m-in: 120ms;
-  --m-out: 140ms;
-  --m-state: 180ms;
-  --m-close: 120ms;
-  --m-sheet: 200ms;
+  --shadow-popup: 0 12px 36px rgba(15, 18, 24, 0.14), 0 2px 8px rgba(15, 18, 24, 0.06);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Dark Elevation: higher elevation = progressively lighter surface */
-  --surface-sunken: #0b0c0e;
-  --surface-default: #121316;
-  --surface-raised: #1a1b20;
-  --surface-overlay: #1f2128;
+  /* Winc Night: calm blue-charcoal, zero pure black glare */
+  --frame: #15171c;
+  --card: #1b1e24;
+  --popup: #23272e;
+  --group: #20242c;
+  --hover: rgba(212, 216, 223, 0.06);
+  --active: rgba(120, 174, 242, 0.14);
 
-  --bg: var(--surface-sunken);
-  --surface: var(--surface-default);
-  --surface-2: var(--surface-raised);
-  --surface-3: #262830;
+  --ink: #d4d8df;
+  --ink-2: #b5bcc8;
+  --muted: #959ca8;
+  --dim: #6c7380;
 
-  --ink: #f2f3f6;
-  --ink-2: #d2d4dc;
-  --muted: #9ca0ad;
-  --faint: #8b8f9c;
+  --border: rgba(212, 216, 223, 0.085);
+  --popup-border: rgba(212, 216, 223, 0.075);
+  --control-border: rgba(212, 216, 223, 0.22);
+  --tab-divider: rgba(212, 216, 223, 0.1);
 
-  --line: rgba(255, 255, 255, 0.09);
-  --line-2: rgba(255, 255, 255, 0.16);
+  /* Winc Night splits crisp accent (icons/edges) from muted accent_fill (buttons) */
+  --accent: #78aef2;
+  --accent-fill: #3d6fc4;
+  --accent-soft: rgba(120, 174, 242, 0.13);
+  --on-accent: #f4f7fc;
+  --tab-active-bg: rgba(120, 174, 242, 0.12);
+  --tab-active-border: rgba(120, 174, 242, 0.25);
 
-  --accent: #10a37f;
-  --accent-ink: #34d399;
-  --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
-  --on-accent: #09090b;
+  --ok: #5fbfa0;
+  --ok-soft: rgba(95, 191, 160, 0.14);
+  --warn: #e2ba6a;
+  --warn-soft: rgba(226, 186, 106, 0.14);
+  --bad: #f07f7f;
+  --bad-soft: rgba(240, 127, 127, 0.14);
+  --info: #78aef2;
+  --info-soft: rgba(120, 174, 242, 0.14);
 
-  --ok: #22c55e;
-  --ok-soft: rgba(34, 197, 94, 0.14);
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.14);
-  --bad: #f87171;
-  --bad-soft: rgba(248, 113, 113, 0.14);
-  --info: #60a5fa;
-  --info-soft: rgba(96, 165, 250, 0.14);
+  --bg: var(--frame);
+  --surface: var(--card);
+  --surface-2: var(--group);
+  --surface-3: rgba(212, 216, 223, 0.09);
+  --faint: var(--dim);
+  --line: var(--border);
+  --line-2: var(--control-border);
+  --accent-ink: var(--accent);
 
-  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 1px rgba(0, 0, 0, 0.4);
-  --shadow-overlay: 0 12px 28px -4px rgba(0, 0, 0, 0.5), 0 2px 8px -1px rgba(0, 0, 0, 0.35);
-  --shadow-xs: var(--shadow-raised);
-  --shadow-md: var(--shadow-overlay);
-}
-
-[data-radius='sharp'] {
-  --radius-xs: 2px;
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-}
-
-[data-radius='balanced'] {
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-}
-
-[data-radius='soft'] {
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-}
-
-[data-density='compact'] {
-  --density-pad: var(--space-150);
-  --density-gap: var(--space-150);
-  --density-section-gap: var(--space-300);
-  --density-row-py: var(--space-100);
-  --density-shell-px: var(--space-300);
-  --density-shell-py: var(--space-250);
-  --ui-text-base: var(--text-sm);
-}
-
-[data-density='comfortable'] {
-  --density-pad: var(--space-200);
-  --density-gap: var(--space-200);
-  --density-section-gap: var(--space-400);
-  --density-row-py: var(--space-150);
-  --density-shell-px: var(--space-400);
-  --density-shell-py: var(--space-300);
-  --ui-text-base: var(--text-base);
+  --shadow-popup: 0 18px 48px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 @layer base {
@@ -226,41 +138,30 @@
   *::before,
   *::after {
     box-sizing: border-box;
-    border-color: var(--line);
+    border-color: var(--border);
   }
 
   html,
   body,
   #root {
-    min-height: 100%;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
   }
 
   body {
     margin: 0;
-    background: var(--bg);
+    background: var(--frame);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: var(--ui-text-base);
-    font-weight: var(--font-weight-body);
+    font-size: 13px;
     line-height: 1.54;
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-  }
-
-  h1,
-  h2,
-  h3 {
-    text-wrap: balance;
-  }
-
-  p {
-    text-wrap: pretty;
   }
 
   code,
   pre,
-  kbd,
   .font-mono {
     font-family: var(--font-mono);
   }
@@ -272,150 +173,14 @@
 
   :focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 }
 
-/* Theme switch transition guard */
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
-}
-
-/* Layout & Density Grid Utilities (ADS Fixed-wide / Fixed-narrow) */
-.fc-shell-main {
-  padding: var(--density-shell-py) var(--density-shell-px);
-}
-
-@media (max-width: 639px) {
-  .fc-shell-main {
-    padding: var(--space-200);
-  }
-}
-
-.fc-grid-wide {
-  margin-inline: auto;
-  width: 100%;
-  max-width: var(--grid-wide);
-}
-
-.fc-grid-narrow {
-  margin-inline: auto;
-  width: 100%;
-  max-width: var(--grid-narrow);
-}
-
-.fc-section-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--density-section-gap);
-}
-
-.fc-row-pad {
-  padding-top: var(--density-row-py);
-  padding-bottom: var(--density-row-py);
-}
-
-/* Keyframes: subtle, content-first motion */
-@keyframes fc-overlay-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes fc-overlay-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes fc-dialog-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -48.5%) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-@keyframes fc-dialog-out {
-  from {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translate(-50%, -49%) scale(0.985);
-  }
-}
-
-@keyframes fc-pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes fc-pop-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-2px) scale(0.985);
-  }
-}
-
-@keyframes fc-page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.fc-overlay[data-state='open'] {
-  animation: fc-overlay-in var(--m-sheet) var(--m-ease) forwards;
-}
-.fc-overlay[data-state='closed'] {
-  animation: fc-overlay-out var(--m-close) var(--m-ease) forwards;
-}
-
-.fc-dialog[data-state='open'] {
-  animation: fc-dialog-in var(--m-sheet) var(--m-ease) forwards;
-}
-.fc-dialog[data-state='closed'] {
-  animation: fc-dialog-out var(--m-close) var(--m-ease) forwards;
-}
-
-.fc-pop[data-state='open'],
-.fc-pop[data-state='delayed-open'],
-.fc-pop[data-state='instant-open'] {
-  animation: fc-pop-in var(--m-state) var(--m-ease) forwards;
-}
-.fc-pop[data-state='closed'] {
-  animation: fc-pop-out var(--m-close) var(--m-ease) forwards;
-}
-
-.fc-page-enter {
-  animation: fc-page-enter var(--m-state) var(--m-ease) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -429,7 +194,7 @@ html.theme-switching *::after {
   }
 }
 
-/* Clean scrollbars */
+/* Quiet native scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -438,156 +203,95 @@ html.theme-switching *::after {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--line-2);
-  border-radius: var(--radius-full);
+  background: rgba(149, 156, 168, 0.25);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--muted);
+  background: rgba(149, 156, 168, 0.45);
 }
 
-/* Markdown & KaTeX prose (ADS body + CJK optimal measure) */
+/* Markdown & KaTeX prose */
 .fc-prose {
   color: var(--ink-2);
-  font-size: var(--text-base);
-  line-height: 1.7;
-  max-width: min(65ch, 42ic);
+  font-size: 13px;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .fc-prose h1,
 .fc-prose h2,
-.fc-prose h3,
-.fc-prose h4 {
+.fc-prose h3 {
   color: var(--ink);
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-  margin: 1.5em 0 0.5em;
+  margin: 1.1em 0 0.45em;
+  line-height: 1.35;
 }
-.fc-prose > :first-child {
-  margin-top: 0;
-}
-.fc-prose h1 {
-  font-size: var(--text-lg);
-}
-.fc-prose h2 {
-  font-size: var(--text-md);
-}
-.fc-prose h3,
-.fc-prose h4 {
-  font-size: var(--text-base);
-}
-.fc-prose p {
-  margin: 0.5em 0;
-}
+.fc-prose h1 { font-size: 1.15rem; }
+.fc-prose h2 { font-size: 0.98rem; }
+.fc-prose h3 { font-size: 0.88rem; }
+.fc-prose p { margin: 0.45em 0; }
 .fc-prose ul,
 .fc-prose ol {
-  margin: 0.5em 0;
-  padding-left: 1.5em;
+  margin: 0.4em 0;
+  padding-left: 1.35em;
 }
-.fc-prose li {
-  margin: 0.25em 0;
-}
-/* Optical sizing: monospace appears heavier than Inter at equal px */
+.fc-prose li { margin: 0.2em 0; }
 .fc-prose code {
   font-family: var(--font-mono);
-  font-size: 0.86em;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  font-size: 0.88em;
+  background: var(--group);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   padding: 0.1em 0.35em;
+  color: var(--ink);
 }
 .fc-prose pre {
-  margin: var(--space-150) 0;
-  padding: var(--space-150) var(--space-200);
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
+  margin: 0.65em 0;
+  padding: 10px 12px;
+  background: var(--group);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow-x: auto;
-  line-height: 1.6;
 }
 .fc-prose pre code {
   background: transparent;
   border: 0;
   padding: 0;
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 .fc-prose blockquote {
-  margin: var(--space-150) 0;
-  padding-left: var(--space-150);
-  border-left: 2px solid var(--line-2);
+  margin: 0.6em 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
   color: var(--muted);
 }
 .fc-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: var(--space-150) 0;
-  font-size: var(--text-xs);
+  margin: 0.6em 0;
+  font-size: 12px;
 }
 .fc-prose th,
 .fc-prose td {
-  border: 1px solid var(--line);
-  padding: var(--space-100) var(--space-150);
+  border: 1px solid var(--border);
+  padding: 5px 8px;
   text-align: left;
 }
 .fc-prose th {
-  background: var(--surface-2);
+  background: var(--group);
   color: var(--ink);
   font-weight: 500;
 }
 
-/* Monaco editor breakpoints & active debug frame decorations */
-.fc-bp-glyph {
-  position: relative;
-}
-.fc-bp-glyph::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  transform: translate(-50%, -50%);
-  border-radius: var(--radius-full);
-  background: var(--bad);
-}
-.fc-bp-glyph.is-disabled::after {
-  background: transparent;
-  border: 1.5px solid var(--faint);
+/* Winc floating island card */
+.winc-island {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
 }
 
-.fc-debug-active-line {
-  background: color-mix(in oklab, var(--warn) 15%, transparent);
-  box-shadow: inset 2px 0 0 var(--warn);
-}
-
-.fc-debug-glyph {
-  position: relative;
-}
-.fc-debug-glyph::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  transform: translate(-40%, -50%);
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
-  border-left: 7px solid var(--warn);
-}
-
-/* Excalidraw surface alignment */
+/* Excalidraw quiet container */
 .fc-excalidraw .excalidraw {
-  --color-primary: var(--accent);
-  --color-primary-darker: var(--accent-ink);
+  --color-primary: var(--accent-fill);
+  --color-primary-darker: var(--accent);
   font-family: var(--font-sans);
-}
-
-/* Clean horizontal scroll strip without clunky mobile scrollbars */
-.fc-no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.fc-no-scrollbar::-webkit-scrollbar {
-  display: none;
 }

@@ -1,5 +1,5 @@
 import type { AiConfig } from '../core/config'
-import type { Difficulty } from '../types/domain'
+import type { Difficulty } from '../types/ide'
 import { checkCppSyntax } from './syntax'
 import type { AiAssistRequest, AiAssistResponse } from './types'
 
@@ -16,12 +16,18 @@ export interface ParsedProblemDraft {
 }
 
 /**
- * 将粘贴的题面文本拆解为结构化题目草稿（供离线模式与导入弹窗复用）。
+ * 将粘贴的题面文本拆解为结构化题目草稿（离线规则兜底，也可配合在线 AI 解析）。
  */
 export function parseRawProblemText(raw: string): ParsedProblemDraft {
   const clean = raw.replace(/\r\n/g, '\n').trim()
-  const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean)
-  const firstLine = (lines[0] ?? '未命名题目').replace(/^#+\s*/, '').replace(/^\d+[.)、]\s*/, '').trim()
+  const lines = clean
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const firstLine = (lines[0] ?? '未命名题目')
+    .replace(/^#+\s*/, '')
+    .replace(/^\d+[.)、]\s*/, '')
+    .trim()
 
   let difficulty: Difficulty = '中等'
   if (/简单|Easy/i.test(clean)) difficulty = '简单'
@@ -43,13 +49,15 @@ export function parseRawProblemText(raw: string): ParsedProblemDraft {
   ]
   const tags = tagRules.filter(([re]) => re.test(clean)).map(([, label]) => label)
 
-  let source = '文本解析'
+  let source = '自定义'
   if (/leetcode|力扣/i.test(clean)) source = 'LeetCode'
   else if (/codeforces/i.test(clean)) source = 'Codeforces'
   else if (/atcoder/i.test(clean)) source = 'AtCoder'
   else if (/洛谷|luogu/i.test(clean)) source = '洛谷'
 
-  const bodyLines = lines.slice(1).filter((line) => !/^(?:示例\s*)?(?:输入|输出|Input|Output)\s*[：:]/i.test(line))
+  const bodyLines = lines
+    .slice(1)
+    .filter((line) => !/^(?:示例\s*)?(?:输入|输出|Input|Output)\s*[：:]/i.test(line))
   const statement = bodyLines.join('\n').trim() || clean || '暂无题目描述。'
 
   return {
@@ -58,58 +66,58 @@ export function parseRawProblemText(raw: string): ParsedProblemDraft {
     tags: tags.length > 0 ? tags.slice(0, 4) : ['算法'],
     source,
     statement,
-    sampleInput: inputMatch?.[1]?.trim() || 'nums = [1, 2, 3]',
-    sampleOutput: outputMatch?.[1]?.trim() || '6',
+    sampleInput: inputMatch?.[1]?.trim() || '',
+    sampleOutput: outputMatch?.[1]?.trim() || '',
   }
 }
 
 function buildPrompt(req: AiAssistRequest): string {
-  const { task, problem, code, selectedLine, lastStderr, failedCase, rawProblemText } = req
+  const { task, title, language, statement, code, selectedLine, lastStderr, failedCase, rawProblemText, question } =
+    req
   if (task === 'parse-problem') {
     return [
-      '请把下面的算法题目文本整理为清晰 Markdown 摘要（包含标题、核心题意、输入输出约定、示例与建议标签）：',
+      '请把下面粘贴的算法题目文本解析为严格 JSON（不要 markdown 代码块包裹，直接输出 JSON）：',
+      '字段：{ "title": string, "difficulty": "简单"|"中等"|"困难", "source": string, "tags": string[], "statement": string (清晰 Markdown), "sampleInput": string, "sampleOutput": string }',
+      '',
       rawProblemText ?? '',
-    ].join('\n\n')
+    ].join('\n')
   }
 
+  const lang = language || 'cpp'
   const context = [
-    `题目：#${problem.id} ${problem.title} (${problem.difficulty})`,
-    `题面：${problem.statement}`,
-    `当前代码 (${problem.standard})：\n\`\`\`cpp\n${code}\n\`\`\``,
+    title ? `当前对象：${title}` : '',
+    statement ? `题面/说明：\n${statement}` : '',
+    code ? `当前代码 (${lang})：\n\`\`\`${lang}\n${code}\n\`\`\`` : '',
     selectedLine ? `当前光标行：第 ${selectedLine} 行` : '',
-    lastStderr ? `最近错误输出：\n${lastStderr}` : '',
-    failedCase ? `失败样例：输入=${failedCase.input}，期望=${failedCase.expect}，实际=${failedCase.actual}` : '',
+    lastStderr ? `最近报错输出：\n${lastStderr}` : '',
+    failedCase
+      ? `失败样例：输入=${failedCase.input}，期望=${failedCase.expect}，实际=${failedCase.actual ?? '—'}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n\n')
 
+  if (task === 'ask' && question) {
+    return `${context}\n\n用户问题：${question}`
+  }
   if (task === 'walkthrough') {
-    return `${context}\n\n请结合第一组样例，用分步清单模拟关键变量变化，简明说明每段代码的作用与控制流转折。`
+    return `${context}\n\n请用简明分步清单解释这段代码的执行流程与关键状态变化，指出核心不变量或容易踩坑的分支。`
   }
   if (task === 'diagnose') {
-    return `${context}\n\n请聚焦具体缺陷：定位编译错误、数组越界、空指针、边界遗漏或死循环条件，给出最小修改方案。`
+    return `${context}\n\n请直接定位可能的语法/运行时错误、越界、空值、边界遗漏或死循环，并给出最小修改建议。`
   }
-  return `${context}\n\n请分析当前解法的时间与空间复杂度，并给出更简洁的 STL 或算法改进建议。`
+  return `${context}\n\n请分析当前代码的时间与空间复杂度，并给出更清晰或更高效的写法建议。`
 }
 
 function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
-  const { task, problem, code, selectedLine, lastStderr, rawProblemText } = req
+  const { task, code = '', language = 'cpp', selectedLine, lastStderr, rawProblemText, question } = req
 
   if (task === 'parse-problem') {
-    const draft = parseRawProblemText(rawProblemText ?? problem.statement)
+    const draft = parseRawProblemText(rawProblemText ?? '')
     return {
       mode: 'offline-heuristic',
       title: '题面拆解（本地规则）',
-      markdown: [
-        `### ${draft.title}`,
-        '',
-        `- **来源**：${draft.source} · **难度**：${draft.difficulty}`,
-        `- **建议标签**：${draft.tags.join(' / ')}`,
-        `- **示例输入**：\`${draft.sampleInput}\``,
-        `- **示例输出**：\`${draft.sampleOutput}\``,
-        '',
-        draft.statement,
-      ].join('\n'),
+      markdown: JSON.stringify(draft),
     }
   }
 
@@ -117,19 +125,17 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
   const lineText = selectedLine ? (lines[Math.max(0, selectedLine - 1)] ?? '').trim() : ''
 
   if (task === 'walkthrough') {
-    const sample = problem.samples[0]
     const loops = lines.filter((l) => /\b(for|while)\b/.test(l)).length
     const branches = lines.filter((l) => /\bif\b/.test(l)).length
     return {
       mode: 'offline-heuristic',
-      title: '逻辑走查（本地分析）',
+      title: '代码走查（离线预览）',
       markdown: [
-        '> 未配置模型 API Key，当前基于源码结构与题目要点生成本地摘要。前往「设置 → 后端执行与 AI 接口」配置后可启用在线分析。',
+        '> 未配置在线模型 Key，以下为本地结构摘要。在左下角「设置」填入 OpenAI 兼容接口即可启用实时 AI 助手。',
         '',
-        `- **核心思路**：${problem.aiSummary.approach}`,
-        `- **代码结构**：共 ${lines.length} 行，包含 **${loops}** 处循环与 **${branches}** 处条件分支。`,
+        `- **语言**：\`${language}\` · 共 **${lines.length}** 行`,
+        `- **控制流**：检测到 **${loops}** 处循环、**${branches}** 处条件分支`,
         lineText ? `- **光标第 ${selectedLine} 行**：\`${lineText}\`` : '',
-        sample ? `- **手算样例**：输入 \`${sample.input}\` → 期望 \`${sample.output}\`` : '',
       ]
         .filter(Boolean)
         .join('\n'),
@@ -137,31 +143,34 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
   }
 
   if (task === 'diagnose') {
-    const syntaxDiags = checkCppSyntax(code)
+    const isCpp = language === 'cpp' || language === 'c'
+    const syntaxDiags = isCpp ? checkCppSyntax(code) : []
     const issues = syntaxDiags.map((d) => `第 ${d.line} 行（${d.level === 'error' ? '错误' : '提醒'}）：${d.text}`)
-    if (lastStderr) {
-      issues.push(`最近一次错误输出：\`${lastStderr.split('\n')[0]}\``)
-    }
+    if (lastStderr) issues.push(`最近报错：\`${lastStderr.split('\n')[0]}\``)
     return {
       mode: 'offline-heuristic',
-      title: '边界与错误检查（本地分析）',
-      markdown: [
-        `> 常见易错点：${problem.aiSummary.pitfall}`,
-        '',
-        ...(issues.length > 0
-          ? issues.map((x) => `- ${x}`)
-          : ['- 静态扫描未发现语法或无符号下标隐患，建议核对空输入、单元素及边界极值。']),
-      ].join('\n'),
+      title: '错误诊断（离线预览）',
+      markdown:
+        issues.length > 0
+          ? issues.map((x) => `- ${x}`).join('\n')
+          : '- 本地静态检查未发现明显括号或语法隐患，建议检查空输入、单元素及极值边界。',
+    }
+  }
+
+  if (task === 'ask') {
+    return {
+      mode: 'offline-heuristic',
+      title: '离线模式提示',
+      markdown: `收到问题「${question ?? ''}」。当前未配置在线 AI 接口，请在左下角「设置 → AI 助手」填写 API Base URL、Model 与 Key 后重试。`,
     }
   }
 
   return {
     mode: 'offline-heuristic',
-    title: '复杂度与优化参考（本地分析）',
+    title: '复杂度与优化（离线预览）',
     markdown: [
-      `- **参考复杂度**：${problem.aiSummary.complexity}`,
-      `- **精简建议**：${problem.aiSummary.refactorTip}`,
-      `- **关联知识点**：${problem.aiSummary.knowledgeTags.join(' · ')}`,
+      `- 当前源码共 **${lines.length}** 行（语言：\`${language}\`）。`,
+      '- 配置在线模型后，可自动分析渐进时间/空间复杂度并给出更精炼的实现建议。',
     ].join('\n'),
   }
 }
@@ -181,14 +190,13 @@ export async function runAiAssist(
     const base = aiConfig.baseUrl.trim().replace(/\/+$/, '')
     const controller = new AbortController()
     const timer = globalThis.setTimeout(() => controller.abort(), AI_TIMEOUT_MS)
-
     const onExternalAbort = () => controller.abort()
     options?.signal?.addEventListener('abort', onExternalAbort, { once: true })
 
     const messages = [
       {
         role: 'system',
-        content: '你是 C/C++ 算法调试助手。直接输出简明准确的 Markdown 分析，不寒暄，不编造运行结果。',
+        content: '你是一位克制精准的多语言编程与算法导师。直接输出清晰结论与最小改动建议，不寒暄，不编造运行结果。',
       },
       { role: 'user', content: buildPrompt(req) },
     ]
@@ -202,9 +210,7 @@ export async function runAiAssist(
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (canUseProxy) {
         const localToken = options?.localApiToken?.trim()
-        if (localToken) {
-          headers.Authorization = `Bearer ${localToken}`
-        }
+        if (localToken) headers.Authorization = `Bearer ${localToken}`
       } else {
         headers.Authorization = `Bearer ${aiConfig.apiKey.trim()}`
       }
@@ -227,7 +233,7 @@ export async function runAiAssist(
       if (content) {
         return {
           mode: 'openai-compatible',
-          title: `${model}${canUseProxy ? '（本地转发）' : ''} 分析`,
+          title: `${model}${canUseProxy ? '（本地转发）' : ''}`,
           markdown: content,
         }
       }
@@ -238,4 +244,37 @@ export async function runAiAssist(
   }
 
   return buildHeuristicResponse(req)
+}
+
+export async function parseProblemWithAi(
+  rawText: string,
+  aiConfig: AiConfig,
+  options?: { localApiBaseUrl?: string; localApiToken?: string },
+): Promise<ParsedProblemDraft> {
+  const fallback = parseRawProblemText(rawText)
+  if (aiConfig.provider !== 'openai-compatible' || (!aiConfig.apiKey.trim() && !aiConfig.useLocalProxy)) {
+    return fallback
+  }
+  try {
+    const res = await runAiAssist({ task: 'parse-problem', rawProblemText: rawText }, aiConfig, options)
+    const stripped = res.markdown.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim()
+    const parsed = JSON.parse(stripped) as Partial<ParsedProblemDraft>
+    return {
+      title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : fallback.title,
+      difficulty:
+        parsed.difficulty === '简单' || parsed.difficulty === '中等' || parsed.difficulty === '困难'
+          ? parsed.difficulty
+          : fallback.difficulty,
+      source: typeof parsed.source === 'string' && parsed.source.trim() ? parsed.source.trim() : fallback.source,
+      tags: Array.isArray(parsed.tags) && parsed.tags.length > 0 ? parsed.tags.map(String) : fallback.tags,
+      statement:
+        typeof parsed.statement === 'string' && parsed.statement.trim()
+          ? parsed.statement.trim()
+          : fallback.statement,
+      sampleInput: typeof parsed.sampleInput === 'string' ? parsed.sampleInput : fallback.sampleInput,
+      sampleOutput: typeof parsed.sampleOutput === 'string' ? parsed.sampleOutput : fallback.sampleOutput,
+    }
+  } catch {
+    return fallback
+  }
 }

@@ -4,8 +4,7 @@ import type * as MonacoNS from 'monaco-editor'
 let monacoInitPromise: Promise<typeof MonacoNS> | null = null
 
 /**
- * 按需加载 Monaco 核心编辑器 + C/C++ / Markdown 语言定义。
- * 避免全量导入 monaco-editor 带来的 70+ 无关语言与 TS/HTML/CSS/JSON 语言服务。
+ * 按需加载 Monaco 核心编辑器与主流语言语法定义，配置原汁原味 Winc 夜航 / 晴昼 编辑器配色。
  */
 export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
   if (!monacoInitPromise) {
@@ -13,7 +12,18 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
       import('monaco-editor/editor/editor.api.js'),
       import('monaco-editor/editor/editor.worker.js?worker'),
       import('monaco-editor/languages/definitions/cpp/register.js'),
+      import('monaco-editor/languages/definitions/python/register.js'),
+      import('monaco-editor/languages/definitions/javascript/register.js'),
+      import('monaco-editor/languages/definitions/typescript/register.js'),
+      import('monaco-editor/languages/definitions/go/register.js'),
+      import('monaco-editor/languages/definitions/rust/register.js'),
+      import('monaco-editor/languages/definitions/java/register.js'),
       import('monaco-editor/languages/definitions/markdown/register.js'),
+      import('monaco-editor/languages/definitions/html/register.js'),
+      import('monaco-editor/languages/definitions/css/register.js'),
+      import('monaco-editor/languages/definitions/shell/register.js'),
+      import('monaco-editor/languages/definitions/sql/register.js'),
+      import('monaco-editor/languages/definitions/yaml/register.js'),
       import('monaco-editor/editor/browser/coreCommands.js'),
       import('monaco-editor/editor/browser/widget/codeEditor/codeEditorWidget.js'),
       import('monaco-editor/editor/browser/widget/diffEditor/diffEditor.contribution.js'),
@@ -44,50 +54,65 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
           }
         }
         loader.config({ monaco: monacoMod })
-        monacoMod.editor.defineTheme('fancode-dark', {
+
+        // Winc Night（「Winc 夜航」）OKLCH 均衡语法色 + 蓝灰炭底 #1B1E24
+        monacoMod.editor.defineTheme('winc-night', {
           base: 'vs-dark',
           inherit: true,
           rules: [
-            { token: 'comment', foreground: '71717a', fontStyle: 'italic' },
-            { token: 'keyword', foreground: '93c5fd' },
-            { token: 'type', foreground: '5eead4' },
-            { token: 'string', foreground: 'fcd34d' },
-            { token: 'number', foreground: 'fda4af' },
+            { token: '', foreground: 'D4D8DF' },
+            { token: 'comment', foreground: '7F8796', fontStyle: 'italic' },
+            { token: 'keyword', foreground: 'D7915C' },
+            { token: 'type', foreground: '6DDAD6' },
+            { token: 'string', foreground: '75B18B' },
+            { token: 'number', foreground: 'C28EC4' },
+            { token: 'identifier', foreground: 'D4D8DF' },
+            { token: 'function', foreground: '6FB7F0' },
+            { token: 'delimiter', foreground: '959CA8' },
           ],
           colors: {
-            'editor.background': '#111114',
-            'editor.foreground': '#e4e4e7',
-            'editorLineNumber.foreground': '#52525b',
-            'editorLineNumber.activeForeground': '#a1a1aa',
-            'editor.lineHighlightBackground': '#17171c',
-            'editorGutter.background': '#111114',
-            'editor.selectionBackground': '#263040',
-            'editorCursor.foreground': '#e4e4e7',
-            'editorIndentGuide.background1': '#222229',
-            'editorIndentGuide.activeBackground1': '#363640',
+            'editor.background': '#1B1E24',
+            'editor.foreground': '#D4D8DF',
+            'editorLineNumber.foreground': '#4E5562',
+            'editorLineNumber.activeForeground': '#A9B0BC',
+            'editor.lineHighlightBackground': '#20242C',
+            'editorGutter.background': '#1B1E24',
+            'editor.selectionBackground': '#2C4468',
+            'editorCursor.foreground': '#78AEF2',
+            'editorIndentGuide.background1': '#252932',
+            'editorIndentGuide.activeBackground1': '#3B4252',
+            'editorWidget.background': '#23272E',
+            'editorWidget.border': '#343A46',
           },
         })
-        monacoMod.editor.defineTheme('fancode-light', {
+
+        // Winc Day（「Winc 晴昼」）低眩光柔灰白底 #FBFBFC
+        monacoMod.editor.defineTheme('winc-day', {
           base: 'vs',
           inherit: true,
           rules: [
-            { token: 'comment', foreground: '8e8e98', fontStyle: 'italic' },
-            { token: 'keyword', foreground: '1d4ed8' },
-            { token: 'type', foreground: '0f766e' },
-            { token: 'string', foreground: 'b45309' },
-            { token: 'number', foreground: 'be123c' },
+            { token: '', foreground: '24272E' },
+            { token: 'comment', foreground: '767E8C', fontStyle: 'italic' },
+            { token: 'keyword', foreground: 'B54728' },
+            { token: 'type', foreground: '1A7485' },
+            { token: 'string', foreground: '24754B' },
+            { token: 'number', foreground: '6C43A8' },
+            { token: 'function', foreground: '2B66D2' },
+            { token: 'delimiter', foreground: '5C6370' },
           ],
           colors: {
-            'editor.background': '#ffffff',
-            'editor.foreground': '#18181b',
-            'editorLineNumber.foreground': '#a1a1aa',
-            'editorLineNumber.activeForeground': '#3f3f46',
-            'editor.lineHighlightBackground': '#f6f6f8',
-            'editorGutter.background': '#ffffff',
-            'editor.selectionBackground': '#dbeafe',
-            'editorCursor.foreground': '#18181b',
-            'editorIndentGuide.background1': '#ededf0',
-            'editorIndentGuide.activeBackground1': '#d4d4d8',
+            'editor.background': '#FBFBFC',
+            'editor.foreground': '#24272E',
+            'editorLineNumber.foreground': '#A4AAB5',
+            'editorLineNumber.activeForeground': '#5A606B',
+            'editor.lineHighlightBackground': '#F3F5F8',
+            'editorGutter.background': '#FBFBFC',
+            'editor.selectionBackground': '#C9DCFA',
+            'editorCursor.foreground': '#2B66D2',
+            'editorIndentGuide.background1': '#ECEEF2',
+            'editorIndentGuide.activeBackground1': '#D0D5DF',
+            'editorWidget.background': '#FFFFFF',
+            'editorWidget.border': '#DCDFE6',
           },
         })
         return monacoMod

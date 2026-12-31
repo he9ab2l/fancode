@@ -1,240 +1,134 @@
-import { resolveTheme, type ResolvedTheme, type ThemeMode } from '../lib/theme'
-import { MODULE_REGISTRY, type ModuleDefinition, type ModuleId } from './modules'
-
-export type AccentPresetId = 'emerald' | 'graphite' | 'cobalt' | 'indigo' | 'amber' | 'rose' | 'custom'
-export type RadiusScale = 'sharp' | 'balanced' | 'soft'
-export type DensityMode = 'compact' | 'comfortable'
-export type DefaultLandingRoute = '/overview' | '/workspace' | '/problems'
-
-export interface AccentPreset {
-  id: Exclude<AccentPresetId, 'custom'>
-  label: string
-  light: string
-  dark: string
-}
-
-export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: 'emerald', label: '翡翠绿', light: '#0e8064', dark: '#10a37f' },
-  { id: 'graphite', label: '石墨灰', light: '#18181b', dark: '#e4e4e7' },
-  { id: 'cobalt', label: '精密钴蓝', light: '#2563eb', dark: '#3b82f6' },
-  { id: 'indigo', label: '克制靛蓝', light: '#4f46e5', dark: '#6366f1' },
-  { id: 'amber', label: '暖琥珀', light: '#b45309', dark: '#d97706' },
-  { id: 'rose', label: '深玫红', light: '#be123c', dark: '#e11d48' },
-]
+export type ThemeMode = 'light' | 'dark' | 'system'
 
 export interface BackendConfig {
   mode: 'local-browser' | 'api-server'
   apiBaseUrl: string
-  apiToken?: string
+  apiToken: string
 }
 
 export interface AiConfig {
   provider: 'offline-heuristic' | 'openai-compatible'
   baseUrl: string
-  model: string
   apiKey: string
-  useLocalProxy?: boolean
+  model: string
+  useLocalProxy: boolean
 }
 
 export interface AppConfig {
-  brandName: string
-  defaultRoute: DefaultLandingRoute
   themeMode: ThemeMode
-  accentPreset: AccentPresetId
-  customAccentHex: string
-  radius: RadiusScale
-  density: DensityMode
-  codeFontSize: 12 | 13 | 14 | 15
-  codeLineHeight: 1.5 | 1.6 | 1.75
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  codeFontSize: number
+  codeLineHeight: number
   showLineNumbers: boolean
   codeFolding: boolean
-  sidebarCollapsed: boolean
-  dailyGoalMinutes: number
-  weeklyGoalMinutes: number
-  dailyProblemGoal: number
-  enabledModules: Record<ModuleId, boolean>
-  navOrder: ModuleId[]
   backend: BackendConfig
   ai: AiConfig
 }
 
-export const SURFACE_LIGHT = '#ffffff'
-export const SURFACE_DARK = '#121316'
-export const BG_LIGHT = '#f5f6f8'
-export const BG_DARK = '#0b0c0e'
-const AA_TEXT = 4.5
+export const CONFIG_STORAGE_KEY = 'fancode-winc-config-v1'
 
-export function createDefaultEnabledMap(): Record<ModuleId, boolean> {
-  const map = {} as Record<ModuleId, boolean>
-  for (const mod of MODULE_REGISTRY) {
-    map[mod.id] = mod.defaultEnabled
-  }
-  return map
+export const DEFAULT_CONFIG: AppConfig = {
+  themeMode: 'dark',
+  sidebarCollapsed: false,
+  sidebarWidth: 256,
+  codeFontSize: 13,
+  codeLineHeight: 1.55,
+  showLineNumbers: true,
+  codeFolding: true,
+  backend: {
+    mode: 'local-browser',
+    apiBaseUrl: 'http://127.0.0.1:3456',
+    apiToken: '',
+  },
+  ai: {
+    provider: 'offline-heuristic',
+    baseUrl: 'https://api.openai.com/v1',
+    apiKey: '',
+    model: 'gpt-4o-mini',
+    useLocalProxy: false,
+  },
 }
 
-export const DEFAULT_NAV_ORDER: ModuleId[] = MODULE_REGISTRY.filter((m) => m.category === 'nav')
-  .sort((a, b) => a.defaultOrder - b.defaultOrder)
-  .map((m) => m.id)
+export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
+  if (mode === 'light' || mode === 'dark') return mode
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+  return 'dark'
+}
 
-export function getDefaultAppConfig(): AppConfig {
+export function mergeConfig(partial?: Partial<AppConfig> | null): AppConfig {
+  if (!partial || typeof partial !== 'object') return structuredClone(DEFAULT_CONFIG)
   return {
-    brandName: 'fancode',
-    defaultRoute: '/overview',
-    themeMode: 'system',
-    accentPreset: 'emerald',
-    customAccentHex: '#0e8064',
-    radius: 'balanced',
-    density: 'compact',
-    codeFontSize: 13,
-    codeLineHeight: 1.6,
-    showLineNumbers: true,
-    codeFolding: true,
-    sidebarCollapsed: false,
-    dailyGoalMinutes: 120,
-    weeklyGoalMinutes: 600,
-    dailyProblemGoal: 3,
-    enabledModules: createDefaultEnabledMap(),
-    navOrder: [...DEFAULT_NAV_ORDER],
+    themeMode:
+      partial.themeMode === 'light' || partial.themeMode === 'dark' || partial.themeMode === 'system'
+        ? partial.themeMode
+        : DEFAULT_CONFIG.themeMode,
+    sidebarCollapsed:
+      typeof partial.sidebarCollapsed === 'boolean'
+        ? partial.sidebarCollapsed
+        : DEFAULT_CONFIG.sidebarCollapsed,
+    sidebarWidth:
+      typeof partial.sidebarWidth === 'number' && Number.isFinite(partial.sidebarWidth)
+        ? Math.min(400, Math.max(190, Math.round(partial.sidebarWidth)))
+        : DEFAULT_CONFIG.sidebarWidth,
+    codeFontSize:
+      typeof partial.codeFontSize === 'number' && Number.isFinite(partial.codeFontSize)
+        ? Math.min(20, Math.max(11, Math.round(partial.codeFontSize)))
+        : DEFAULT_CONFIG.codeFontSize,
+    codeLineHeight:
+      typeof partial.codeLineHeight === 'number' && Number.isFinite(partial.codeLineHeight)
+        ? Math.min(2, Math.max(1.3, Number(partial.codeLineHeight.toFixed(2))))
+        : DEFAULT_CONFIG.codeLineHeight,
+    showLineNumbers:
+      typeof partial.showLineNumbers === 'boolean'
+        ? partial.showLineNumbers
+        : DEFAULT_CONFIG.showLineNumbers,
+    codeFolding:
+      typeof partial.codeFolding === 'boolean' ? partial.codeFolding : DEFAULT_CONFIG.codeFolding,
     backend: {
-      mode: 'local-browser',
-      apiBaseUrl: 'http://127.0.0.1:3456',
-      apiToken: '',
+      mode: partial.backend?.mode === 'api-server' ? 'api-server' : 'local-browser',
+      apiBaseUrl:
+        typeof partial.backend?.apiBaseUrl === 'string' && partial.backend.apiBaseUrl.trim()
+          ? partial.backend.apiBaseUrl.trim()
+          : DEFAULT_CONFIG.backend.apiBaseUrl,
+      apiToken: typeof partial.backend?.apiToken === 'string' ? partial.backend.apiToken.trim() : '',
     },
     ai: {
-      provider: 'offline-heuristic',
-      baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o-mini',
-      apiKey: '',
-      useLocalProxy: false,
+      provider:
+        partial.ai?.provider === 'openai-compatible' ? 'openai-compatible' : 'offline-heuristic',
+      baseUrl:
+        typeof partial.ai?.baseUrl === 'string' && partial.ai.baseUrl.trim()
+          ? partial.ai.baseUrl.trim()
+          : DEFAULT_CONFIG.ai.baseUrl,
+      apiKey: typeof partial.ai?.apiKey === 'string' ? partial.ai.apiKey : '',
+      model:
+        typeof partial.ai?.model === 'string' && partial.ai.model.trim()
+          ? partial.ai.model.trim()
+          : DEFAULT_CONFIG.ai.model,
+      useLocalProxy: Boolean(partial.ai?.useLocalProxy),
     },
   }
 }
 
-export function resolveThemeMode(mode: ThemeMode): ResolvedTheme {
-  return resolveTheme(mode)
-}
-
-function normalizeHex(hex: string): string {
-  const clean = hex.trim()
-  if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean
-  return '#0e8064'
-}
-
-export function relativeLuminance(hex: string): number {
-  const clean = normalizeHex(hex).slice(1)
-  const [r, g, b] = [0, 2, 4].map((i) => {
-    const v = parseInt(clean.slice(i, i + 2), 16) / 255
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
-/** 按比例向目标色混合，在保持色相的前提下按需加深或提亮 */
-export function mixHex(hex: string, target: string, amount: number): string {
-  const from = normalizeHex(hex)
-    .slice(1)
-    .match(/../g)!
-    .map((c) => parseInt(c, 16))
-  const to = normalizeHex(target)
-    .slice(1)
-    .match(/../g)!
-    .map((c) => parseInt(c, 16))
-  const mixed = from.map((v, i) => Math.round(v + (to[i] - v) * amount))
-  return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`
-}
-
-/** 实心强调色底上的文字：白或纯黑二选一，取对比度更高者（任意色相下均 >= 4.58:1） */
-export function resolveOnAccent(accent: string): string {
-  return contrastRatio(accent, '#ffffff') >= contrastRatio(accent, '#000000') ? '#ffffff' : '#000000'
-}
-
-/** 强调色作为文字时的颜色：按需向黑/白混色直至满足 WCAG AA（>= 4.6:1） */
-export function resolveAccentInk(accent: string, resolvedTheme: ResolvedTheme): string {
-  const surface = resolvedTheme === 'dark' ? SURFACE_DARK : SURFACE_LIGHT
-  const toward = resolvedTheme === 'dark' ? '#ffffff' : '#000000'
-  for (let step = 0; step <= 100; step += 1) {
-    const candidate = mixHex(accent, toward, step / 100)
-    if (contrastRatio(candidate, surface) >= AA_TEXT + 0.1) return candidate
-  }
-  return resolvedTheme === 'dark' ? '#ffffff' : '#000000'
-}
-
-export function resolveAccentHex(
-  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
-  resolvedTheme: ResolvedTheme,
-): string {
-  if (config.accentPreset === 'custom') return normalizeHex(config.customAccentHex)
-  const preset = ACCENT_PRESETS.find((p) => p.id === config.accentPreset) ?? ACCENT_PRESETS[0]
-  return resolvedTheme === 'dark' ? preset.dark : preset.light
-}
-
-export interface AccentTokens {
-  accent: string
-  accentInk: string
-  onAccent: string
-}
-
-export function resolveAccentTokens(
-  config: Pick<AppConfig, 'accentPreset' | 'customAccentHex'>,
-  resolvedTheme: ResolvedTheme,
-): AccentTokens {
-  const accent = resolveAccentHex(config, resolvedTheme)
-  return {
-    accent,
-    accentInk: resolveAccentInk(accent, resolvedTheme),
-    onAccent: resolveOnAccent(accent),
-  }
-}
-
-/** 将可调外观配置同步到 DOM 属性与 CSS 自定义变量（唯一主题链路） */
-export function applyConfigToDom(config: AppConfig, suppressTransitions = false): ResolvedTheme {
-  const resolved = resolveThemeMode(config.themeMode)
+export function applyConfigToDocument(config: AppConfig): 'light' | 'dark' {
+  const resolved = resolveTheme(config.themeMode)
   if (typeof document === 'undefined') return resolved
-
   const root = document.documentElement
-  if (suppressTransitions) {
+  const prev = root.dataset.theme
+  if (prev && prev !== resolved) {
     root.classList.add('theme-switching')
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => root.classList.remove('theme-switching'))
+    })
   }
-
   root.dataset.theme = resolved
   root.classList.toggle('dark', resolved === 'dark')
   root.style.colorScheme = resolved
-  root.dataset.radius = config.radius
-  root.dataset.density = config.density
-
-  const { accent, accentInk, onAccent } = resolveAccentTokens(config, resolved)
-
-  root.style.setProperty('--accent', accent)
-  root.style.setProperty('--accent-ink', accentInk)
-  root.style.setProperty('--on-accent', onAccent)
   root.style.setProperty('--code-size', `${config.codeFontSize}px`)
   root.style.setProperty('--code-lh', String(config.codeLineHeight))
-
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? BG_DARK : BG_LIGHT)
-
-  if (suppressTransitions) {
-    window.setTimeout(() => root.classList.remove('theme-switching'), 40)
-  }
-
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#15171C' : '#E9EBEF')
   return resolved
-}
-
-export function isModuleEnabled(config: AppConfig, id: ModuleId): boolean {
-  const def = MODULE_REGISTRY.find((m) => m.id === id)
-  if (def?.locked) return true
-  return config.enabledModules[id] ?? def?.defaultEnabled ?? true
-}
-
-export function getOrderedNavModules(config: AppConfig): ModuleDefinition[] {
-  const navDefs = MODULE_REGISTRY.filter((m) => m.category === 'nav')
-  const orderIndex = new Map(config.navOrder.map((id, idx) => [id, idx]))
-  return [...navDefs]
-    .sort((a, b) => (orderIndex.get(a.id) ?? a.defaultOrder) - (orderIndex.get(b.id) ?? b.defaultOrder))
-    .filter((m) => m.id !== 'settings' && isModuleEnabled(config, m.id))
 }

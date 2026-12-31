@@ -15,3 +15,4 @@ coverage/
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/fancode-design-system/
+.stitch.json

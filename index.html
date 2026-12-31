@@ -1,25 +1,25 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-density="compact" data-radius="balanced">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
-      content="fancode · 面向 C / C++ 刷题与算法推演的个人代码工作台：编码、画板、调试理解、笔记与训练统计。"
+      content="fancode · 极简 Winc 风格个人云端 IDE 与编程学习工作台：多语言编码、算法刷题、Markdown 笔记、白板推演与学习统计。"
     />
-    <meta name="theme-color" content="#f5f6f8" />
-    <title>fancode · 算法代码工作台</title>
+    <meta name="theme-color" content="#15171C" />
+    <title>fancode</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101216'/%3E%3Cpath d='M12.4 10.6 8 16l4.4 5.4M19.6 10.6 24 16l-4.4 5.4' stroke='white' stroke-width='2.1' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='16' r='1.5' fill='white'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1E24'/%3E%3Cpath d='M12.4 10.6 8 16l4.4 5.4M19.6 10.6 24 16l-4.4 5.4' stroke='%2378AEF2' stroke-width='2.1' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='16' r='1.5' fill='%23D4D8DF'/%3E%3C/svg%3E"
     />
     <script>
       ;(function () {
         try {
-          var cfgRaw = localStorage.getItem('fancode-config-v1')
-          var cfgParsed = cfgRaw ? JSON.parse(cfgRaw) : null
-          var cfg = (cfgParsed && cfgParsed.state && cfgParsed.state.config) || cfgParsed
-          var mode = (cfg && cfg.themeMode) || 'system'
+          var raw = localStorage.getItem('fancode-winc-config-v1')
+          var parsed = raw ? JSON.parse(raw) : null
+          var cfg = (parsed && parsed.state && parsed.state.config) || parsed
+          var mode = (cfg && cfg.themeMode) || 'dark'
           var dark =
             mode === 'dark' ||
             (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -28,88 +28,12 @@
           root.dataset.theme = resolved
           root.classList.toggle('dark', dark)
           root.style.colorScheme = resolved
-          if (cfg && cfg.density) root.dataset.density = cfg.density
-          if (cfg && cfg.radius) root.dataset.radius = cfg.radius
-          // 预设与派生逻辑须与 src/core/config.ts 保持一致（theme-tokens.test.tsx 与 index-html.test.ts 自动校验）
-          var presets = {
-            emerald: ['#0e8064', '#10a37f'],
-            graphite: ['#18181b', '#e4e4e7'],
-            cobalt: ['#2563eb', '#3b82f6'],
-            indigo: ['#4f46e5', '#6366f1'],
-            amber: ['#b45309', '#d97706'],
-            rose: ['#be123c', '#e11d48'],
-          }
-          var normalize = function (hex) {
-            return /^#[0-9a-fA-F]{6}$/.test(hex || '') ? hex : '#0e8064'
-          }
-          var luminance = function (hex) {
-            var c = normalize(hex)
-              .slice(1)
-              .match(/../g)
-              .map(function (pair) {
-                var v = parseInt(pair, 16) / 255
-                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
-              })
-            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-          }
-          var contrast = function (a, b) {
-            var pair = [luminance(a), luminance(b)].sort(function (x, y) {
-              return y - x
-            })
-            return (pair[0] + 0.05) / (pair[1] + 0.05)
-          }
-          var mix = function (hex, target, amount) {
-            var from = normalize(hex)
-              .slice(1)
-              .match(/../g)
-              .map(function (p) {
-                return parseInt(p, 16)
-              })
-            var to = target
-              .slice(1)
-              .match(/../g)
-              .map(function (p) {
-                return parseInt(p, 16)
-              })
-            return (
-              '#' +
-              from
-                .map(function (v, i) {
-                  return Math.round(v + (to[i] - v) * amount)
-                    .toString(16)
-                    .padStart(2, '0')
-                })
-                .join('')
-            )
-          }
           var codeSize = (cfg && cfg.codeFontSize) || 13
-          var codeLh = (cfg && cfg.codeLineHeight) || 1.6
+          var codeLh = (cfg && cfg.codeLineHeight) || 1.55
           root.style.setProperty('--code-size', codeSize + 'px')
           root.style.setProperty('--code-lh', String(codeLh))
-          var accent = null
-          if (cfg && cfg.accentPreset === 'custom') {
-            accent = normalize(cfg.customAccentHex)
-          } else if (cfg && presets[cfg.accentPreset]) {
-            accent = presets[cfg.accentPreset][dark ? 1 : 0]
-          }
-          if (accent) {
-            var surface = dark ? '#121316' : '#ffffff'
-            var toward = dark ? '#ffffff' : '#000000'
-            var ink = accent
-            for (var step = 0; step <= 100; step += 1) {
-              var candidate = mix(accent, toward, step / 100)
-              if (contrast(candidate, surface) >= 4.6) {
-                ink = candidate
-                break
-              }
-            }
-            var onAccent = contrast(accent, '#ffffff') >= contrast(accent, '#000000') ? '#ffffff' : '#000000'
-            root.style.setProperty('--accent', accent)
-            root.style.setProperty('--accent-ink', ink)
-            root.style.setProperty('--on-accent', onAccent)
-          }
           var meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', dark ? '#0b0c0e' : '#f5f6f8')
+          if (meta) meta.setAttribute('content', dark ? '#15171C' : '#E9EBEF')
         } catch (e) {}
       })()
     </script>

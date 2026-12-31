@@ -1,4 +1,4 @@
-import type { ProblemEntry, SyntaxDiagnostic, TestCase } from '../types/domain'
+import type { LanguageId, ProblemItem, SyntaxDiagnostic, TestCaseItem } from '../types/ide'
 
 export interface ExecuteSourceFile {
   path: string
@@ -16,13 +16,12 @@ export interface ExecuteRequest {
   timeLimitMs: number
   memLimitMb: number
   stdin?: string
-  cases: TestCase[]
+  cases: TestCaseItem[]
   singleCaseId?: string
 }
 
 export interface CaseExecutionResult {
   caseId: string
-  /** skipped 表示用例未被真实执行（本地静态预检），不得计入通过率 */
   status: 'pass' | 'fail' | 'skipped'
   actual: string
   ms: number
@@ -31,7 +30,6 @@ export interface CaseExecutionResult {
 
 export interface ExecuteResponse {
   mode: 'api-server' | 'local-preview'
-  /** 结果是否由真实执行产生。false 表示只做了静态预检，不得计入通过率、不得判定题目完成。 */
   verified: boolean
   compileOk: boolean
   compileCommand: string
@@ -46,16 +44,20 @@ export interface ExecuteResponse {
   notice: string
 }
 
-export type AiTaskKind = 'walkthrough' | 'diagnose' | 'complexity' | 'parse-problem'
+export type AiTaskKind = 'walkthrough' | 'diagnose' | 'complexity' | 'parse-problem' | 'ask'
 
 export interface AiAssistRequest {
   task: AiTaskKind
-  problem: ProblemEntry
-  code: string
+  title?: string
+  language?: LanguageId
+  statement?: string
+  code?: string
   selectedLine?: number
   lastStderr?: string
-  failedCase?: TestCase
+  failedCase?: TestCaseItem
   rawProblemText?: string
+  question?: string
+  problem?: ProblemItem
 }
 
 export interface AiAssistResponse {
@@ -68,5 +70,6 @@ export interface BackendHealth {
   ok: boolean
   statusText: string
   compilers?: string[]
+  languages?: string[]
   debugger?: string | null
 }
