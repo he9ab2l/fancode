@@ -69,6 +69,11 @@ function normalizeBackendExecuteResponse(raw: unknown, fallbackCommand: string, 
   }
 }
 
+function buildBackendAuthHeaders(backend: BackendConfig): Record<string, string> {
+  const token = backend.apiToken?.trim()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 export async function checkBackendHealth(backend: BackendConfig): Promise<BackendHealth> {
   if (backend.mode === 'local-browser') {
     return {
@@ -81,9 +86,19 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
     return { ok: false, statusText: '请先填写编译服务地址' }
   }
   try {
-    const res = await fetchWithTimeout(`${base}/api/health`, { method: 'GET' }, HEALTH_TIMEOUT_MS)
+    const res = await fetchWithTimeout(
+      `${base}/api/health`,
+      { method: 'GET', headers: buildBackendAuthHeaders(backend) },
+      HEALTH_TIMEOUT_MS,
+    )
     if (!res.ok) {
-      return { ok: false, statusText: `服务端返回 HTTP ${res.status}` }
+      return {
+        ok: false,
+        statusText:
+          res.status === 401
+            ? '服务端鉴权失败（HTTP 401），请核对本地服务访问令牌'
+            : `服务端返回 HTTP ${res.status}`,
+      }
     }
     const data = (await res.json()) as Partial<BackendHealth>
     return {
@@ -123,13 +138,20 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
       `${base}/api/execute`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildBackendAuthHeaders(backend),
+        },
         body: JSON.stringify(req),
       },
       EXECUTE_TIMEOUT_MS,
     )
     if (!res.ok) {
-      throw new Error(`编译服务返回异常（HTTP ${res.status}）`)
+      throw new Error(
+        res.status === 401
+          ? '编译服务鉴权失败（HTTP 401），请在设置中填写有效的访问令牌'
+          : `编译服务返回异常（HTTP ${res.status}）`,
+      )
     }
     const json: unknown = await res.json()
     return normalizeBackendExecuteResponse(json, compileCommand, targetCases.length)

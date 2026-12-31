@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
@@ -5,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { executeCppRequest, probeEnvironment } from './runner.mjs'
 
 const MAX_BODY_BYTES = 1024 * 1024 // 1 MB
+const DEFAULT_ALLOWED_ORIGINS = ['http://127.0.0.1:5180', 'http://127.0.0.1:5181']
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 const MAX_ERROR_MESSAGE_LENGTH = 300
 
@@ -25,43 +27,86 @@ const DEFAULT_ALLOWED_AI_HOSTS = new Set([
   'api.siliconflow.cn',
 ])
 
-function isAllowedOrigin(origin) {
-  if (!origin) return true
+function normalizeOrigin(raw) {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
   try {
-    const url = new URL(origin)
-    return url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]'
+    const url = new URL(trimmed)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return url.origin
   } catch {
-    return false
+    return null
   }
 }
 
-function buildCorsHeaders(origin) {
-  const headers = {
+export function resolveAllowedOrigins(rawOrigins) {
+  const list = Array.isArray(rawOrigins)
+    ? rawOrigins
+    : typeof rawOrigins === 'string'
+      ? rawOrigins.split(',')
+      : []
+  const normalized = list.map(normalizeOrigin).filter(Boolean)
+  return new Set(normalized.length > 0 ? normalized : DEFAULT_ALLOWED_ORIGINS)
+}
+
+function isAllowedOrigin(origin, allowedOrigins) {
+  if (typeof origin !== 'string' || !origin) return false
+  return allowedOrigins.has(origin)
+}
+
+function isAllowedHost(hostHeader, port) {
+  if (typeof hostHeader !== 'string' || typeof port !== 'number') return false
+  const normalized = hostHeader.trim().toLowerCase()
+  return (
+    normalized === `127.0.0.1:${port}` ||
+    normalized === `localhost:${port}` ||
+    normalized === `[::1]:${port}`
+  )
+}
+
+function isAuthorizedRequest(req, expectedToken) {
+  const header = req.headers.authorization
+  if (typeof header !== 'string') return false
+  if (!header.startsWith('Bearer ')) return false
+  const provided = header.slice('Bearer '.length)
+  if (!provided || !expectedToken) return false
+  const providedBuf = Buffer.from(provided, 'utf8')
+  const expectedBuf = Buffer.from(expectedToken, 'utf8')
+  if (providedBuf.length !== expectedBuf.length) return false
+  return timingSafeEqual(providedBuf, expectedBuf)
+}
+
+function buildCorsHeaders(origin, allowedOrigins) {
+  if (!isAllowedOrigin(origin, allowedOrigins)) {
+    return {}
+  }
+  return {
+    'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Private-Network': 'true',
     'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
   }
-  if (origin && isAllowedOrigin(origin)) {
-    headers['Access-Control-Allow-Origin'] = origin
-    headers['Vary'] = 'Origin'
-  } else if (!origin) {
-    headers['Access-Control-Allow-Origin'] = '*'
-  }
-  return headers
 }
 
-function sendJson(res, statusCode, payload, origin) {
+function sendJson(res, statusCode, payload, corsHeaders = {}) {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    ...buildCorsHeaders(origin),
+    ...corsHeaders,
   }
   res.writeHead(statusCode, headers)
   res.end(JSON.stringify(payload))
 }
 
 async function readJsonBody(req) {
+  const rawContentType = typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : ''
+  const mediaType = rawContentType.split(';')[0].trim().toLowerCase()
+  if (mediaType !== 'application/json') {
+    throw Object.assign(new Error('仅支持 Content-Type: application/json 请求'), { statusCode: 415 })
+  }
+
   const chunks = []
   let total = 0
   for await (const chunk of req) {
@@ -403,52 +448,86 @@ export async function handleAiProxy(body, options = {}) {
   }
 }
 
-export function createFancodeServer() {
-  return createServer(async (req, res) => {
-    const origin = req.headers.origin
-    if (origin && !isAllowedOrigin(origin)) {
-      sendJson(res, 403, { ok: false, error: '仅允许本地回环来源访问' })
+export function createFancodeServer(options = {}) {
+  const configuredToken = String(options.apiToken ?? process.env.FANCODE_API_TOKEN ?? '').trim()
+  const apiToken = configuredToken || randomBytes(32).toString('hex')
+  const allowedOrigins = resolveAllowedOrigins(options.allowedOrigins ?? process.env.FANCODE_ALLOWED_ORIGINS)
+
+  const server = createServer(async (req, res) => {
+    const addr = server.address()
+    const boundPort = addr && typeof addr === 'object' ? addr.port : null
+    if (!isAllowedHost(req.headers.host, boundPort)) {
+      sendJson(res, 403, { ok: false, error: '仅允许本地回环 Host 访问' })
+      return
+    }
+
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : ''
+    if (origin && !isAllowedOrigin(origin, allowedOrigins)) {
+      sendJson(res, 403, { ok: false, error: '仅允许白名单内的本地来源访问' })
       return
     }
 
     if (req.method === 'OPTIONS') {
+      if (!origin || !isAllowedOrigin(origin, allowedOrigins)) {
+        sendJson(res, 403, { ok: false, error: '拒绝未授权来源的预检请求' })
+        return
+      }
       res.writeHead(204, {
         'Cache-Control': 'no-store',
-        ...buildCorsHeaders(origin),
+        ...buildCorsHeaders(origin, allowedOrigins),
       })
       res.end()
       return
     }
 
+    const corsHeaders = buildCorsHeaders(origin, allowedOrigins)
     const path = (req.url || '/').split('?')[0]
+
+    const isProtectedRoute =
+      (req.method === 'GET' && path === '/api/health') ||
+      (req.method === 'POST' && path === '/api/execute') ||
+      (req.method === 'POST' && path === '/api/ai/chat')
+
+    if (isProtectedRoute && !isAuthorizedRequest(req, apiToken)) {
+      sendJson(res, 401, { ok: false, error: '缺少或无效的访问令牌（Authorization: Bearer）' }, corsHeaders)
+      return
+    }
 
     try {
       if (req.method === 'GET' && path === '/api/health') {
         const health = await probeEnvironment()
-        sendJson(res, 200, health, origin)
+        sendJson(res, 200, health, corsHeaders)
         return
       }
 
       if (req.method === 'POST' && path === '/api/execute') {
         const body = await readJsonBody(req)
         const result = await executeCppRequest(body)
-        sendJson(res, 200, result, origin)
+        sendJson(res, 200, result, corsHeaders)
         return
       }
 
       if (req.method === 'POST' && path === '/api/ai/chat') {
         const body = await readJsonBody(req)
         const proxied = await handleAiProxy(body)
-        sendJson(res, proxied.status, proxied.data, origin)
+        sendJson(res, proxied.status, proxied.data, corsHeaders)
         return
       }
 
-      sendJson(res, 404, { ok: false, error: `未知接口：${path}` }, origin)
+      sendJson(res, 404, { ok: false, error: `未知接口：${path}` }, corsHeaders)
     } catch (err) {
       const status = typeof err?.statusCode === 'number' ? err.statusCode : 500
-      sendJson(res, status, { ok: false, error: err instanceof Error ? err.message : '服务端异常' }, origin)
+      sendJson(
+        res,
+        status,
+        { ok: false, error: err instanceof Error ? err.message : '服务端异常' },
+        corsHeaders,
+      )
     }
   })
+
+  server.apiToken = apiToken
+  return server
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]
@@ -458,5 +537,6 @@ if (isMain) {
   const server = createFancodeServer()
   server.listen(port, host, () => {
     console.log(`[fancode-server] listening on http://${host}:${port}`)
+    console.log(`[fancode-server] api token: ${server.apiToken}`)
   })
 }

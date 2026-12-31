@@ -275,9 +275,13 @@ describe('POST /api/ai/chat 端到端集成测试（重定向拦截与预设网�
 
     // 正常请求预设网关
     upstreamMode = 'ok'
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${proxyServer.apiToken}`,
+    }
     const okRes = await fetch(`${proxyBaseUrl}/api/ai/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         baseUrl: upstreamBaseUrl,
         model: 'gpt-4o-mini',
@@ -294,7 +298,7 @@ describe('POST /api/ai/chat 端到端集成测试（重定向拦截与预设网�
     redirectTargetHits = 0
     const redirRes = await fetch(`${proxyBaseUrl}/api/ai/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         baseUrl: upstreamBaseUrl,
         model: 'gpt-4o-mini',
