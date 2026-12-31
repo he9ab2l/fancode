@@ -22,6 +22,7 @@ export function SettingsModal() {
   const [healthMsg, setHealthMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [testingHealth, setTestingHealth] = useState(false)
   const [dataNotice, setDataNotice] = useState('')
+  const [confirmingReset, setConfirmingReset] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const testBackend = async () => {
@@ -363,17 +364,37 @@ export function SettingsModal() {
                   e.target.value = ''
                 }}
               />
-              <button
-                type="button"
-                onClick={() => {
-                  void resetWorkspace()
-                  setDataNotice('已重置为初始工作区')
-                }}
-                className="ml-auto flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[12px] text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>重置数据</span>
-              </button>
+              {confirmingReset ? (
+                <div className="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void resetWorkspace()
+                      setConfirmingReset(false)
+                      setDataNotice('已重置为初始工作区')
+                    }}
+                    className="flex min-h-[24px] items-center gap-1 rounded-[6px] bg-[var(--bad)] px-2.5 py-1 text-[12px] font-medium text-[var(--on-accent)] hover:opacity-90 cursor-pointer"
+                  >
+                    确认清空重置
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingReset(false)}
+                    className="flex min-h-[24px] items-center rounded-[6px] px-2 py-1 text-[12px] text-[var(--muted)] hover:bg-[var(--hover)] cursor-pointer"
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset(true)}
+                  className="ml-auto flex min-h-[24px] items-center gap-1 rounded-[6px] px-2.5 py-1 text-[12px] text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>重置数据</span>
+                </button>
+              )}
               {dataNotice && (
                 <span className="flex w-full items-center gap-1 text-[11.5px] text-[var(--ok)]">
                   <Check className="h-3.5 w-3.5" />

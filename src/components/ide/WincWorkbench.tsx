@@ -81,27 +81,31 @@ export function WincWorkbench() {
       const meta = e.metaKey || e.ctrlKey
       const key = e.key.toLowerCase()
 
-      // Global meta shortcuts
-      if (meta && !e.altKey) {
+      // Global meta shortcuts (strictly guard Shift & Alt so Ctrl+Shift+I / browser combos aren't hijacked)
+      if (meta && !e.altKey && !e.shiftKey) {
         if (key === 'k') {
+          if (ide.settingsOpen || newProblemOpenRef.current) return
           e.preventDefault()
           setPaletteOpen(!ide.paletteOpen)
           return
         }
         if (key === 'b') {
+          if (anyModalOpen) return
           e.preventDefault()
           const cur = useConfigStore.getState().config.sidebarCollapsed
           updateConfig({ sidebarCollapsed: !cur })
           return
         }
         if (key === 'i') {
+          if (anyModalOpen) return
           e.preventDefault()
           setAiOpen(!ide.aiOpen)
           return
         }
         if (key === ',') {
+          if (ide.paletteOpen || newProblemOpenRef.current) return
           e.preventDefault()
-          setSettingsOpen(true)
+          setSettingsOpen(!ide.settingsOpen)
           return
         }
         if (key === 's') {
@@ -123,20 +127,20 @@ export function WincWorkbench() {
         }
       }
 
-      // Alt-based tab management shortcuts (suppressed when any modal is open)
-      if (e.altKey && !meta && !anyModalOpen) {
-        if (key === 'w') {
+      // Alt-based tab management shortcuts (match physical e.code so macOS Option symbols work)
+      if (e.altKey && !meta && !e.shiftKey && !anyModalOpen) {
+        if (e.code === 'KeyW' || key === 'w') {
           if (ide.activeTabId) {
             e.preventDefault()
             ide.closeTab(ide.activeTabId)
           }
           return
         }
-        if (e.key === '[' || e.key === ']') {
+        if (e.code === 'BracketLeft' || e.code === 'BracketRight' || e.key === '[' || e.key === ']') {
           if (ide.openTabs.length > 1) {
             e.preventDefault()
             const curIdx = ide.openTabs.findIndex((t) => t.id === ide.activeTabId)
-            const delta = e.key === ']' ? 1 : -1
+            const delta = e.code === 'BracketRight' || e.key === ']' ? 1 : -1
             const nextIdx =
               curIdx === -1
                 ? 0

@@ -41,12 +41,45 @@ function makeTabId(kind: IdeTabKind, refId: string): string {
   return `tab-${kind}-${refId}`
 }
 
-export interface PendingUndo {
-  kind: 'file' | 'problem' | 'note' | 'whiteboard'
-  label: string
-  snapshot: WorkspaceSnapshot
-  lastRunEntry?: { refId: string; response: ExecuteResponse }
-}
+export type PendingUndo =
+  | {
+      kind: 'file'
+      label: string
+      item: ProjectFile
+      index: number
+      tab?: IdeTab
+      wasActive: boolean
+      wasSplit: boolean
+      lastRunEntry?: { refId: string; response: ExecuteResponse }
+    }
+  | {
+      kind: 'problem'
+      label: string
+      item: ProblemItem
+      index: number
+      tab?: IdeTab
+      wasActive: boolean
+      wasSplit: boolean
+      lastRunEntry?: { refId: string; response: ExecuteResponse }
+    }
+  | {
+      kind: 'note'
+      label: string
+      item: NoteItem
+      index: number
+      tab?: IdeTab
+      wasActive: boolean
+      wasSplit: boolean
+    }
+  | {
+      kind: 'whiteboard'
+      label: string
+      item: WhiteboardItem
+      index: number
+      tab?: IdeTab
+      wasActive: boolean
+      wasSplit: boolean
+    }
 
 export interface IdeStoreState extends WorkspaceSnapshot {
   hydrated: boolean
@@ -486,8 +519,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       }
       const cleanSnap = sanitizeWorkspaceSnapshot(res.snapshot)
       if (cleanSnap) {
+        if (undoTimer) {
+          clearTimeout(undoTimer)
+          undoTimer = null
+        }
         set({
           ...cleanSnap,
+          pendingUndo: null,
           cloudSyncState: 'synced',
           cloudSyncMessage: '云端已同步',
           lastSavedAt: new Date().toISOString(),
@@ -541,6 +579,10 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         ...fresh,
         lastRunByRefId: {},
         diagnosticsByTarget: {},
+        runnerOpen: false,
+        aiOpen: false,
+        settingsOpen: false,
+        paletteOpen: false,
         saving: false,
         lastSavedAt: null,
         cloudSyncState: 'local',
@@ -557,14 +599,55 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         undoTimer = null
       }
       commit((s) => {
-        const nextRuns = pending.lastRunEntry
-          ? { ...s.lastRunByRefId, [pending.lastRunEntry.refId]: pending.lastRunEntry.response }
-          : s.lastRunByRefId
-        return {
-          ...pending.snapshot,
-          lastRunByRefId: nextRuns,
+        const insertAt = <T,>(arr: T[], idx: number, val: T): T[] => {
+          const copy = arr.slice()
+          copy.splice(Math.max(0, Math.min(idx, copy.length)), 0, val)
+          return copy
+        }
+
+        const openTabs =
+          pending.tab && !s.openTabs.some((t) => t.id === pending.tab!.id)
+            ? [...s.openTabs, pending.tab]
+            : s.openTabs
+        const activeTabId = pending.wasActive && pending.tab ? pending.tab.id : s.activeTabId
+        let splitTabId = pending.wasSplit && pending.tab ? pending.tab.id : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) splitTabId = null
+
+        const basePatch: Partial<IdeStoreState> = {
+          openTabs,
+          activeTabId,
+          splitTabId,
           pendingUndo: null,
         }
+
+        if (pending.kind === 'file') {
+          const files = s.files.some((f) => f.id === pending.item.id)
+            ? s.files
+            : insertAt(s.files, pending.index, pending.item)
+          const lastRunByRefId = pending.lastRunEntry
+            ? { ...s.lastRunByRefId, [pending.lastRunEntry.refId]: pending.lastRunEntry.response }
+            : s.lastRunByRefId
+          return { ...basePatch, files, lastRunByRefId }
+        }
+        if (pending.kind === 'problem') {
+          const problems = s.problems.some((p) => p.id === pending.item.id)
+            ? s.problems
+            : insertAt(s.problems, pending.index, pending.item)
+          const lastRunByRefId = pending.lastRunEntry
+            ? { ...s.lastRunByRefId, [pending.lastRunEntry.refId]: pending.lastRunEntry.response }
+            : s.lastRunByRefId
+          return { ...basePatch, problems, lastRunByRefId }
+        }
+        if (pending.kind === 'note') {
+          const notes = s.notes.some((n) => n.id === pending.item.id)
+            ? s.notes
+            : insertAt(s.notes, pending.index, pending.item)
+          return { ...basePatch, notes }
+        }
+        const whiteboards = s.whiteboards.some((w) => w.id === pending.item.id)
+          ? s.whiteboards
+          : insertAt(s.whiteboards, pending.index, pending.item)
+        return { ...basePatch, whiteboards }
       })
     },
 
@@ -703,13 +786,14 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
     deleteFile: (fileId) => {
       const cur = get()
-      const target = cur.files.find((f) => f.id === fileId)
-      if (!target) return
-      const prevSnapshot = extractSnapshot(cur)
+      const idx = cur.files.findIndex((f) => f.id === fileId)
+      if (idx === -1) return
+      const target = cur.files[idx]
+      const tabId = makeTabId('file', fileId)
+      const prevTab = cur.openTabs.find((t) => t.id === tabId)
       const prevRun = cur.lastRunByRefId[fileId]
       scheduleUndoExpiry()
       commit((s) => {
-        const tabId = makeTabId('file', fileId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
         let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
@@ -725,7 +809,11 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           pendingUndo: {
             kind: 'file',
             label: `已删除文件「${target.name}」`,
-            snapshot: prevSnapshot,
+            item: target,
+            index: idx,
+            tab: prevTab,
+            wasActive: s.activeTabId === tabId,
+            wasSplit: s.splitTabId === tabId,
             lastRunEntry: prevRun ? { refId: fileId, response: prevRun } : undefined,
           },
         }
@@ -785,13 +873,14 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
     deleteProblem: (problemId) => {
       const cur = get()
-      const target = cur.problems.find((p) => p.id === problemId)
-      if (!target) return
-      const prevSnapshot = extractSnapshot(cur)
+      const idx = cur.problems.findIndex((p) => p.id === problemId)
+      if (idx === -1) return
+      const target = cur.problems[idx]
+      const tabId = makeTabId('problem', problemId)
+      const prevTab = cur.openTabs.find((t) => t.id === tabId)
       const prevRun = cur.lastRunByRefId[problemId]
       scheduleUndoExpiry()
       commit((s) => {
-        const tabId = makeTabId('problem', problemId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
         let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
@@ -807,7 +896,11 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           pendingUndo: {
             kind: 'problem',
             label: `已删除题目「${target.title}」`,
-            snapshot: prevSnapshot,
+            item: target,
+            index: idx,
+            tab: prevTab,
+            wasActive: s.activeTabId === tabId,
+            wasSplit: s.splitTabId === tabId,
             lastRunEntry: prevRun ? { refId: problemId, response: prevRun } : undefined,
           },
         }
@@ -863,12 +956,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
     deleteNote: (noteId) => {
       const cur = get()
-      const target = cur.notes.find((n) => n.id === noteId)
-      if (!target) return
-      const prevSnapshot = extractSnapshot(cur)
+      const idx = cur.notes.findIndex((n) => n.id === noteId)
+      if (idx === -1) return
+      const target = cur.notes[idx]
+      const tabId = makeTabId('note', noteId)
+      const prevTab = cur.openTabs.find((t) => t.id === tabId)
       scheduleUndoExpiry()
       commit((s) => {
-        const tabId = makeTabId('note', noteId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
         let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
@@ -881,7 +975,11 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           pendingUndo: {
             kind: 'note',
             label: `已删除笔记「${target.title}」`,
-            snapshot: prevSnapshot,
+            item: target,
+            index: idx,
+            tab: prevTab,
+            wasActive: s.activeTabId === tabId,
+            wasSplit: s.splitTabId === tabId,
           },
         }
       })
@@ -915,12 +1013,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
     deleteWhiteboard: (boardId) => {
       const cur = get()
-      const target = cur.whiteboards.find((w) => w.id === boardId)
-      if (!target) return
-      const prevSnapshot = extractSnapshot(cur)
+      const idx = cur.whiteboards.findIndex((w) => w.id === boardId)
+      if (idx === -1) return
+      const target = cur.whiteboards[idx]
+      const tabId = makeTabId('whiteboard', boardId)
+      const prevTab = cur.openTabs.find((t) => t.id === tabId)
       scheduleUndoExpiry()
       commit((s) => {
-        const tabId = makeTabId('whiteboard', boardId)
         const openTabs = s.openTabs.filter((t) => t.id !== tabId)
         const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
         let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
@@ -933,7 +1032,11 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           pendingUndo: {
             kind: 'whiteboard',
             label: `已删除白板「${target.title}」`,
-            snapshot: prevSnapshot,
+            item: target,
+            index: idx,
+            tab: prevTab,
+            wasActive: s.activeTabId === tabId,
+            wasSplit: s.splitTabId === tabId,
           },
         }
       })

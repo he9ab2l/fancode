@@ -138,9 +138,15 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex items-center gap-2">
                     {c.status === 'pass' ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ok)]" />
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[var(--ok)]">
+                        <CheckCircle2 aria-hidden="true" className="h-3 w-3 shrink-0" />
+                        <span>通过</span>
+                      </span>
                     ) : c.status === 'fail' ? (
-                      <AlertCircle className="h-3.5 w-3.5 text-[var(--bad)]" />
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[var(--bad)]">
+                        <AlertCircle aria-hidden="true" className="h-3 w-3 shrink-0" />
+                        <span>失败</span>
+                      </span>
                     ) : null}
                     <span className="font-medium text-[var(--ink)]">{c.name}</span>
                     {typeof c.ms === 'number' && c.ms > 0 && (

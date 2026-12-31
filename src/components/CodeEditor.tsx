@@ -32,6 +32,7 @@ export function CodeEditor({
   value,
   onChange,
   language = 'cpp',
+  modelPath,
   diagnostics = [],
   onCursorLineChange,
   onSaveShortcut,
@@ -42,6 +43,7 @@ export function CodeEditor({
   value: string
   onChange?: (val: string) => void
   language?: LanguageId
+  modelPath?: string
   diagnostics?: SyntaxDiagnostic[]
   onCursorLineChange?: (line: number) => void
   onSaveShortcut?: () => void
@@ -193,6 +195,7 @@ export function CodeEditor({
     <div className={cn('h-full w-full overflow-hidden', className)}>
       <EditorComp
         height="100%"
+        path={modelPath}
         language={monacoLang}
         theme={resolvedTheme === 'dark' ? 'winc-night' : 'winc-day'}
         value={value}
