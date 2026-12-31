@@ -1,7 +1,12 @@
 import { create } from 'zustand'
 import { indexedDbWorkspaceRepository } from '../lib/idb-storage'
 import { createInitialWorkspace } from '../lib/seed-ide'
-import { fetchCloudWorkspace, isCloudSyncReady, pushCloudWorkspace } from '../services/cloud-sync'
+import {
+  clearStoredWorkspaceEtag,
+  fetchCloudWorkspace,
+  isCloudSyncReady,
+  pushCloudWorkspace,
+} from '../services/cloud-sync'
 import { executeCode, resolveCompilerCommand } from '../services/execution'
 import type { ExecuteResponse } from '../services/types'
 import {
@@ -405,6 +410,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       if (saved) {
         set({ ...saved, hydrated: true })
       } else {
+        clearStoredWorkspaceEtag()
         set({ hydrated: true })
       }
       const backend = useConfigStore.getState().config.backend
@@ -435,6 +441,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       pendingCloudSnapshot = null
       queuedCloudSnap = null
       syncSeq += 1
+      clearStoredWorkspaceEtag()
       set({ cloudSyncState: 'local', cloudSyncMessage: '' })
     },
 
@@ -469,6 +476,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       if (!res.ok) {
         set({ cloudSyncState: 'error', cloudSyncMessage: res.error ?? '云端同步失败' })
         return { ok: false, message: res.error ?? '云端同步失败' }
+      }
+      if (res.notModified) {
+        set({
+          cloudSyncState: 'synced',
+          cloudSyncMessage: '云端已同步',
+        })
+        return { ok: true, message: '云端工作区无变更' }
       }
       const cleanSnap = sanitizeWorkspaceSnapshot(res.snapshot)
       if (cleanSnap) {
@@ -521,6 +535,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         undoTimer = null
       }
       await indexedDbWorkspaceRepository.clear()
+      clearStoredWorkspaceEtag()
       const fresh = createInitialWorkspace()
       set({
         ...fresh,
