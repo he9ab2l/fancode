@@ -169,7 +169,7 @@ function buildHeuristicResponse(req: AiAssistRequest): AiAssistResponse {
 export async function runAiAssist(
   req: AiAssistRequest,
   aiConfig: AiConfig,
-  options?: { signal?: AbortSignal; localApiBaseUrl?: string },
+  options?: { signal?: AbortSignal; localApiBaseUrl?: string; localApiToken?: string },
 ): Promise<AiAssistResponse> {
   const canUseProxy =
     aiConfig.provider === 'openai-compatible' &&
@@ -200,7 +200,12 @@ export async function runAiAssist(
         : `${base}/chat/completions`
 
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (!canUseProxy) {
+      if (canUseProxy) {
+        const localToken = options?.localApiToken?.trim()
+        if (localToken) {
+          headers.Authorization = `Bearer ${localToken}`
+        }
+      } else {
         headers.Authorization = `Bearer ${aiConfig.apiKey.trim()}`
       }
 

@@ -96,4 +96,26 @@ describe('ai service & problem parser', () => {
     const headers = (calledInit?.headers ?? {}) as Record<string, string>
     expect(headers.Authorization).toBeUndefined()
   })
+
+  it('开启本地服务端 AI 代理并提供 localApiToken 时附带 Bearer 令牌头', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ choices: [{ message: { content: '### 鉴权代理分析' } }] }), { status: 200 }),
+    )
+    const res = await runAiAssist(
+      { task: 'walkthrough', problem: sample, code: sample.files[0].content },
+      {
+        provider: 'openai-compatible',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini',
+        apiKey: '',
+        useLocalProxy: true,
+      },
+      { localApiBaseUrl: 'http://127.0.0.1:3456/', localApiToken: 'local-session-token' },
+    )
+    expect(res.mode).toBe('openai-compatible')
+    expect(res.markdown).toBe('### 鉴权代理分析')
+    const [, calledInit] = spy.mock.calls[0]
+    const headers = (calledInit?.headers ?? {}) as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer local-session-token')
+  })
 })

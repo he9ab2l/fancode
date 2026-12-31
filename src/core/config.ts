@@ -25,6 +25,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
 export interface BackendConfig {
   mode: 'local-browser' | 'api-server'
   apiBaseUrl: string
+  apiToken?: string
 }
 
 export interface AiConfig {
@@ -97,6 +98,7 @@ export function getDefaultAppConfig(): AppConfig {
     backend: {
       mode: 'local-browser',
       apiBaseUrl: 'http://127.0.0.1:3456',
+      apiToken: '',
     },
     ai: {
       provider: 'offline-heuristic',
