@@ -25,6 +25,7 @@ export const WincStatusBar = memo(function WincStatusBar() {
   const lastSavedAt = useIdeStore((s) => s.lastSavedAt)
   const cloudSyncState = useIdeStore((s) => s.cloudSyncState)
   const cloudSyncMessage = useIdeStore((s) => s.cloudSyncMessage)
+  const cloudSyncAuthError = useIdeStore((s) => s.cloudSyncAuthError)
   const retryCloudSync = useIdeStore((s) => s.retryCloudSync)
   const setPaletteOpen = useIdeStore((s) => s.setPaletteOpen)
   const setSettingsOpen = useIdeStore((s) => s.setSettingsOpen)
@@ -52,11 +53,20 @@ export const WincStatusBar = memo(function WincStatusBar() {
     dotColor = 'var(--warn)'
     statusText = '云端后端 · 点此填令牌'
   } else if (isCloudMode && hasToken) {
-    if (cloudSyncState === 'error') {
+    if (cloudSyncState === 'conflict') {
+      dotColor = 'var(--warn)'
+      statusText = '云端有冲突 · 点击处理'
+      statusTitle = cloudSyncMessage || '本地与云端均有修改，点击打开设置处理'
+    } else if (cloudSyncState === 'error') {
       dotColor = 'var(--bad)'
-      statusText = `云端同步失败 (${cloudSyncMessage || '网络异常'}) · 点击重试`
-      statusTitle = '点击重试云端同步'
-      isErrorRetry = true
+      if (cloudSyncAuthError) {
+        statusText = '令牌无效 · 点击更新'
+        statusTitle = cloudSyncMessage || '访问令牌无效 (HTTP 401)，点击打开设置更新令牌'
+      } else {
+        statusText = `云端同步失败 (${cloudSyncMessage || '网络异常'}) · 点击重试`
+        statusTitle = `${cloudSyncMessage || '网络异常'} — 点击重试云端同步`
+        isErrorRetry = true
+      }
     } else if (saving || cloudSyncState === 'syncing') {
       dotColor = 'var(--accent)'
       statusText = '云端同步中…'
@@ -64,8 +74,9 @@ export const WincStatusBar = memo(function WincStatusBar() {
       dotColor = 'var(--ok)'
       statusText = savedTime ? `云端已同步 · ${savedTime}` : '云端已同步'
     } else {
-      dotColor = 'var(--ok)'
-      statusText = savedTime ? `云端后端 · ${savedTime}` : '云端后端'
+      dotColor = 'var(--warn)'
+      statusText = '云端未验证 · 点击检测'
+      statusTitle = '已填写令牌但尚未完成验证同步，点击打开设置检测连接'
     }
   } else if (saving) {
     statusText = '本地保存中…'

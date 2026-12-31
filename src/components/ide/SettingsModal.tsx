@@ -10,6 +10,9 @@ export function SettingsModal() {
   const open = useIdeStore((s) => s.settingsOpen)
   const setOpen = useIdeStore((s) => s.setSettingsOpen)
   const syncFromCloud = useIdeStore((s) => s.syncFromCloud)
+  const resolveCloudConflict = useIdeStore((s) => s.resolveCloudConflict)
+  const cloudSyncState = useIdeStore((s) => s.cloudSyncState)
+  const pendingCloudConflict = useIdeStore((s) => s.pendingCloudConflict)
   const exportWorkspaceJson = useIdeStore((s) => s.exportWorkspaceJson)
   const importWorkspaceJson = useIdeStore((s) => s.importWorkspaceJson)
   const resetWorkspace = useIdeStore((s) => s.resetWorkspace)
@@ -254,6 +257,32 @@ export function SettingsModal() {
                       </span>
                     )}
                   </div>
+                  {(cloudSyncState === 'conflict' || pendingCloudConflict) && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[11.5px]"
+                    >
+                      <span className="text-[var(--warn)]">检测到本地与云端均有改动：</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void resolveCloudConflict('keep-local').then((r) => setDataNotice(r.message))
+                        }}
+                        className="min-h-[24px] rounded-[5px] bg-[var(--accent-fill)] px-2 text-[11.5px] font-medium text-[var(--on-accent)] hover:opacity-90 cursor-pointer"
+                      >
+                        推送本地覆盖云端
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void resolveCloudConflict('use-cloud').then((r) => setDataNotice(r.message))
+                        }}
+                        className="min-h-[24px] rounded-[5px] border border-[var(--control-border)] bg-[var(--group)] px-2 text-[11.5px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                      >
+                        采用云端版本
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

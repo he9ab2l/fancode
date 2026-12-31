@@ -491,4 +491,57 @@ describe('Winc IDE Workbench', () => {
     expect(useIdeStore.getState().settingsOpen).toBe(true)
     expect(useIdeStore.getState().paletteOpen).toBe(false)
   })
+
+  it('云端同步绝不静默覆盖未同步本地修改，未验证令牌与 401 状态诚实提示', async () => {
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    // 1. Entering an unverified token shows warning state, never fake synced green
+    act(() => {
+      useConfigStore.getState().updateBackend({
+        mode: 'api-server',
+        apiBaseUrl: 'http://127.0.0.1:3456',
+        apiToken: 'unverified-token',
+      })
+    })
+    expect(useIdeStore.getState().cloudSyncState).toBe('unverified')
+    expect(container.textContent).toContain('云端未验证')
+
+    // 2. Local edit + independent remote change enters conflict state without wiping local edit
+    const localFile = useIdeStore.getState().createFile('local_only.cpp', 'lab', 'int keep = 42;')
+    const remoteSnap = {
+      version: 3,
+      folders: ['remote-dir'],
+      files: [{ id: 'rf1', name: 'remote.cpp', folder: 'remote-dir', language: 'cpp', content: 'int r = 1;', updatedAt: '2026-12-31' }],
+      problems: [],
+      notes: [],
+      whiteboards: [],
+      templates: [],
+      runHistory: [],
+      openTabs: [],
+      activeTabId: null,
+      splitTabId: null,
+      sidebarView: 'files',
+    }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, updatedAt: '2026-12-31T16:15:00Z', snapshot: remoteSnap }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    const syncRes = await useIdeStore.getState().syncFromCloud()
+    expect(syncRes.ok).toBe(false)
+    expect(useIdeStore.getState().cloudSyncState).toBe('conflict')
+    expect(useIdeStore.getState().files.some((f) => f.id === localFile.id)).toBe(true)
+
+    // 3. HTTP 401 marks cloudSyncAuthError and opens Settings on status pill click
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }),
+    )
+    await useIdeStore.getState().syncFromCloud()
+    expect(useIdeStore.getState().cloudSyncState).toBe('error')
+    expect(useIdeStore.getState().cloudSyncAuthError).toBe(true)
+  })
 })
