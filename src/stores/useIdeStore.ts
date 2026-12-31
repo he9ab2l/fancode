@@ -4,6 +4,7 @@ import {
   type WorkspaceSyncMeta,
 } from '../lib/idb-storage'
 import { createInitialWorkspace } from '../lib/seed-ide'
+import { getDisplayTitle, UNTITLED_NOTE_TITLE, UNTITLED_WHITEBOARD_TITLE } from '../lib/utils'
 import {
   clearStoredWorkspaceEtag,
   fetchCloudWorkspace,
@@ -84,6 +85,17 @@ export type PendingUndo =
       wasActive: boolean
       wasSplit: boolean
     }
+  | {
+      kind: 'folder'
+      label: string
+      folderName: string
+      folderIndex: number
+      files: { item: ProjectFile; index: number }[]
+      tabs: IdeTab[]
+      prevActiveTabId: string | null
+      prevSplitTabId: string | null
+      lastRunEntries: { refId: string; response: ExecuteResponse }[]
+    }
 
 export type CloudSyncState = 'local' | 'unverified' | 'syncing' | 'synced' | 'conflict' | 'error'
 
@@ -145,6 +157,8 @@ export interface IdeStoreState extends WorkspaceSnapshot {
 
   // Files & folders
   createFolder: (name: string) => void
+  renameFolder: (oldName: string, nextName: string) => void
+  deleteFolder: (folderName: string) => void
   createFile: (name: string, folder?: string, content?: string) => ProjectFile
   updateFileContent: (fileId: string, content: string) => void
   renameFile: (fileId: string, nextName: string) => void
@@ -172,6 +186,7 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   updateNote: (noteId: string, patch: Partial<NoteItem>) => void
   deleteNote: (noteId: string) => void
   createWhiteboard: (title?: string, problemId?: string) => WhiteboardItem
+  renameWhiteboard: (boardId: string, nextTitle: string) => void
   updateWhiteboardScene: (boardId: string, sceneData: string) => void
   deleteWhiteboard: (boardId: string) => void
   createTemplate: (tpl: Omit<CodeTemplate, 'id'>) => CodeTemplate
@@ -785,6 +800,48 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           return copy
         }
 
+        if (pending.kind === 'folder') {
+          const folders = s.folders.includes(pending.folderName)
+            ? s.folders
+            : insertAt(s.folders, pending.folderIndex, pending.folderName)
+          let files = s.files
+          for (const entry of pending.files) {
+            if (!files.some((f) => f.id === entry.item.id)) {
+              files = insertAt(files, entry.index, entry.item)
+            }
+          }
+          const openTabs = [...s.openTabs]
+          for (const tab of pending.tabs) {
+            if (!openTabs.some((t) => t.id === tab.id)) {
+              openTabs.push(tab)
+            }
+          }
+          const activeTabId =
+            pending.prevActiveTabId && openTabs.some((t) => t.id === pending.prevActiveTabId)
+              ? pending.prevActiveTabId
+              : s.activeTabId
+          let splitTabId =
+            pending.prevSplitTabId && openTabs.some((t) => t.id === pending.prevSplitTabId)
+              ? pending.prevSplitTabId
+              : s.splitTabId
+          if (splitTabId && splitTabId === activeTabId) splitTabId = null
+          const lastRunByRefId = pending.lastRunEntries.length
+            ? {
+                ...s.lastRunByRefId,
+                ...Object.fromEntries(pending.lastRunEntries.map((e) => [e.refId, e.response])),
+              }
+            : s.lastRunByRefId
+          return {
+            folders,
+            files,
+            openTabs,
+            activeTabId,
+            splitTabId,
+            lastRunByRefId,
+            pendingUndo: null,
+          }
+        }
+
         const openTabs =
           pending.tab && !s.openTabs.some((t) => t.id === pending.tab!.id)
             ? [...s.openTabs, pending.tab]
@@ -921,6 +978,75 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       const clean = name.trim().replace(/^\/+|\/+$/g, '')
       if (!clean) return
       commit((s) => (s.folders.includes(clean) ? {} : { folders: [...s.folders, clean] }))
+    },
+
+    renameFolder: (oldName, nextName) => {
+      const clean = nextName.trim().replace(/^\/+|\/+$/g, '')
+      if (!clean || clean === oldName) return
+      commit((s) => {
+        const hasFolder = s.folders.includes(oldName) || s.files.some((f) => f.folder === oldName)
+        if (!hasFolder || s.folders.includes(clean)) return {}
+        const folders = s.folders.includes(oldName)
+          ? s.folders.map((d) => (d === oldName ? clean : d))
+          : [...s.folders, clean]
+        const files = s.files.map((f) =>
+          f.folder === oldName ? { ...f, folder: clean, updatedAt: todayStr() } : f,
+        )
+        return { folders, files }
+      })
+    },
+
+    deleteFolder: (folderName) => {
+      const cur = get()
+      const folderIndex = cur.folders.findIndex((d) => d === folderName)
+      const removedFiles = cur.files
+        .map((item, index) => ({ item, index }))
+        .filter((entry) => entry.item.folder === folderName)
+      if (folderIndex === -1 && removedFiles.length === 0) return
+      const removedFileIds = new Set(removedFiles.map((e) => e.item.id))
+      const removedTabIds = new Set(removedFiles.map((e) => makeTabId('file', e.item.id)))
+      const removedTabs = cur.openTabs.filter((t) => removedTabIds.has(t.id))
+      const lastRunEntries = removedFiles
+        .map((e) => {
+          const response = cur.lastRunByRefId[e.item.id]
+          return response ? { refId: e.item.id, response } : null
+        })
+        .filter((e): e is { refId: string; response: ExecuteResponse } => e !== null)
+      const label =
+        removedFiles.length > 0
+          ? `已删除文件夹「${folderName}」（含 ${removedFiles.length} 个文件）`
+          : `已删除文件夹「${folderName}」`
+      scheduleUndoExpiry()
+      commit((s) => {
+        const openTabs = s.openTabs.filter((t) => !removedTabIds.has(t.id))
+        const activeTabId =
+          s.activeTabId && removedTabIds.has(s.activeTabId) ? (openTabs[0]?.id ?? null) : s.activeTabId
+        let splitTabId = s.splitTabId && removedTabIds.has(s.splitTabId) ? null : s.splitTabId
+        if (splitTabId && splitTabId === activeTabId) splitTabId = null
+        const nextRuns = { ...s.lastRunByRefId }
+        for (const id of removedFileIds) {
+          delete nextRuns[id]
+        }
+        return {
+          folders: s.folders.filter((d) => d !== folderName),
+          files: s.files.filter((f) => !removedFileIds.has(f.id)),
+          openTabs,
+          activeTabId,
+          splitTabId,
+          lastRunByRefId: nextRuns,
+          pendingUndo: {
+            kind: 'folder',
+            label,
+            folderName,
+            folderIndex: folderIndex === -1 ? s.folders.length : folderIndex,
+            files: removedFiles,
+            tabs: removedTabs,
+            prevActiveTabId: s.activeTabId && removedTabIds.has(s.activeTabId) ? s.activeTabId : null,
+            prevSplitTabId: s.splitTabId && removedTabIds.has(s.splitTabId) ? s.splitTabId : null,
+            lastRunEntries,
+          },
+        }
+      })
     },
 
     createFile: (name, folder = '', content = '') => {
@@ -1154,7 +1280,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           splitTabId,
           pendingUndo: {
             kind: 'note',
-            label: `已删除笔记「${target.title}」`,
+            label: `已删除笔记「${getDisplayTitle(target.title, UNTITLED_NOTE_TITLE)}」`,
             item: target,
             index: idx,
             tab: prevTab,
@@ -1184,6 +1310,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       return wb
     },
 
+    renameWhiteboard: (boardId, nextTitle) =>
+      commit((s) => ({
+        whiteboards: s.whiteboards.map((w) =>
+          w.id === boardId ? { ...w, title: nextTitle, updatedAt: todayStr() } : w,
+        ),
+      })),
+
     updateWhiteboardScene: (boardId, sceneData) =>
       commit((s) => ({
         whiteboards: s.whiteboards.map((w) =>
@@ -1211,7 +1344,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           splitTabId,
           pendingUndo: {
             kind: 'whiteboard',
-            label: `已删除白板「${target.title}」`,
+            label: `已删除白板「${getDisplayTitle(target.title, UNTITLED_WHITEBOARD_TITLE)}」`,
             item: target,
             index: idx,
             tab: prevTab,

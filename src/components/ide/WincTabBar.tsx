@@ -12,7 +12,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react'
-import { cn } from '../../lib/utils'
+import { cn, getDisplayTitle, UNTITLED_NOTE_TITLE, UNTITLED_WHITEBOARD_TITLE } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import { LANGUAGE_META, isTabRunnable, type IdeTab, type LanguageId } from '../../types/ide'
@@ -47,11 +47,11 @@ export function useTabTitle(tab: IdeTab): { title: string; subtitle?: string } {
   }
   if (tab.kind === 'note') {
     const n = notes.find((x) => x.id === tab.refId)
-    return { title: n?.title ?? '已删除笔记' }
+    return { title: n ? getDisplayTitle(n.title, UNTITLED_NOTE_TITLE) : '已删除笔记' }
   }
   if (tab.kind === 'whiteboard') {
     const w = whiteboards.find((x) => x.id === tab.refId)
-    return { title: w?.title ?? '白板' }
+    return { title: w ? getDisplayTitle(w.title, UNTITLED_WHITEBOARD_TITLE) : '白板' }
   }
   return { title: '学习统计' }
 }

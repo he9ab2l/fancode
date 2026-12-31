@@ -11,7 +11,7 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react'
-import { cn } from '../../lib/utils'
+import { cn, getDisplayTitle, UNTITLED_NOTE_TITLE, UNTITLED_WHITEBOARD_TITLE } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import { WincModalShell } from './WincModalShell'
@@ -142,7 +142,7 @@ export function CommandPaletteModal({
     const noteItems: PaletteItem[] = notes.map((n) => ({
       id: `n-${n.id}`,
       group: '笔记',
-      label: n.title,
+      label: getDisplayTitle(n.title, UNTITLED_NOTE_TITLE),
       hint: n.folder,
       icon: 'note',
       run: () => openTab('note', n.id),
@@ -151,7 +151,7 @@ export function CommandPaletteModal({
     const wbItems: PaletteItem[] = whiteboards.map((w) => ({
       id: `w-${w.id}`,
       group: '白板',
-      label: w.title,
+      label: getDisplayTitle(w.title, UNTITLED_WHITEBOARD_TITLE),
       icon: 'wb',
       run: () => openTab('whiteboard', w.id),
     }))

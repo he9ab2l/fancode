@@ -1055,4 +1055,231 @@ describe('Winc IDE Workbench', () => {
     })
     expect(useIdeStore.getState().problems.find((p) => p.id === prob.id)!.cases).toHaveLength(1)
   })
+
+  it('支持文件夹重命名/删除与撤销恢复（含多文件与分栏标签）、文件重命名语言识别与白板重命名', async () => {
+    const store = useIdeStore.getState()
+    const outside = store.createFile('outside.cpp', '', 'int x = 1;')
+    const f1 = store.createFile('a.cpp', 'dp-lab', 'int a = 1;')
+    const f2 = store.createFile('b.py', 'dp-lab', 'print(2)')
+    const tab1 = `tab-file-${f1.id}`
+    const tab2 = `tab-file-${f2.id}`
+
+    useIdeStore.getState().setActiveTab(tab1)
+    useIdeStore.getState().toggleSplitTab(tab2)
+
+    // Rename file updates extension language detection
+    useIdeStore.getState().renameFile(f1.id, 'a.py')
+    expect(useIdeStore.getState().files.find((f) => f.id === f1.id)?.language).toBe('python')
+
+    // Rename folder updates folder list and contained files
+    useIdeStore.getState().renameFolder('dp-lab', 'graph-lab')
+    expect(useIdeStore.getState().folders).toContain('graph-lab')
+    expect(useIdeStore.getState().folders).not.toContain('dp-lab')
+    expect(useIdeStore.getState().files.find((f) => f.id === f1.id)?.folder).toBe('graph-lab')
+    expect(useIdeStore.getState().files.find((f) => f.id === f2.id)?.folder).toBe('graph-lab')
+
+    // Delete folder removes folder, files, closes tabs, and records folder undo
+    useIdeStore.getState().deleteFolder('graph-lab')
+    const afterDelete = useIdeStore.getState()
+    expect(afterDelete.folders).not.toContain('graph-lab')
+    expect(afterDelete.files.some((f) => f.id === f1.id || f.id === f2.id)).toBe(false)
+    expect(afterDelete.openTabs.some((t) => t.id === tab1 || t.id === tab2)).toBe(false)
+    expect(afterDelete.pendingUndo?.kind).toBe('folder')
+
+    // Concurrent edit to unrelated file is preserved across folder undo
+    useIdeStore.getState().updateFileContent(outside.id, 'int x = 42;')
+    useIdeStore.getState().undoLastDelete()
+
+    const afterUndo = useIdeStore.getState()
+    expect(afterUndo.folders).toContain('graph-lab')
+    expect(afterUndo.files.find((f) => f.id === f1.id)?.folder).toBe('graph-lab')
+    expect(afterUndo.files.find((f) => f.id === f2.id)?.folder).toBe('graph-lab')
+    expect(afterUndo.files.find((f) => f.id === outside.id)?.content).toBe('int x = 42;')
+    expect(afterUndo.activeTabId).toBe(tab1)
+    expect(afterUndo.splitTabId).toBe(tab2)
+
+    // Rename whiteboard
+    const wb = afterUndo.whiteboards[0]
+    useIdeStore.getState().renameWhiteboard(wb.id, '图论拓扑排序草图')
+    expect(useIdeStore.getState().whiteboards.find((w) => w.id === wb.id)?.title).toBe('图论拓扑排序草图')
+  })
+
+  it('侧栏支持内联重命名（按钮与 F2）、目标文件夹/根目录新建、IME 组合回车保护与失焦取消', async () => {
+    useIdeStore.getState().setSidebarView('files')
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const setInputValue = (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      act(() => {
+        setter.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    // 1. Header create file: IME Enter does not submit, blur cancels without creating
+    const newFileBtn = container.querySelector('[aria-label="新建代码文件"]') as HTMLButtonElement
+    act(() => {
+      newFileBtn.click()
+    })
+    const createInput = container.querySelector('[aria-label="新文件名称"]') as HTMLInputElement
+    expect(createInput).not.toBeNull()
+    setInputValue(createInput, 'draft_ime.py')
+
+    const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    Object.defineProperty(composingEnter, 'isComposing', { value: true })
+    act(() => {
+      createInput.dispatchEvent(composingEnter)
+    })
+    expect(useIdeStore.getState().files.some((f) => f.name === 'draft_ime.py')).toBe(false)
+
+    // Blurring inline create input cancels instead of committing
+    act(() => {
+      createInput.focus()
+      createInput.blur()
+    })
+    expect(container.querySelector('[aria-label="新文件名称"]')).toBeNull()
+    expect(useIdeStore.getState().files.some((f) => f.name === 'draft_ime.py')).toBe(false)
+
+    // 2. Root file creation without '/' creates file at root (folder === '')
+    act(() => {
+      newFileBtn.click()
+    })
+    const rootCreateInput = container.querySelector('[aria-label="新文件名称"]') as HTMLInputElement
+    setInputValue(rootCreateInput, 'root_entry.py')
+    act(() => {
+      rootCreateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    const createdRoot = useIdeStore.getState().files.find((f) => f.name === 'root_entry.py')
+    expect(createdRoot).toBeDefined()
+    expect(createdRoot?.folder).toBe('')
+    expect(createdRoot?.language).toBe('python')
+
+    // 3. Folder header new-file button creates file inside that specific folder
+    const targetDir = useIdeStore.getState().folders[0]
+    const dirNewFileBtn = container.querySelector(
+      `[aria-label="在文件夹 ${targetDir} 中新建文件"]`,
+    ) as HTMLButtonElement
+    expect(dirNewFileBtn).not.toBeNull()
+    act(() => {
+      dirNewFileBtn.click()
+    })
+    const dirCreateInput = container.querySelector(`[aria-label="在 ${targetDir} 中新建文件"]`) as HTMLInputElement
+    expect(dirCreateInput).not.toBeNull()
+    setInputValue(dirCreateInput, 'inside_dir.rs')
+    act(() => {
+      dirCreateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    const createdInDir = useIdeStore.getState().files.find((f) => f.name === 'inside_dir.rs')
+    expect(createdInDir?.folder).toBe(targetDir)
+    expect(createdInDir?.language).toBe('rust')
+
+    // 4. Rename file via F2 with IME guard, then commit on non-composing Enter
+    const rootRowBtn = container.querySelector(
+      `[data-edit-key="file:${createdRoot!.id}"]`,
+    ) as HTMLButtonElement
+    expect(rootRowBtn).not.toBeNull()
+    act(() => {
+      rootRowBtn.focus()
+      rootRowBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }))
+    })
+    const renameInput = container.querySelector(
+      `[aria-label="重命名文件 root_entry.py"]`,
+    ) as HTMLInputElement
+    expect(renameInput).not.toBeNull()
+    setInputValue(renameInput, 'renamed_entry.go')
+
+    const composingRenameEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    Object.defineProperty(composingRenameEnter, 'isComposing', { value: true })
+    act(() => {
+      renameInput.dispatchEvent(composingRenameEnter)
+    })
+    expect(useIdeStore.getState().files.find((f) => f.id === createdRoot!.id)?.name).toBe('root_entry.py')
+
+    act(() => {
+      renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    const renamedFile = useIdeStore.getState().files.find((f) => f.id === createdRoot!.id)
+    expect(renamedFile?.name).toBe('renamed_entry.go')
+    expect(renamedFile?.language).toBe('go')
+
+    // 5. Rename folder via button click & cancel with Escape
+    const renameFolderBtn = container.querySelector(
+      `[aria-label="重命名文件夹 ${targetDir}"]`,
+    ) as HTMLButtonElement
+    act(() => {
+      renameFolderBtn.click()
+    })
+    const folderRenameInput = container.querySelector(
+      `[aria-label="重命名文件夹 ${targetDir}"]`,
+    ) as HTMLInputElement
+    expect(folderRenameInput).not.toBeNull()
+    setInputValue(folderRenameInput, 'should_cancel')
+    act(() => {
+      folderRenameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(useIdeStore.getState().folders).toContain(targetDir)
+    expect(useIdeStore.getState().folders).not.toContain('should_cancel')
+  })
+
+  it('清空笔记或白板标题显示统一回退文案，白板页提供标题编辑栏，且笔记视图统一搜索无重复新建按钮', async () => {
+    const store = useIdeStore.getState()
+    const note = store.notes[0]
+    const wb = store.whiteboards[0]
+    store.setSidebarView('notes')
+    store.openTab('note', note.id)
+    store.openTab('whiteboard', wb.id)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const setInputValue = (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      act(() => {
+        setter.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    // Only one create-note button in Notes view (no duplicate in search bar)
+    expect(container.querySelectorAll('[aria-label="新建笔记"]')).toHaveLength(0)
+    expect(container.querySelectorAll('[aria-label="新建 Markdown 笔记"]')).toHaveLength(1)
+
+    // WhiteboardTabView exposes editable title input that updates tab pill & sidebar
+    const wbTitleInput = container.querySelector('[aria-label="白板标题"]') as HTMLInputElement
+    expect(wbTitleInput).not.toBeNull()
+    setInputValue(wbTitleInput, '   ')
+
+    const tablist = container.querySelector('[role="tablist"][aria-label="打开的标签页"]')!
+    expect(tablist.textContent).toContain('未命名白板')
+    const aside = container.querySelector('aside[aria-label="工作区侧栏"]')!
+    expect(aside.textContent).toContain('未命名白板')
+
+    // Clearing note title also renders fallback in tab pill and sidebar
+    act(() => {
+      useIdeStore.getState().updateNote(note.id, { title: '   ' })
+    })
+    expect(tablist.textContent).toContain('未命名笔记')
+    expect(aside.textContent).toContain('未命名笔记')
+
+    // Rename whiteboard back and verify unified Notes search filters notes, whiteboards, and templates
+    setInputValue(wbTitleInput, '二分查找示意图')
+    expect(tablist.textContent).toContain('二分查找示意图')
+
+    const searchInput = aside.querySelector('[aria-label="筛选列表"]') as HTMLInputElement
+    expect(searchInput).not.toBeNull()
+
+    // Filter to match only the whiteboard
+    setInputValue(searchInput, '二分查找示意图')
+    expect(aside.textContent).toContain('二分查找示意图')
+    expect(aside.textContent).not.toContain('未命名笔记')
+
+    // Filter by template language ('python' or 'py')
+    const firstTemplate = useIdeStore.getState().templates[0]
+    setInputValue(searchInput, firstTemplate.title)
+    expect(aside.textContent).toContain(firstTemplate.title)
+    expect(aside.textContent).not.toContain('二分查找示意图')
+  })
 })
