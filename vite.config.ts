@@ -20,10 +20,6 @@ export function resolveManualChunk(id: string): string | undefined {
   ) {
     return 'react'
   }
-  if (normalizedId.includes('/node_modules/@radix-ui/')) return 'radix'
-  if (normalizedId.includes('/node_modules/recharts/') || normalizedId.includes('/node_modules/d3-')) {
-    return 'charts'
-  }
   if (
     normalizedId.includes('/node_modules/react-markdown/') ||
     normalizedId.includes('/node_modules/remark-') ||
@@ -34,9 +30,6 @@ export function resolveManualChunk(id: string): string | undefined {
     normalizedId.includes('/node_modules/hast-')
   ) {
     return 'markdown'
-  }
-  if (normalizedId.includes('/node_modules/cmdk/') || normalizedId.includes('/node_modules/fuse.js/')) {
-    return 'search'
   }
 }
 

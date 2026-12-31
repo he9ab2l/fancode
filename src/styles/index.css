@@ -39,13 +39,13 @@
   --tab-active-bg: rgba(43, 102, 210, 0.09);
   --tab-active-border: rgba(43, 102, 210, 0.26);
 
-  /* Semantic status */
-  --ok: #1d8a64;
-  --ok-soft: rgba(29, 138, 100, 0.11);
-  --warn: #a66908;
-  --warn-soft: rgba(166, 105, 8, 0.11);
-  --bad: #c93b3b;
-  --bad-soft: rgba(201, 59, 59, 0.1);
+  /* Semantic status (WCAG AA >= 4.5:1 on --card & --group) */
+  --ok: #147452;
+  --ok-soft: rgba(20, 116, 82, 0.11);
+  --warn: #945d05;
+  --warn-soft: rgba(148, 93, 5, 0.11);
+  --bad: #c23535;
+  --bad-soft: rgba(194, 53, 53, 0.1);
   --info: #2b66d2;
   --info-soft: rgba(43, 102, 210, 0.1);
   --heat-1: rgba(43, 102, 210, 0.28);
@@ -99,8 +99,8 @@
 
   --ink: #d4d8df;
   --ink-2: #b5bcc8;
-  --muted: #959ca8;
-  --dim: #8b93a1;
+  --muted: #98a0ad;
+  --dim: #929aa8;
 
   --border: rgba(212, 216, 223, 0.085);
   --popup-border: rgba(212, 216, 223, 0.075);
@@ -180,6 +180,16 @@
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--accent);
   }
 }
 

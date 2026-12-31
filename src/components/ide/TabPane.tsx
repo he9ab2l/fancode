@@ -1,11 +1,16 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Edit3, Eye, Columns2, PanelLeft, RotateCcw } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
 import type { IdeTab, ProblemStatus, SyntaxDiagnostic } from '../../types/ide'
 import { CodeEditor } from '../CodeEditor'
-import MarkdownView from '../MarkdownView'
+
+const LazyMarkdownView = lazy(() => import('../MarkdownView'))
+
+function MarkdownFallback({ content }: { content: string }) {
+  return <div className="fc-prose whitespace-pre-wrap text-[var(--muted)]">{content}</div>
+}
 
 const EMPTY_DIAGNOSTICS: SyntaxDiagnostic[] = []
 const isTestEnv = import.meta.env.MODE === 'test'
@@ -204,6 +209,7 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
   const updateNote = useIdeStore((s) => s.updateNote)
   const flushPersistNow = useIdeStore((s) => s.flushPersistNow)
   const [mode, setMode] = useState<'edit' | 'split' | 'preview'>('split')
+  const deferredContent = useDeferredValue(note?.content ?? '')
 
   if (!note) {
     return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">笔记不存在</div>
@@ -216,7 +222,7 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
           value={note.title}
           onChange={(e) => updateNote(note.id, { title: e.target.value })}
           aria-label="笔记标题"
-          className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-[var(--ink)] focus:outline-none"
+          className="min-w-0 flex-1 rounded-[4px] bg-transparent px-1 text-[13px] font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         />
         <div className="flex items-center rounded-[6px] bg-[var(--group)] p-0.5 text-[11px]">
           {(
@@ -229,6 +235,7 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
             <button
               key={id}
               type="button"
+              aria-pressed={mode === id}
               onClick={() => setMode(id)}
               className={cn(
                 'flex min-h-[24px] items-center gap-1 rounded-[4px] px-2 cursor-pointer',
@@ -256,8 +263,10 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
           </div>
         )}
         {mode !== 'edit' && (
-          <div className={cn('h-full overflow-y-auto px-6 py-4', mode === 'split' ? 'w-1/2' : 'mx-auto w-full max-w-[780px]')}>
-            <MarkdownView content={note.content} />
+          <div className={cn('h-full overflow-y-auto px-6 py-4', mode === 'split' ? 'w-1/2' : 'mx-auto w-full max-w-[72ch]')}>
+            <Suspense fallback={<MarkdownFallback content={deferredContent} />}>
+              <LazyMarkdownView content={deferredContent} />
+            </Suspense>
           </div>
         )}
       </div>
@@ -321,7 +330,7 @@ const ProblemTabView = memo(function ProblemTabView({
                   onChange={(e) =>
                     updateProblem(problem.id, { status: e.target.value as ProblemStatus })
                   }
-                  className="min-h-[24px] rounded-[4px] border border-[var(--border)] bg-[var(--group)] px-1.5 text-[11px] text-[var(--ink-2)] focus:outline-none cursor-pointer"
+                  className="min-h-[24px] rounded-[4px] border border-[var(--border)] bg-[var(--group)] px-1.5 text-[11px] text-[var(--ink-2)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] cursor-pointer"
                 >
                   <option value="未开始">未开始</option>
                   <option value="练习中">练习中</option>
@@ -365,10 +374,12 @@ const ProblemTabView = memo(function ProblemTabView({
                 aria-label="题面内容"
                 value={problem.statement}
                 onChange={(e) => updateProblem(problem.id, { statement: e.target.value })}
-                className="h-full min-h-[260px] w-full resize-none bg-transparent font-mono text-[12.5px] leading-relaxed text-[var(--ink)] focus:outline-none"
+                className="h-full min-h-[260px] w-full resize-none rounded-[4px] bg-transparent p-1 font-mono text-[12.5px] leading-relaxed text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               />
             ) : (
-              <MarkdownView content={problem.statement} />
+              <Suspense fallback={<MarkdownFallback content={problem.statement} />}>
+                <LazyMarkdownView content={problem.statement} />
+              </Suspense>
             )}
           </div>
         </div>

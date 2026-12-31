@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react'
+import type { OnMount } from '@monaco-editor/react'
 import type * as MonacoNS from 'monaco-editor'
 import { useShallow } from 'zustand/react/shallow'
 import { ensureLocalMonaco } from '../lib/monaco-loader'
@@ -8,6 +8,25 @@ import { useConfigStore } from '../stores/useConfigStore'
 import { LANGUAGE_META, type LanguageId, type SyntaxDiagnostic } from '../types/ide'
 
 const isTestEnv = import.meta.env.MODE === 'test'
+type MonacoReactModule = typeof import('@monaco-editor/react')
+
+let monacoBundlePromise: Promise<{ monaco: typeof MonacoNS; reactMod: MonacoReactModule }> | null =
+  null
+
+function loadMonacoEditorBundle() {
+  if (!monacoBundlePromise) {
+    monacoBundlePromise = Promise.all([
+      ensureLocalMonaco(),
+      import('@monaco-editor/react'),
+    ])
+      .then(([monaco, reactMod]) => ({ monaco, reactMod }))
+      .catch((err) => {
+        monacoBundlePromise = null
+        throw err
+      })
+  }
+  return monacoBundlePromise
+}
 
 export function CodeEditor({
   value,
@@ -40,7 +59,7 @@ export function CodeEditor({
     })),
   )
 
-  const [monacoReady, setMonacoReady] = useState(false)
+  const [editorComp, setEditorComp] = useState<MonacoReactModule['default'] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retrySeed, setRetrySeed] = useState(0)
 
@@ -57,11 +76,11 @@ export function CodeEditor({
     if (isTestEnv) return
     let active = true
     setLoadError(null)
-    void ensureLocalMonaco()
-      .then((mod) => {
+    void loadMonacoEditorBundle()
+      .then(({ monaco, reactMod }) => {
         if (!active) return
-        monacoRef.current = mod
-        setMonacoReady(true)
+        monacoRef.current = monaco
+        setEditorComp(() => reactMod.default)
       })
       .catch((err) => {
         if (!active) return
@@ -90,7 +109,7 @@ export function CodeEditor({
       }
     })
     monaco.editor.setModelMarkers(model, 'fancode-diag', markers)
-  }, [diagnostics, value, monacoReady])
+  }, [diagnostics, value, editorComp])
 
   const editorOptions = useMemo(
     () => ({
@@ -122,7 +141,7 @@ export function CodeEditor({
         readOnly={readOnly}
         onChange={(e) => onChange?.(e.target.value)}
         className={cn(
-          'h-full w-full resize-none bg-transparent p-3 font-mono text-[13px] text-[var(--ink)] focus:outline-none',
+          'h-full w-full resize-none bg-transparent p-3 font-mono text-[13px] text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
           className,
         )}
       />
@@ -136,7 +155,7 @@ export function CodeEditor({
         <button
           type="button"
           onClick={() => setRetrySeed((n) => n + 1)}
-          className="rounded-[6px] border border-[var(--control-border)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)]"
+          className="min-h-[24px] rounded-[6px] border border-[var(--control-border)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
         >
           重新加载编辑器
         </button>
@@ -144,13 +163,15 @@ export function CodeEditor({
     )
   }
 
-  if (!monacoReady) {
+  if (!editorComp) {
     return (
       <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
         正在准备编辑器…
       </div>
     )
   }
+
+  const EditorComp = editorComp
 
   const handleMount: OnMount = (editor, monacoInstance) => {
     editorRef.current = editor
@@ -170,7 +191,7 @@ export function CodeEditor({
 
   return (
     <div className={cn('h-full w-full overflow-hidden', className)}>
-      <Editor
+      <EditorComp
         height="100%"
         language={monacoLang}
         theme={resolvedTheme === 'dark' ? 'winc-night' : 'winc-day'}
@@ -183,82 +204,6 @@ export function CodeEditor({
           </div>
         }
         options={editorOptions}
-      />
-    </div>
-  )
-}
-
-export function CodeDiffViewer({
-  original,
-  modified,
-  language = 'cpp',
-  className,
-}: {
-  original: string
-  modified: string
-  language?: LanguageId
-  className?: string
-}) {
-  const { codeFontSize, codeLineHeight, resolvedTheme } = useConfigStore(
-    useShallow((s) => ({
-      codeFontSize: s.config.codeFontSize,
-      codeLineHeight: s.config.codeLineHeight,
-      resolvedTheme: s.resolvedTheme,
-    })),
-  )
-  const [monacoReady, setMonacoReady] = useState(false)
-
-  useEffect(() => {
-    if (isTestEnv) return
-    let active = true
-    void ensureLocalMonaco().then(() => {
-      if (active) setMonacoReady(true)
-    })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const diffOptions = useMemo(
-    () => ({
-      readOnly: true,
-      renderSideBySide: true,
-      fontSize: codeFontSize,
-      lineHeight: Math.round(codeFontSize * codeLineHeight),
-      fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace",
-      minimap: { enabled: false },
-      scrollBeyondLastLine: false,
-      automaticLayout: true,
-    }),
-    [codeFontSize, codeLineHeight],
-  )
-
-  if (isTestEnv) {
-    return (
-      <div className={cn('grid grid-cols-2 gap-2 p-3 font-mono text-xs', className)}>
-        <pre className="overflow-auto rounded border border-[var(--border)] p-2">{original}</pre>
-        <pre className="overflow-auto rounded border border-[var(--border)] p-2">{modified}</pre>
-      </div>
-    )
-  }
-
-  if (!monacoReady) {
-    return (
-      <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
-        正在准备对比视图…
-      </div>
-    )
-  }
-
-  return (
-    <div className={cn('h-full w-full overflow-hidden', className)}>
-      <DiffEditor
-        height="100%"
-        language={LANGUAGE_META[language]?.monaco ?? 'plaintext'}
-        theme={resolvedTheme === 'dark' ? 'winc-night' : 'winc-day'}
-        original={original}
-        modified={modified}
-        options={diffOptions}
       />
     </div>
   )

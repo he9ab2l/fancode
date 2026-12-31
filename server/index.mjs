@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { executeRequest, probeEnvironment } from './runner.mjs'
@@ -223,8 +224,8 @@ function isBlockedIpv6(ip) {
     return true
   }
 
-  // :: (unspecified) and ::1 (loopback)
-  if (isAllZeroPrefix(7) && (hextets[7] === 0 || hextets[7] === 1)) {
+  // ::/96 deprecated IPv4-compatible IPv6 (also covers :: and ::1)
+  if (isAllZeroPrefix(6)) {
     return true
   }
 
@@ -233,9 +234,44 @@ function isBlockedIpv6(ip) {
     return isBlockedIpv4(hextetsToIpv4(hextets[6], hextets[7]))
   }
 
+  // ::ffff:0:0:0/96 IPv4-translated IPv6
+  if (isAllZeroPrefix(4) && hextets[4] === 0xffff && hextets[5] === 0) {
+    return isBlockedIpv4(hextetsToIpv4(hextets[6], hextets[7]))
+  }
+
   // 64:ff9b::/96 NAT64 well-known prefix
   if (hextets[0] === 0x0064 && hextets[1] === 0xff9b && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0) {
     return isBlockedIpv4(hextetsToIpv4(hextets[6], hextets[7]))
+  }
+
+  // 64:ff9b:1::/48 local-use NAT64
+  if (hextets[0] === 0x0064 && hextets[1] === 0xff9b && hextets[2] === 0x0001) {
+    return true
+  }
+
+  // 100::/64 Discard-Only Address Block
+  if (hextets[0] === 0x0100 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0) {
+    return true
+  }
+
+  // 2001::/32 Teredo tunneling
+  if (hextets[0] === 0x2001 && hextets[1] === 0) {
+    return true
+  }
+
+  // 2001:2::/48 Benchmarking
+  if (hextets[0] === 0x2001 && hextets[1] === 0x0002 && hextets[2] === 0) {
+    return true
+  }
+
+  // 2001:10::/28 ORCHID and 2001:20::/28 ORCHIDv2
+  if (hextets[0] === 0x2001 && ((hextets[1] & 0xfff0) === 0x0010 || (hextets[1] & 0xfff0) === 0x0020)) {
+    return true
+  }
+
+  // 2002::/16 6to4 transition prefix
+  if (hextets[0] === 0x2002) {
+    return true
   }
 
   // fc00::/7 unique local address
@@ -302,11 +338,12 @@ function parseAllowedAiHosts(envValue) {
 
 async function assertPublicTargetHost(hostname, lookupFn) {
   const bareHost = stripIpv6Brackets(hostname)
-  if (isIP(bareHost) !== 0) {
+  const ipVer = isIP(bareHost)
+  if (ipVer !== 0) {
     if (isBlockedIp(bareHost)) {
       throw createHttpError('拒绝访问本地回环、私有网络或云元数据地址', 400)
     }
-    return
+    return { address: bareHost, family: ipVer }
   }
 
   let addresses
@@ -320,12 +357,61 @@ async function assertPublicTargetHost(hostname, lookupFn) {
     throw createHttpError('无法解析目标 AI 接口域名', 502)
   }
 
+  let firstPinned = null
   for (const entry of addresses) {
     const addr = typeof entry === 'string' ? entry : entry?.address
     if (!addr || isBlockedIp(addr)) {
       throw createHttpError('目标 AI 接口解析到受限网络地址，已拒绝连接', 400)
     }
+    if (!firstPinned) {
+      const fam = typeof entry === 'object' && entry?.family ? entry.family : isIP(addr)
+      firstPinned = { address: addr, family: fam || 4 }
+    }
   }
+  return firstPinned
+}
+
+function pinnedPostJson(endpointUrl, pinned, { headers, body, signal }) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const isHttps = endpointUrl.protocol === 'https:'
+    const reqFn = isHttps ? httpsRequest : httpRequest
+    const req = reqFn(
+      endpointUrl,
+      {
+        method: 'POST',
+        headers,
+        signal,
+        servername: isHttps ? stripIpv6Brackets(endpointUrl.hostname) : undefined,
+        lookup: (_host, opts, cb) => {
+          const callback = typeof opts === 'function' ? opts : cb
+          if (typeof opts === 'object' && opts?.all) {
+            callback(null, [{ address: pinned.address, family: pinned.family }])
+          } else {
+            callback(null, pinned.address, pinned.family)
+          }
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 502
+        if (status >= 300 && status < 400) {
+          res.resume()
+          rejectPromise(Object.assign(new Error('unexpected redirect'), { isRedirect: true }))
+          return
+        }
+        const chunks = []
+        res.on('data', (c) => chunks.push(c))
+        res.on('end', () => {
+          resolvePromise({
+            ok: status >= 200 && status < 300,
+            status,
+            text: async () => Buffer.concat(chunks).toString('utf8'),
+          })
+        })
+      },
+    )
+    req.on('error', rejectPromise)
+    req.end(body)
+  })
 }
 
 function sanitizeErrorMessage(rawMessage, fallback) {
@@ -394,8 +480,9 @@ export async function handleAiProxy(body, options = {}) {
     throw createHttpError('目标 AI 接口主机不在允许列表中', 400)
   }
 
+  let pinnedTarget = null
   if (!matchesExplicitServerBase) {
-    await assertPublicTargetHost(target.url.hostname, lookupFn)
+    pinnedTarget = await assertPublicTargetHost(target.url.hostname, lookupFn)
   }
 
   const serverApiKey = String(env.OPENAI_API_KEY || '').trim()
@@ -412,30 +499,41 @@ export async function handleAiProxy(body, options = {}) {
   const endpointUrl = new URL(target.url.href)
   endpointUrl.pathname = `${target.normalizedPathname}/chat/completions`
 
+  const requestBody = JSON.stringify({
+    model: String(body?.model || 'gpt-4o-mini'),
+    temperature: typeof body?.temperature === 'number' ? body.temperature : 0.2,
+    messages: Array.isArray(body?.messages) ? body.messages : [],
+  })
+  const requestHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  }
+
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 30000)
   try {
     let upstream
     try {
-      upstream = await fetchFn(endpointUrl.href, {
-        method: 'POST',
-        redirect: 'error',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: String(body?.model || 'gpt-4o-mini'),
-          temperature: typeof body?.temperature === 'number' ? body.temperature : 0.2,
-          messages: Array.isArray(body?.messages) ? body.messages : [],
-        }),
-      })
+      if (!options.fetch && pinnedTarget) {
+        upstream = await pinnedPostJson(endpointUrl, pinnedTarget, {
+          headers: requestHeaders,
+          body: requestBody,
+          signal: controller.signal,
+        })
+      } else {
+        upstream = await fetchFn(endpointUrl.href, {
+          method: 'POST',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: requestHeaders,
+          body: requestBody,
+        })
+      }
     } catch (err) {
       if (err?.name === 'AbortError') {
         throw createHttpError('上游 AI 接口请求超时', 504)
       }
-      if (isRedirectFetchError(err)) {
+      if (err?.isRedirect || isRedirectFetchError(err)) {
         throw createHttpError('上游 AI 接口尝试重定向，已出于安全策略拦截', 502)
       }
       throw createHttpError('上游 AI 接口连接失败', 502)

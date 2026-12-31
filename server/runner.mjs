@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, normalize, relative, resolve, sep } from 'node:path'
@@ -9,9 +9,34 @@ const execFileAsync = promisify(execFile)
 
 const MAX_OUTPUT_BYTES = 64 * 1024
 const MAX_CASES = 50
+const MAX_CONCURRENT_RUNS = 4
+const MAX_QUEUED_RUNS = 16
+const PROBE_CACHE_TTL_MS = 30000
 const COMPILE_TIMEOUT_MS = 12000
 const MIN_TIME_LIMIT_MS = 100
 const MAX_TIME_LIMIT_MS = 10000
+
+let activeRuns = 0
+const waitQueue = []
+let cachedProbe = null
+let cachedProbeAt = 0
+
+async function withRunSlot(fn) {
+  if (activeRuns >= MAX_CONCURRENT_RUNS) {
+    if (waitQueue.length >= MAX_QUEUED_RUNS) {
+      throw Object.assign(new Error('当前并发运行任务过多，请稍后重试'), { statusCode: 429 })
+    }
+    await new Promise((resolveSlot) => waitQueue.push(resolveSlot))
+  }
+  activeRuns += 1
+  try {
+    return await fn()
+  } finally {
+    activeRuns -= 1
+    const next = waitQueue.shift()
+    if (next) next()
+  }
+}
 
 const ALLOWED_STANDARDS = new Set(['c++11', 'c++14', 'c++17', 'c++20', 'c++23', 'c11', 'c17', 'c23'])
 
@@ -45,6 +70,7 @@ function buildScrubbedEnv(workDir) {
     PATH: process.env.PATH || '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     HOME: workDir,
     TMPDIR: workDir,
+    GOCACHE: join(tmpdir(), 'fancode-gocache'),
     LANG: 'C.UTF-8',
     LC_ALL: 'C.UTF-8',
   }
@@ -158,7 +184,11 @@ async function detectTool(bin, args = ['--version']) {
   }
 }
 
-export async function probeEnvironment() {
+export async function probeEnvironment(options = {}) {
+  const now = Date.now()
+  if (!options.force && cachedProbe && now - cachedProbeAt < PROBE_CACHE_TTL_MS) {
+    return cachedProbe
+  }
   const [gpp, clangpp, py3, nodeBin, goBin, rustcBin, javacBin, bashBin, lldbDap, gdb] = await Promise.all([
     detectTool('g++'),
     detectTool('clang++'),
@@ -184,7 +214,7 @@ export async function probeEnvironment() {
 
   const dbg = lldbDap ? lldbDap.bin : gdb ? gdb.bin : null
 
-  return {
+  const result = {
     ok: languages.length > 0,
     statusText:
       languages.length > 0
@@ -194,36 +224,89 @@ export async function probeEnvironment() {
     languages,
     debugger: dbg,
   }
+  cachedProbe = result
+  cachedProbeAt = now
+  return result
+}
+
+function killProcessGroup(child) {
+  if (!child || typeof child.pid !== 'number') return
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    try {
+      child.kill('SIGKILL')
+    } catch {
+      // already exited
+    }
+  }
 }
 
 function runProcessWithInput(cmd, args, { cwd, stdin, timeoutMs }) {
   return new Promise((resolvePromise) => {
     const started = performance.now()
-    const child = execFile(
-      cmd,
-      args,
-      {
-        cwd,
-        env: buildScrubbedEnv(cwd),
-        timeout: timeoutMs,
-        maxBuffer: MAX_OUTPUT_BYTES * 2,
-        killSignal: 'SIGKILL',
-      },
-      (err, stdout, stderr) => {
-        const ms = Math.max(1, Math.round(performance.now() - started))
-        const timedOut = Boolean(err && (err.killed || err.signal === 'SIGKILL' || err.code === 'ETIMEDOUT'))
-        const exitCode = typeof err?.code === 'number' ? err.code : err ? 1 : 0
-        resolvePromise({
-          ok: !err,
-          timedOut,
-          exitCode,
-          ms,
-          stdout: truncateOutput(String(stdout ?? '')),
-          stderr: truncateOutput(String(stderr ?? '')),
-        })
-      },
-    )
+    const child = spawn(cmd, args, {
+      cwd,
+      env: buildScrubbedEnv(cwd),
+      detached: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    const maxCapture = MAX_OUTPUT_BYTES * 2
+    const stdoutChunks = []
+    const stderrChunks = []
+    let stdoutBytes = 0
+    let stderrBytes = 0
+    let timedOut = false
+    let settled = false
+
+    const finish = (ok, exitCode, spawnErrMsg = '') => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      // Ensure no orphaned child processes remain in the process group
+      killProcessGroup(child)
+      const ms = Math.max(1, Math.round(performance.now() - started))
+      const stdoutStr = Buffer.concat(stdoutChunks).toString('utf8')
+      const stderrStr = spawnErrMsg || Buffer.concat(stderrChunks).toString('utf8')
+      resolvePromise({
+        ok: ok && !timedOut,
+        timedOut,
+        exitCode,
+        ms,
+        stdout: truncateOutput(stdoutStr),
+        stderr: truncateOutput(stderrStr),
+      })
+    }
+
+    const timer = setTimeout(() => {
+      timedOut = true
+      killProcessGroup(child)
+    }, timeoutMs)
+
+    child.stdout?.on('data', (chunk) => {
+      if (stdoutBytes >= maxCapture) return
+      stdoutChunks.push(chunk)
+      stdoutBytes += chunk.length
+    })
+
+    child.stderr?.on('data', (chunk) => {
+      if (stderrBytes >= maxCapture) return
+      stderrChunks.push(chunk)
+      stderrBytes += chunk.length
+    })
+
+    child.on('error', (err) => {
+      finish(false, 1, err?.message || String(err))
+    })
+
+    child.on('close', (code, signal) => {
+      const ok = code === 0 && !signal && !timedOut
+      finish(ok, typeof code === 'number' ? code : 1)
+    })
+
     if (child.stdin) {
+      child.stdin.on('error', () => {})
       if (typeof stdin === 'string' && stdin.length > 0) {
         child.stdin.write(stdin)
       }
@@ -384,17 +467,20 @@ function normalizeLanguageFamily(rawLang, entryFile = '') {
 }
 
 export async function executeRequest(req) {
+  const family = normalizeLanguageFamily(req?.language, req?.entryFile)
+  if (family === 'cpp') {
+    return executeCppRequest(req)
+  }
+  return withRunSlot(() => executeNonCppRequest(req, family))
+}
+
+async function executeNonCppRequest(req, family) {
   const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
   const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
   const timeLimitMs = Math.max(
     MIN_TIME_LIMIT_MS,
     Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 2000),
   )
-
-  const family = normalizeLanguageFamily(req?.language, req?.entryFile)
-  if (family === 'cpp') {
-    return executeCppRequest({ ...req, cases })
-  }
 
   const workDir = await mkdtemp(join(tmpdir(), 'fancode-run-'))
   try {
@@ -548,6 +634,10 @@ export async function executeRequest(req) {
 }
 
 export async function executeCppRequest(req) {
+  return withRunSlot(() => executeCppRequestInner(req))
+}
+
+async function executeCppRequestInner(req) {
   const language = resolveSafeStandard(req?.language)
   const isC = language.startsWith('c') && !language.startsWith('c++')
   const compilerBin = await resolveAvailableCompiler(req?.compiler, language)

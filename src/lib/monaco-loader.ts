@@ -1,4 +1,3 @@
-import { loader } from '@monaco-editor/react'
 import type * as MonacoNS from 'monaco-editor'
 
 let monacoInitPromise: Promise<typeof MonacoNS> | null = null
@@ -11,6 +10,7 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
     monacoInitPromise = Promise.all([
       import('monaco-editor/editor/editor.api.js'),
       import('monaco-editor/editor/editor.worker.js?worker'),
+      import('@monaco-editor/react'),
       import('monaco-editor/languages/definitions/cpp/register.js'),
       import('monaco-editor/languages/definitions/python/register.js'),
       import('monaco-editor/languages/definitions/javascript/register.js'),
@@ -26,7 +26,6 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
       import('monaco-editor/languages/definitions/yaml/register.js'),
       import('monaco-editor/editor/browser/coreCommands.js'),
       import('monaco-editor/editor/browser/widget/codeEditor/codeEditorWidget.js'),
-      import('monaco-editor/editor/browser/widget/diffEditor/diffEditor.contribution.js'),
       import('monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js'),
       import('monaco-editor/editor/contrib/clipboard/browser/clipboard.js'),
       import('monaco-editor/editor/contrib/comment/browser/comment.js'),
@@ -44,7 +43,7 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
       import('monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter.js'),
       import('monaco-editor/editor/contrib/wordOperations/browser/wordOperations.js'),
     ])
-      .then(([monacoMod, workerMod]) => {
+      .then(([monacoMod, workerMod, monacoReactMod]) => {
         if (typeof self !== 'undefined') {
           ;(self as unknown as { MonacoEnvironment?: unknown }).MonacoEnvironment = {
             getWorker() {
@@ -53,15 +52,15 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
             },
           }
         }
-        loader.config({ monaco: monacoMod })
+        monacoReactMod.loader.config({ monaco: monacoMod })
 
-        // Winc Night（「Winc 夜航」）OKLCH 均衡语法色 + 蓝灰炭底 #1B1E24
+        // Winc Night（「Winc 夜航」）OKLCH 均衡语法色 + 蓝灰炭底 #1B1E24 + WCAG AA 行号对比度
         monacoMod.editor.defineTheme('winc-night', {
           base: 'vs-dark',
           inherit: true,
           rules: [
             { token: '', foreground: 'D4D8DF' },
-            { token: 'comment', foreground: '7F8796', fontStyle: 'italic' },
+            { token: 'comment', foreground: '8B93A1', fontStyle: 'italic' },
             { token: 'keyword', foreground: 'D7915C' },
             { token: 'type', foreground: '6DDAD6' },
             { token: 'string', foreground: '75B18B' },
@@ -73,8 +72,8 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
           colors: {
             'editor.background': '#1B1E24',
             'editor.foreground': '#D4D8DF',
-            'editorLineNumber.foreground': '#4E5562',
-            'editorLineNumber.activeForeground': '#A9B0BC',
+            'editorLineNumber.foreground': '#8B93A1',
+            'editorLineNumber.activeForeground': '#D4D8DF',
             'editor.lineHighlightBackground': '#20242C',
             'editorGutter.background': '#1B1E24',
             'editor.selectionBackground': '#2C4468',
@@ -86,16 +85,16 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
           },
         })
 
-        // Winc Day（「Winc 晴昼」）低眩光柔灰白底 #FBFBFC
+        // Winc Day（「Winc 晴昼」）低眩光柔灰白底 #FBFBFC + WCAG AA 行号对比度
         monacoMod.editor.defineTheme('winc-day', {
           base: 'vs',
           inherit: true,
           rules: [
             { token: '', foreground: '24272E' },
-            { token: 'comment', foreground: '767E8C', fontStyle: 'italic' },
+            { token: 'comment', foreground: '616875', fontStyle: 'italic' },
             { token: 'keyword', foreground: 'B54728' },
             { token: 'type', foreground: '1A7485' },
-            { token: 'string', foreground: '24754B' },
+            { token: 'string', foreground: '147452' },
             { token: 'number', foreground: '6C43A8' },
             { token: 'function', foreground: '2B66D2' },
             { token: 'delimiter', foreground: '5C6370' },
@@ -103,8 +102,8 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
           colors: {
             'editor.background': '#FBFBFC',
             'editor.foreground': '#24272E',
-            'editorLineNumber.foreground': '#A4AAB5',
-            'editorLineNumber.activeForeground': '#5A606B',
+            'editorLineNumber.foreground': '#616875',
+            'editorLineNumber.activeForeground': '#24272E',
             'editor.lineHighlightBackground': '#F3F5F8',
             'editorGutter.background': '#FBFBFC',
             'editor.selectionBackground': '#C9DCFA',

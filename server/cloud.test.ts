@@ -97,5 +97,29 @@ describe('Cloud IDE multi-language runner & workspace sync API', () => {
     const loadJson = (await loadRes.json()) as { snapshot: { version: number; folders: string[] } }
     expect(loadJson.snapshot.version).toBe(3)
     expect(loadJson.snapshot.folders).toEqual(['demo'])
+
+    // 20 concurrent PUT saves must all succeed without temp-file race or corruption
+    const concurrentSaves = await Promise.all(
+      Array.from({ length: 20 }, (_, idx) =>
+        fetch(`${baseUrl}/api/workspace`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            snapshot: { version: 3, folders: [`batch-${idx}`], files: [], problems: [] },
+          }),
+        }),
+      ),
+    )
+    expect(concurrentSaves.every((r) => r.status === 200)).toBe(true)
+    const afterConcurrent = await fetch(`${baseUrl}/api/workspace`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    expect(afterConcurrent.status).toBe(200)
+    const afterJson = (await afterConcurrent.json()) as { snapshot: { version: number; folders: string[] } }
+    expect(afterJson.snapshot.version).toBe(3)
+    expect(afterJson.snapshot.folders[0]).toMatch(/^batch-\d+$/)
   })
 })

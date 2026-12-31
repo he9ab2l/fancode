@@ -130,6 +130,7 @@ export const WincSidebar = memo(function WincSidebar({
   const [templateNotice, setTemplateNotice] = useState('')
 
   const listRef = useRef<HTMLDivElement>(null)
+  const segRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const activeTab = useMemo(
     () => openTabs.find((t) => t.id === activeTabId) ?? null,
@@ -270,17 +271,34 @@ export const WincSidebar = memo(function WincSidebar({
           aria-label="侧栏视图"
           className="grid grid-cols-4 rounded-[6px] bg-[var(--group)] p-[2px]"
         >
-          {SEGMENTS.map((seg) => {
+          {SEGMENTS.map((seg, idx) => {
             const active = sidebarView === seg.id
             return (
               <button
                 key={seg.id}
+                ref={(el) => {
+                  segRefs.current[idx] = el
+                }}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => {
                   setSidebarView(seg.id)
                   setQuery('')
+                }}
+                onKeyDown={(e) => {
+                  let next: number | null = null
+                  if (e.key === 'ArrowRight') next = (idx + 1) % SEGMENTS.length
+                  else if (e.key === 'ArrowLeft') next = (idx - 1 + SEGMENTS.length) % SEGMENTS.length
+                  else if (e.key === 'Home') next = 0
+                  else if (e.key === 'End') next = SEGMENTS.length - 1
+                  if (next !== null) {
+                    e.preventDefault()
+                    setSidebarView(SEGMENTS[next].id)
+                    setQuery('')
+                    segRefs.current[next]?.focus()
+                  }
                 }}
                 className={cn(
                   'flex min-h-[24px] items-center justify-center rounded-[4px] text-[12px] transition-colors cursor-pointer',
@@ -313,7 +331,7 @@ export const WincSidebar = memo(function WincSidebar({
                     : '筛选笔记…'
               }
               aria-label="筛选列表"
-              className="h-[24px] w-full rounded-[6px] border border-[var(--border)] bg-[var(--group)] pl-6 pr-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
+              className="h-[24px] w-full rounded-[6px] border border-[var(--border)] bg-[var(--group)] pl-6 pr-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             />
           </div>
 
@@ -496,6 +514,7 @@ export const WincSidebar = memo(function WincSidebar({
                 <button
                   key={id}
                   type="button"
+                  aria-pressed={problemFilter === id}
                   onClick={() => setProblemFilter(id)}
                   className={cn(
                     'min-h-[24px] min-w-[24px] rounded-[5px] px-2 text-[11px] transition-colors cursor-pointer',

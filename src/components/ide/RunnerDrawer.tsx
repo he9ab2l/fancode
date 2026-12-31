@@ -39,10 +39,12 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
     >
       {/* Compact 30px drawer header */}
       <div className="flex h-[30px] shrink-0 items-center justify-between border-b border-[var(--border)] px-3 text-[11.5px]">
-        <div className="flex items-center gap-1">
+        <div role="tablist" aria-label="输出抽屉标签" className="flex items-center gap-1">
           {activeProblem && (
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'cases'}
               onClick={() => setTab('cases')}
               className={cn(
                 'min-h-[24px] rounded-[5px] px-2 cursor-pointer',
@@ -56,6 +58,8 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
           )}
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'io' || (!activeProblem && tab === 'cases')}
             onClick={() => setTab('io')}
             className={cn(
               'min-h-[24px] rounded-[5px] px-2 cursor-pointer',
@@ -68,6 +72,8 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'diag'}
             onClick={() => setTab('diag')}
             className={cn(
               'min-h-[24px] rounded-[5px] px-2 cursor-pointer',
@@ -233,7 +239,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                 value={stdinDraft}
                 onChange={(e) => setStdinDraft(e.target.value)}
                 placeholder="运行单个文件或自定义调试时的标准输入…"
-                className="flex-1 resize-none rounded-[6px] border border-[var(--border)] bg-[var(--group)] p-2 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                className="flex-1 resize-none rounded-[6px] border border-[var(--border)] bg-[var(--group)] p-2 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               />
             </div>
             <div className="flex flex-col">

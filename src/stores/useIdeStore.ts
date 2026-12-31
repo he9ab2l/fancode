@@ -212,26 +212,96 @@ function buildRunErrorResponse(
   }
 }
 
+const VALID_SIDEBAR_VIEWS = new Set<SidebarView>(['files', 'problems', 'notes', 'stats'])
+
+/** 严格白名单清洗外部/云端快照，防止恶意或损坏 JSON 覆盖 Zustand Store 方法 */
+export function sanitizeWorkspaceSnapshot(raw: unknown): WorkspaceSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const input = raw as Record<string, unknown>
+  if (input.version !== 3 || !Array.isArray(input.files) || !Array.isArray(input.problems)) {
+    return null
+  }
+  const defaults = createInitialWorkspace()
+  const openTabs = Array.isArray(input.openTabs) ? (input.openTabs as IdeTab[]) : defaults.openTabs
+  const activeTabId =
+    typeof input.activeTabId === 'string' && openTabs.some((t) => t.id === input.activeTabId)
+      ? input.activeTabId
+      : (openTabs[0]?.id ?? null)
+  const rawSplit = typeof input.splitTabId === 'string' ? input.splitTabId : null
+  const splitTabId =
+    rawSplit && rawSplit !== activeTabId && openTabs.some((t) => t.id === rawSplit)
+      ? rawSplit
+      : null
+  const sidebarView =
+    typeof input.sidebarView === 'string' && VALID_SIDEBAR_VIEWS.has(input.sidebarView as SidebarView)
+      ? (input.sidebarView as SidebarView)
+      : defaults.sidebarView
+
+  return {
+    version: 3,
+    folders: Array.isArray(input.folders)
+      ? input.folders.filter((x): x is string => typeof x === 'string')
+      : defaults.folders,
+    files: input.files as ProjectFile[],
+    problems: input.problems as ProblemItem[],
+    notes: Array.isArray(input.notes) ? (input.notes as NoteItem[]) : defaults.notes,
+    whiteboards: Array.isArray(input.whiteboards)
+      ? (input.whiteboards as WhiteboardItem[])
+      : defaults.whiteboards,
+    templates: Array.isArray(input.templates)
+      ? (input.templates as CodeTemplate[])
+      : defaults.templates,
+    runHistory: Array.isArray(input.runHistory)
+      ? (input.runHistory as RunRecord[])
+      : defaults.runHistory,
+    openTabs,
+    activeTabId,
+    splitTabId,
+    sidebarView,
+  }
+}
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null
 let undoTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSnapshot: WorkspaceSnapshot | null = null
 let pendingCloudSnapshot: WorkspaceSnapshot | null = null
+let cloudPushInFlight = false
+let queuedCloudSnap: WorkspaceSnapshot | null = null
 let syncSeq = 0
 
-function pushCloudWithSequence(snap: WorkspaceSnapshot) {
+function pushCloudWithSequence(snap: WorkspaceSnapshot): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
   const backend = useConfigStore.getState().config.backend
   if (!isCloudSyncReady(backend)) return Promise.resolve({ ok: false, error: '未配置云端令牌' })
+
+  // Coalesce overlapping PUTs: at most one cloud PUT in flight at a time
+  if (cloudPushInFlight) {
+    queuedCloudSnap = snap
+    useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
+    return Promise.resolve({ ok: true })
+  }
+
+  cloudPushInFlight = true
   const seq = ++syncSeq
   useIdeStore.setState({ cloudSyncState: 'syncing', cloudSyncMessage: '云端同步中…' })
-  return pushCloudWorkspace(snap, backend).then((res) => {
-    if (seq !== syncSeq) return res
-    useIdeStore.setState({
-      cloudSyncState: res.ok ? 'synced' : 'error',
-      cloudSyncMessage: res.ok ? '云端已同步' : res.error ?? '同步失败',
+  return pushCloudWorkspace(snap, backend)
+    .then((res) => {
+      if (seq === syncSeq) {
+        useIdeStore.setState({
+          cloudSyncState: res.ok ? 'synced' : 'error',
+          cloudSyncMessage: res.ok ? '云端已同步' : res.error ?? '同步失败',
+        })
+      }
+      return res
     })
-    return res
-  })
+    .finally(() => {
+      cloudPushInFlight = false
+      const next = queuedCloudSnap
+      queuedCloudSnap = null
+      if (next && isCloudSyncReady(useConfigStore.getState().config.backend)) {
+        void pushCloudWithSequence(next)
+      }
+    })
 }
 
 function schedulePersist(state: IdeStoreState) {
@@ -331,7 +401,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     cursorLine: 1,
 
     hydrate: async () => {
-      const saved = await indexedDbWorkspaceRepository.load()
+      const saved = sanitizeWorkspaceSnapshot(await indexedDbWorkspaceRepository.load())
       if (saved) {
         set({ ...saved, hydrated: true })
       } else {
@@ -363,6 +433,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         cloudSyncTimer = null
       }
       pendingCloudSnapshot = null
+      queuedCloudSnap = null
       syncSeq += 1
       set({ cloudSyncState: 'local', cloudSyncMessage: '' })
     },
@@ -399,14 +470,15 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         set({ cloudSyncState: 'error', cloudSyncMessage: res.error ?? '云端同步失败' })
         return { ok: false, message: res.error ?? '云端同步失败' }
       }
-      if (res.snapshot) {
+      const cleanSnap = sanitizeWorkspaceSnapshot(res.snapshot)
+      if (cleanSnap) {
         set({
-          ...res.snapshot,
+          ...cleanSnap,
           cloudSyncState: 'synced',
           cloudSyncMessage: '云端已同步',
           lastSavedAt: new Date().toISOString(),
         })
-        await indexedDbWorkspaceRepository.save(res.snapshot)
+        await indexedDbWorkspaceRepository.save(cleanSnap)
         return { ok: true, message: '已从云端恢复最新工作区' }
       }
       // Server empty: initialize server with local snapshot
@@ -426,16 +498,12 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
 
     importWorkspaceJson: (raw) => {
       try {
-        const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>
-        if (!parsed || parsed.version !== 3 || !Array.isArray(parsed.files) || !Array.isArray(parsed.problems)) {
+        const parsed: unknown = JSON.parse(raw)
+        const sanitized = sanitizeWorkspaceSnapshot(parsed)
+        if (!sanitized) {
           return { ok: false, error: '无效的 FanCode v3 备份文件格式' }
         }
-        const merged: WorkspaceSnapshot = {
-          ...createInitialWorkspace(),
-          ...parsed,
-          version: 3,
-        }
-        set({ ...merged, saving: true, pendingUndo: null })
+        set({ ...sanitized, saving: true, pendingUndo: null })
         schedulePersist(get())
         return { ok: true }
       } catch {

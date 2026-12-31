@@ -25,6 +25,13 @@ describe('AI 代理 IP 范围校验（isBlockedIp）', () => {
     expect(isBlockedIp('fe80::1')).toBe(true)
     expect(isBlockedIp('fc00::1')).toBe(true)
     expect(isBlockedIp('fd12:3456:789a::1')).toBe(true)
+    // Transition & special-use IPv6 prefixes
+    expect(isBlockedIp('::127.0.0.1')).toBe(true)
+    expect(isBlockedIp('2002:7f00:0001::1')).toBe(true)
+    expect(isBlockedIp('2001:0:4136:e378:8000:63bf:3fff:fdd2')).toBe(true)
+    expect(isBlockedIp('100::1')).toBe(true)
+    expect(isBlockedIp('64:ff9b:1::1')).toBe(true)
+    expect(isBlockedIp('::ffff:0:127.0.0.1')).toBe(true)
   })
 
   it('允许合法公网 IPv4/IPv6 地址', () => {

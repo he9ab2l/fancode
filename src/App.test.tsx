@@ -113,6 +113,18 @@ describe('Winc IDE Workbench', () => {
     const res = useIdeStore.getState().importWorkspaceJson(backup)
     expect(res.ok).toBe(true)
     expect(useIdeStore.getState().files.some((x) => x.name === 'demo.rs')).toBe(true)
+
+    // Crafted backup with unexpected keys cannot overwrite live store actions
+    const crafted = JSON.stringify({
+      ...JSON.parse(backup),
+      resetWorkspace: 'pwned',
+      deleteFile: null,
+      extraInjectedKey: 123,
+    })
+    expect(useIdeStore.getState().importWorkspaceJson(crafted).ok).toBe(true)
+    expect(typeof useIdeStore.getState().resetWorkspace).toBe('function')
+    expect(typeof useIdeStore.getState().deleteFile).toBe('function')
+    expect((useIdeStore.getState() as unknown as Record<string, unknown>).extraInjectedKey).toBeUndefined()
   })
 
   it('分栏状态遵循 activeTabId !== splitTabId，支持分栏顶条、splitRatio 约束与原子白板分栏', async () => {

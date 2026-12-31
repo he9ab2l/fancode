@@ -1,10 +1,11 @@
-import { memo, useState } from 'react'
+import { Suspense, lazy, memo, useState } from 'react'
 import { Send, Sparkles, X } from 'lucide-react'
 import { runAiAssist } from '../../services/ai'
 import type { AiAssistResponse, AiTaskKind } from '../../services/types'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
-import MarkdownView from '../MarkdownView'
+
+const LazyMarkdownView = lazy(() => import('../MarkdownView'))
 
 export const AiDrawer = memo(function AiDrawer() {
   const open = useIdeStore((s) => s.aiOpen)
@@ -109,7 +110,9 @@ export const AiDrawer = memo(function AiDrawer() {
         {!loading && !error && result && (
           <div className="space-y-2">
             <div className="text-[11px] font-medium text-[var(--muted)]">{result.title}</div>
-            <MarkdownView content={result.markdown} />
+            <Suspense fallback={<div className="fc-prose whitespace-pre-wrap">{result.markdown}</div>}>
+              <LazyMarkdownView content={result.markdown} />
+            </Suspense>
           </div>
         )}
         {!loading && !error && !result && (
@@ -131,10 +134,11 @@ export const AiDrawer = memo(function AiDrawer() {
         className="flex items-center gap-1.5 border-t border-[var(--border)] p-2"
       >
         <input
+          aria-label="向 AI 助手提问"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="针对当前代码提问…"
-          className="h-[28px] flex-1 rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-2.5 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
+          className="h-[28px] flex-1 rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-2.5 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         />
         <button
           type="submit"

@@ -62,8 +62,10 @@ export function WincWorkbench() {
   const newProblemOpenRef = useRef(false)
   newProblemOpenRef.current = newProblemOpen
 
-  const sidebarDragRef = useRef<{ startX: number; startW: number } | null>(null)
-  const splitDragRef = useRef<{ containerLeft: number; containerWidth: number } | null>(null)
+  const sidebarDragRef = useRef<{ startX: number; startW: number; currentW: number } | null>(null)
+  const splitDragRef = useRef<{ containerLeft: number; containerWidth: number; currentRatio: number } | null>(null)
+  const sidebarWrapRef = useRef<HTMLDivElement>(null)
+  const primaryPaneRef = useRef<HTMLDivElement>(null)
   const panesContainerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -148,24 +150,35 @@ export function WincWorkbench() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [setPaletteOpen, setSettingsOpen, setAiOpen, updateConfig])
 
-  // Smooth sidebar & split pane dragging
+  // Smooth zero-jank sidebar & split pane dragging (mutate DOM directly; persist once on mouseup)
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (sidebarDragRef.current) {
-        const next = sidebarDragRef.current.startW + (e.clientX - sidebarDragRef.current.startX)
-        updateConfig({ sidebarWidth: next })
+        const clamped = Math.min(400, Math.max(190, Math.round(sidebarDragRef.current.startW + (e.clientX - sidebarDragRef.current.startX))))
+        sidebarDragRef.current.currentW = clamped
+        const aside = sidebarWrapRef.current?.firstElementChild as HTMLElement | null
+        if (aside) aside.style.width = `${clamped}px`
       }
       if (splitDragRef.current && splitDragRef.current.containerWidth > 0) {
-        const ratio =
-          (e.clientX - splitDragRef.current.containerLeft) / splitDragRef.current.containerWidth
-        updateConfig({ splitRatio: ratio })
+        const raw = (e.clientX - splitDragRef.current.containerLeft) / splitDragRef.current.containerWidth
+        const clamped = Math.min(0.75, Math.max(0.25, Number(raw.toFixed(3))))
+        splitDragRef.current.currentRatio = clamped
+        if (primaryPaneRef.current) {
+          primaryPaneRef.current.style.flexBasis = `${(clamped * 100).toFixed(2)}%`
+        }
       }
     }
     const onUp = () => {
-      sidebarDragRef.current = null
+      if (sidebarDragRef.current) {
+        const finalW = sidebarDragRef.current.currentW
+        sidebarDragRef.current = null
+        updateConfig({ sidebarWidth: finalW })
+      }
       if (splitDragRef.current) {
+        const finalRatio = splitDragRef.current.currentRatio
         splitDragRef.current = null
         setDraggingSplit(false)
+        updateConfig({ splitRatio: finalRatio })
       }
     }
     window.addEventListener('mousemove', onMove)
@@ -228,10 +241,12 @@ export function WincWorkbench() {
       <div className="flex min-h-0 flex-1 p-[6px] pb-0">
         {!sidebarCollapsed && (
           <>
-            <WincSidebar
-              width={sidebarWidth}
-              onOpenNewProblem={() => setNewProblemOpen(true)}
-            />
+            <div ref={sidebarWrapRef} className="flex h-full shrink-0">
+              <WincSidebar
+                width={sidebarWidth}
+                onOpenNewProblem={() => setNewProblemOpen(true)}
+              />
+            </div>
             {/* Quiet 6px draggable & keyboard-operable island gap */}
             <div
               role="separator"
@@ -242,10 +257,10 @@ export function WincWorkbench() {
               aria-valuemax={400}
               aria-valuenow={sidebarWidth}
               onMouseDown={(e) => {
-                sidebarDragRef.current = { startX: e.clientX, startW: sidebarWidth }
+                sidebarDragRef.current = { startX: e.clientX, startW: sidebarWidth, currentW: sidebarWidth }
               }}
               onKeyDown={handleSidebarSeparatorKeyDown}
-              className="group flex w-[6px] shrink-0 cursor-col-resize items-center justify-center focus-visible:outline-none"
+              className="group flex w-[6px] shrink-0 cursor-col-resize items-center justify-center rounded-[3px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             >
               <span className="h-8 w-[2px] rounded-full bg-transparent transition-colors group-hover:bg-[var(--accent)]/60 group-focus-visible:bg-[var(--accent)]" />
             </div>
@@ -263,6 +278,7 @@ export function WincWorkbench() {
                 {activeTab ? (
                   <>
                     <div
+                      ref={primaryPaneRef}
                       style={splitTab ? { flexBasis: `${(splitRatio * 100).toFixed(2)}%` } : undefined}
                       className={splitTab ? 'min-w-0 shrink-0 grow-0 overflow-hidden' : 'min-w-0 flex-1 overflow-hidden'}
                     >
@@ -285,13 +301,14 @@ export function WincWorkbench() {
                               splitDragRef.current = {
                                 containerLeft: rect.left,
                                 containerWidth: rect.width,
+                                currentRatio: splitRatio,
                               }
                               setDraggingSplit(true)
                             }
                           }}
                           onDoubleClick={() => updateConfig({ splitRatio: 0.5 })}
                           onKeyDown={handleSplitSeparatorKeyDown}
-                          className="group flex w-[6px] shrink-0 cursor-col-resize items-center justify-center focus-visible:outline-none"
+                          className="group flex w-[6px] shrink-0 cursor-col-resize items-center justify-center rounded-[3px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                         >
                           <span
                             className={cn(
