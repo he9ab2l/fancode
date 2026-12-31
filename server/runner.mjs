@@ -330,6 +330,9 @@ function buildErrorResult(compileCommand, targetCases, stderr, notice, diagnosti
     mode: 'api-server',
     verified: true,
     compileOk: false,
+    runOk: false,
+    timedOut: false,
+    exitCode: 1,
     compileCommand,
     diagnostics,
     stdout: '',
@@ -349,8 +352,8 @@ function buildErrorResult(compileCommand, targetCases, stderr, notice, diagnosti
   }
 }
 
-async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, reqStdin, timeLimitMs, compileCommand, compileStderr = '', diagnostics = [] }) {
-  if (targetCases.length === 0) {
+async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, reqStdin, runMode = 'cases', timeLimitMs, compileCommand, compileStderr = '', diagnostics = [] }) {
+  if (runMode === 'stdin' || targetCases.length === 0) {
     const execRes = await runProcessWithInput(execCmd, execArgs, {
       cwd: workDir,
       stdin: String(reqStdin ?? ''),
@@ -364,6 +367,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
       mode: 'api-server',
       verified: true,
       compileOk: true,
+      runOk: execRes.ok,
+      timedOut: execRes.timedOut,
+      exitCode: execRes.exitCode,
       compileCommand,
       diagnostics: combinedDiag,
       stdout: execRes.stdout,
@@ -386,6 +392,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
   let maxMs = 0
   let lastStdout = ''
   let lastStderr = compileStderr
+  let anyTimedOut = false
+  let anyRuntimeError = false
+  let firstErrorExitCode = 0
 
   for (const tc of targetCases) {
     const execRes = await runProcessWithInput(execCmd, execArgs, {
@@ -397,6 +406,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
     lastStdout = execRes.stdout
 
     if (execRes.timedOut) {
+      anyTimedOut = true
+      anyRuntimeError = true
+      if (firstErrorExitCode === 0) firstErrorExitCode = execRes.exitCode
       const msg = `TLE (> ${timeLimitMs} ms)`
       lastStderr = lastStderr ? `${lastStderr}\n[${tc.name ?? tc.label ?? tc.id}] ${msg}` : msg
       caseResults.push({ caseId: String(tc.id), status: 'fail', actual: msg, ms: execRes.ms, mem: '—' })
@@ -404,6 +416,8 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
     }
 
     if (!execRes.ok) {
+      anyRuntimeError = true
+      if (firstErrorExitCode === 0) firstErrorExitCode = execRes.exitCode
       const msg = execRes.stderr.trim() || `RE (exit ${execRes.exitCode})`
       lastStderr = lastStderr ? `${lastStderr}\n[${tc.name ?? tc.label ?? tc.id}] ${msg}` : msg
       caseResults.push({ caseId: String(tc.id), status: 'fail', actual: msg, ms: execRes.ms, mem: '—' })
@@ -428,6 +442,9 @@ async function runCasesWithCommand(execCmd, execArgs, { workDir, targetCases, re
     mode: 'api-server',
     verified: true,
     compileOk: true,
+    runOk: !anyTimedOut && !anyRuntimeError,
+    timedOut: anyTimedOut,
+    exitCode: anyRuntimeError ? firstErrorExitCode : 0,
     compileCommand,
     diagnostics: combinedDiag,
     stdout: lastStdout,
@@ -614,8 +631,10 @@ const NON_CPP_RUNNERS = {
 }
 
 async function executeNonCppRequest(req, family) {
+  const runMode = req?.runMode === 'stdin' ? 'stdin' : 'cases'
   const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
-  const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
+  const targetCases =
+    runMode === 'stdin' ? [] : req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
   const timeLimitMs = Math.max(
     MIN_TIME_LIMIT_MS,
     Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 2000),
@@ -663,6 +682,7 @@ async function executeNonCppRequest(req, family) {
       workDir,
       targetCases,
       reqStdin: req?.stdin,
+      runMode,
       timeLimitMs,
       compileCommand: exec.label,
     })
@@ -685,8 +705,10 @@ async function executeCppRequestInner(req) {
     Math.min(MAX_TIME_LIMIT_MS, Number(req?.timeLimitMs) || 1000),
   )
 
+  const runMode = req?.runMode === 'stdin' ? 'stdin' : 'cases'
   const cases = Array.isArray(req?.cases) ? req.cases.slice(0, MAX_CASES) : []
-  const targetCases = req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
+  const targetCases =
+    runMode === 'stdin' ? [] : req?.singleCaseId ? cases.filter((c) => c.id === req.singleCaseId) : cases
 
   if (rejected.length > 0) {
     return buildErrorResult(
@@ -736,6 +758,9 @@ async function executeCppRequestInner(req) {
         mode: 'api-server',
         verified: true,
         compileOk: false,
+        runOk: false,
+        timedOut: Boolean(compileRes.timedOut),
+        exitCode: compileRes.exitCode,
         compileCommand,
         diagnostics,
         stdout: compileRes.stdout,
@@ -761,6 +786,7 @@ async function executeCppRequestInner(req) {
       workDir,
       targetCases,
       reqStdin: req?.stdin,
+      runMode,
       timeLimitMs,
       compileCommand,
       compileStderr: compileRes.stderr,

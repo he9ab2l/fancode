@@ -11,9 +11,10 @@ import {
   pushCloudWorkspace,
 } from '../services/cloud-sync'
 import { executeCode, resolveCompilerCommand } from '../services/execution'
-import type { ExecuteResponse } from '../services/types'
+import type { ExecuteResponse, ExecuteRunMode } from '../services/types'
 import {
   detectLanguageFromFilename,
+  isRunnableLanguage,
   type CodeTemplate,
   type Difficulty,
   type IdeTab,
@@ -178,7 +179,11 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   insertTemplateIntoActive: (templateId: string) => boolean
 
   // Execution
-  runActiveCode: (options?: { singleCaseId?: string; stdin?: string }) => Promise<ExecuteResponse | null>
+  runActiveCode: (options?: {
+    singleCaseId?: string
+    stdin?: string
+    mode?: ExecuteRunMode
+  }) => Promise<ExecuteResponse | null>
 }
 
 function extractSnapshot(s: IdeStoreState): WorkspaceSnapshot {
@@ -244,6 +249,8 @@ function buildRunErrorResponse(
     mode: 'api-server',
     verified: true,
     compileOk: false,
+    runOk: false,
+    timedOut: isAbort,
     compileCommand,
     diagnostics: [],
     stdout: '',
@@ -1252,18 +1259,32 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       const activeTab = s.openTabs.find((t) => t.id === s.activeTabId)
       if (!activeTab || (activeTab.kind !== 'file' && activeTab.kind !== 'problem')) return null
 
+      const activeProb =
+        activeTab.kind === 'problem' ? s.problems.find((p) => p.id === activeTab.refId) : null
+      const activeFile =
+        activeTab.kind === 'file' ? s.files.find((f) => f.id === activeTab.refId) : null
+
+      if (activeTab.kind === 'problem') {
+        if (!activeProb || !isRunnableLanguage(activeProb.language)) return null
+      } else {
+        if (!activeFile || !isRunnableLanguage(activeFile.language)) return null
+      }
+
       const backend = useConfigStore.getState().config.backend
       set({ running: true, runnerOpen: true })
 
       try {
-        if (activeTab.kind === 'problem') {
-          const prob = s.problems.find((p) => p.id === activeTab.refId)
-          if (!prob) return null
+        if (activeTab.kind === 'problem' && activeProb) {
+          const prob = activeProb
+          const runMode: ExecuteRunMode = options?.mode ?? 'cases'
           const entryFile = prob.language === 'cpp' ? 'main.cpp' : `main.${prob.language}`
           const lang = prob.language === 'cpp' ? 'c++20' : prob.language
-          const targetCases = options?.singleCaseId
-            ? prob.cases.filter((c) => c.id === options.singleCaseId)
-            : prob.cases
+          const targetCases =
+            runMode === 'stdin'
+              ? []
+              : options?.singleCaseId
+                ? prob.cases.filter((c) => c.id === options.singleCaseId)
+                : prob.cases
 
           let res: ExecuteResponse
           try {
@@ -1279,7 +1300,8 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
                 memLimitMb: 256,
                 stdin: options?.stdin ?? s.stdinDraft,
                 cases: prob.cases,
-                singleCaseId: options?.singleCaseId,
+                singleCaseId: runMode === 'stdin' ? undefined : options?.singleCaseId,
+                runMode,
               },
               backend,
             )
@@ -1296,20 +1318,6 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
             return res
           }
 
-          const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
-          const nextCases = prob.cases.map((c) => {
-            const matched = caseMap.get(c.id)
-            return matched
-              ? { ...c, status: matched.status, actual: matched.actual, ms: matched.ms }
-              : c
-          })
-          let nextStatus: ProblemStatus = prob.status
-          if (res.verified && res.compileOk && res.total > 0 && res.passed === res.total) {
-            nextStatus = '已完成'
-          } else if (prob.status === '未开始') {
-            nextStatus = '练习中'
-          }
-
           const record: RunRecord = {
             id: makeId('run'),
             targetId: prob.id,
@@ -1320,9 +1328,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
               ? 'compile-error'
               : !res.verified
                 ? 'preview'
-                : res.passed === res.total
-                  ? 'pass'
-                  : 'fail',
+                : runMode === 'stdin'
+                  ? res.runOk === false
+                    ? 'fail'
+                    : 'pass'
+                  : res.passed === res.total
+                    ? 'pass'
+                    : 'fail',
             verified: res.verified,
             passed: res.passed,
             total: res.total,
@@ -1330,12 +1342,32 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
             createdAt: new Date().toISOString(),
           }
 
-          commit((cur) => ({
-            problems: cur.problems.map((p) =>
-              p.id === prob.id ? { ...p, cases: nextCases, status: nextStatus, updatedAt: todayStr() } : p,
-            ),
-            runHistory: [record, ...cur.runHistory].slice(0, 200),
-          }))
+          if (runMode === 'stdin') {
+            commit((cur) => ({
+              runHistory: [record, ...cur.runHistory].slice(0, 200),
+            }))
+          } else {
+            const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
+            commit((cur) => ({
+              problems: cur.problems.map((p) => {
+                if (p.id !== prob.id) return p
+                const nextCases = p.cases.map((c) => {
+                  const matched = caseMap.get(c.id)
+                  return matched
+                    ? { ...c, status: matched.status, actual: matched.actual, ms: matched.ms }
+                    : c
+                })
+                let nextStatus: ProblemStatus = p.status
+                if (res.verified && res.compileOk && res.total > 0 && res.passed === res.total) {
+                  nextStatus = '已完成'
+                } else if (p.status === '未开始') {
+                  nextStatus = '练习中'
+                }
+                return { ...p, cases: nextCases, status: nextStatus, updatedAt: todayStr() }
+              }),
+              runHistory: [record, ...cur.runHistory].slice(0, 200),
+            }))
+          }
           set((cur) => ({
             lastRunByRefId: { ...cur.lastRunByRefId, [prob.id]: res },
             diagnosticsByTarget: { ...cur.diagnosticsByTarget, [prob.id]: res.diagnostics },
@@ -1343,7 +1375,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           return res
         }
 
-        const file = s.files.find((f) => f.id === activeTab.refId)
+        const file = activeFile
         if (!file) return null
         const lang = file.language === 'cpp' ? 'c++20' : file.language
 
@@ -1364,6 +1396,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
               memLimitMb: 256,
               stdin: options?.stdin ?? s.stdinDraft,
               cases: [],
+              runMode: 'stdin',
             },
             backend,
           )
@@ -1386,7 +1419,13 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           targetKind: 'file',
           targetTitle: file.folder ? `${file.folder}/${file.name}` : file.name,
           language: file.language,
-          status: !res.compileOk ? 'compile-error' : res.verified ? 'pass' : 'preview',
+          status: !res.compileOk
+            ? 'compile-error'
+            : !res.verified
+              ? 'preview'
+              : res.runOk === false
+                ? 'fail'
+                : 'pass',
           verified: res.verified,
           passed: res.passed,
           total: res.total,

@@ -143,6 +143,39 @@ export const LANGUAGE_META: Record<
   plaintext: { label: 'Plain Text', monaco: 'plaintext', ext: '.txt', badge: 'TXT' },
 }
 
+export const RUNNABLE_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
+  'cpp',
+  'c',
+  'python',
+  'javascript',
+  'typescript',
+  'go',
+  'rust',
+  'java',
+  'shell',
+])
+
+export function isRunnableLanguage(language: LanguageId | null | undefined): boolean {
+  return Boolean(language && RUNNABLE_LANGUAGES.has(language))
+}
+
+export function isTabRunnable(
+  tab: IdeTab | null | undefined,
+  files: ProjectFile[],
+  problems: ProblemItem[],
+): boolean {
+  if (!tab) return false
+  if (tab.kind === 'problem') {
+    const prob = problems.find((p) => p.id === tab.refId)
+    return isRunnableLanguage(prob?.language)
+  }
+  if (tab.kind === 'file') {
+    const file = files.find((f) => f.id === tab.refId)
+    return isRunnableLanguage(file?.language)
+  }
+  return false
+}
+
 export function detectLanguageFromFilename(name: string): LanguageId {
   const lower = name.trim().toLowerCase()
   if (lower.endsWith('.cpp') || lower.endsWith('.cc') || lower.endsWith('.cxx') || lower.endsWith('.hpp') || lower.endsWith('.h')) return 'cpp'

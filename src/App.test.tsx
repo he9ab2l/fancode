@@ -744,4 +744,315 @@ describe('Winc IDE Workbench', () => {
     expect(useConfigStore.getState().config.ai.model).toBe('gpt-4o-mini')
     expect(modelInput.value).toBe('gpt-4o-mini')
   })
+
+  it('题目页自定义 stdin 运行不修改测试用例状态，且单文件超时/崩溃在 runHistory 记录为 fail 并展示明确状态徽章', async () => {
+    useConfigStore.getState().updateConfig({
+      backend: { mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456', apiToken: 'tok' },
+    })
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const store = useIdeStore.getState()
+    const prob = store.problems[0]
+    store.openTab('problem', prob.id)
+    useIdeStore.setState({
+      runnerOpen: true,
+      stdinDraft: 'custom-line-1\ncustom-line-2',
+      problems: store.problems.map((p) =>
+        p.id === prob.id
+          ? {
+              ...p,
+              status: '练习中',
+              cases: p.cases.map((c, idx) =>
+                idx === 0 ? { ...c, status: 'pass', actual: c.expect } : c,
+              ),
+            }
+          : p,
+      ),
+    })
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          compileOk: true,
+          runOk: true,
+          timedOut: false,
+          exitCode: 0,
+          stdout: 'stdin-output-ok',
+          stderr: '',
+          passed: 0,
+          total: 0,
+          ms: 9,
+          caseResults: [],
+          notice: '运行完成（耗时 9 ms）',
+        }),
+        { status: 200 },
+      ),
+    )
+
+    const stdinRes = await useIdeStore.getState().runActiveCode({ mode: 'stdin' })
+    expect(stdinRes?.stdout).toBe('stdin-output-ok')
+    const reqBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as {
+      runMode?: string
+      stdin?: string
+    }
+    expect(reqBody.runMode).toBe('stdin')
+    expect(reqBody.stdin).toBe('custom-line-1\ncustom-line-2')
+
+    // Problem test case statuses and problem status remain untouched
+    const probAfter = useIdeStore.getState().problems.find((p) => p.id === prob.id)!
+    expect(probAfter.status).toBe('练习中')
+    expect(probAfter.cases[0].status).toBe('pass')
+
+    // Now test single-file runtime error and timeout
+    const file = store.files.find((f) => f.language === 'cpp')!
+    useIdeStore.getState().openTab('file', file.id)
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          compileOk: true,
+          runOk: false,
+          timedOut: false,
+          exitCode: 139,
+          stdout: '',
+          stderr: 'Segmentation fault',
+          passed: 0,
+          total: 0,
+          ms: 14,
+          caseResults: [],
+          notice: '程序异常退出（退出码 139）',
+        }),
+        { status: 200 },
+      ),
+    )
+    await useIdeStore.getState().runActiveCode()
+    expect(useIdeStore.getState().runHistory[0].status).toBe('fail')
+
+    await act(async () => {
+      root.render(<App />)
+    })
+    let drawer = container.querySelector('section[aria-label="运行与测试输出"]')!
+    expect(drawer.textContent).toContain('运行错误 · 14ms')
+    expect(drawer.textContent).not.toContain('0/0')
+    expect(drawer.textContent).toContain('Segmentation fault')
+
+    // Timeout case
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          compileOk: true,
+          runOk: false,
+          timedOut: true,
+          exitCode: 1,
+          stdout: '',
+          stderr: '运行超时（超过 2000 ms 已终止进程）',
+          passed: 0,
+          total: 0,
+          ms: 2001,
+          caseResults: [],
+          notice: '运行超时（>2000 ms）',
+        }),
+        { status: 200 },
+      ),
+    )
+    await act(async () => {
+      await useIdeStore.getState().runActiveCode()
+    })
+    expect(useIdeStore.getState().runHistory[0].status).toBe('fail')
+    drawer = container.querySelector('section[aria-label="运行与测试输出"]')!
+    expect(drawer.textContent).toContain('运行超时 · 2001ms')
+  })
+
+  it('运行中显示加载状态，且并发添加或删除测试用例在运行完成后不会被旧快照覆盖', async () => {
+    const store = useIdeStore.getState()
+    const prob = store.problems[0]
+    store.openTab('problem', prob.id)
+    const firstCaseId = prob.cases[0].id
+    const secondCaseId = prob.cases[1]?.id
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    act(() => {
+      useConfigStore.getState().updateConfig({
+        backend: { mode: 'api-server', apiBaseUrl: 'http://127.0.0.1:3456', apiToken: 'tok' },
+      })
+    })
+
+    let resolveFetch!: (res: Response) => void
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).includes('/api/execute')) {
+        return new Promise<Response>((resolve) => {
+          resolveFetch = resolve
+        })
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    })
+
+    let runPromise!: Promise<unknown>
+    act(() => {
+      runPromise = useIdeStore.getState().runActiveCode()
+    })
+
+    // While running, header and body show active loading indicator
+    const drawer = container.querySelector('section[aria-label="运行与测试输出"]')!
+    expect(drawer.textContent).toContain('运行中…')
+
+    // Concurrently add a new test case and delete the second test case while the run is in flight
+    act(() => {
+      useIdeStore.getState().addTestCase(prob.id, '99 1\n', '100', '并发新增用例')
+      if (secondCaseId) {
+        useIdeStore.getState().deleteTestCase(prob.id, secondCaseId)
+      }
+    })
+
+    await act(async () => {
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            compileOk: true,
+            runOk: true,
+            timedOut: false,
+            exitCode: 0,
+            stdout: 'ok',
+            stderr: '',
+            passed: 1,
+            total: 1,
+            ms: 11,
+            caseResults: [{ caseId: firstCaseId, status: 'pass', actual: 'ok', ms: 11, mem: '—' }],
+            notice: '全部 1/1 组用例真实运行通过',
+          }),
+          { status: 200 },
+        ),
+      )
+      await runPromise
+    })
+
+    const updatedProb = useIdeStore.getState().problems.find((p) => p.id === prob.id)!
+    expect(updatedProb.cases.find((c) => c.id === firstCaseId)?.status).toBe('pass')
+    expect(updatedProb.cases.some((c) => c.name === '并发新增用例')).toBe(true)
+    if (secondCaseId) {
+      expect(updatedProb.cases.some((c) => c.id === secondCaseId)).toBe(false)
+    }
+  })
+
+  it('非可运行标签页隐藏运行按钮、忽略 ⌘↵，并在 RunnerDrawer 显示不支持运行提示', async () => {
+    const store = useIdeStore.getState()
+    const mdFile = store.createFile('README.md', 'docs', '# Hello')
+    const sqlFile = store.createFile('query.sql', 'docs', 'SELECT 1;')
+    const jsonFile = store.createFile('data.json', 'docs', '{"a":1}')
+    const note = store.notes[0]
+    const wb = store.whiteboards[0]
+
+    useIdeStore.setState({ runnerOpen: true })
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const assertNonRunnable = () => {
+      const runBtn = Array.from(container.querySelectorAll('header button')).find(
+        (b) => b.getAttribute('title') === '运行代码 (⌘↵)',
+      )
+      expect(runBtn).toBeUndefined()
+      const drawer = container.querySelector('section[aria-label="运行与测试输出"]')!
+      expect(drawer.textContent).toContain('当前标签页不支持运行')
+      expect(drawer.textContent).not.toContain('暂无输出，按 ⌘↵ 运行当前代码')
+      expect(drawer.querySelector('#runner-stdin-draft')).toBeNull()
+
+      // Cmd+Enter does nothing
+      const runSpy = vi.spyOn(useIdeStore.getState(), 'runActiveCode')
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, cancelable: true }))
+      })
+      expect(runSpy).not.toHaveBeenCalled()
+      runSpy.mockRestore()
+    }
+
+    for (const target of [
+      { kind: 'file' as const, refId: mdFile.id },
+      { kind: 'file' as const, refId: sqlFile.id },
+      { kind: 'file' as const, refId: jsonFile.id },
+      { kind: 'note' as const, refId: note.id },
+      { kind: 'whiteboard' as const, refId: wb.id },
+      { kind: 'stats' as const, refId: 'overview' },
+    ]) {
+      act(() => {
+        useIdeStore.getState().openTab(target.kind, target.refId)
+      })
+      assertNonRunnable()
+      expect(await useIdeStore.getState().runActiveCode()).toBeNull()
+    }
+  })
+
+  it('测试用例支持行内展开查看多行内容，添加表单使用多行 textarea 并拦截空白提交', async () => {
+    const store = useIdeStore.getState()
+    const prob = store.problems[0]
+    store.openTab('problem', prob.id)
+    useIdeStore.setState({
+      runnerOpen: true,
+      problems: store.problems.map((p) =>
+        p.id === prob.id
+          ? {
+              ...p,
+              cases: [
+                {
+                  id: 'c-multi',
+                  name: '多行用例',
+                  input: 'first-in\nsecond-in',
+                  expect: 'first-exp\nsecond-exp',
+                  actual: 'first-act\nsecond-act',
+                  status: 'fail',
+                  ms: 8,
+                },
+              ],
+            }
+          : p,
+      ),
+    })
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const drawer = container.querySelector('section[aria-label="运行与测试输出"]')!
+    const toggleBtn = drawer.querySelector('button[aria-expanded]') as HTMLButtonElement
+    expect(toggleBtn).not.toBeNull()
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(drawer.querySelectorAll('pre')).toHaveLength(0)
+
+    // Expand inline
+    act(() => {
+      toggleBtn.click()
+    })
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true')
+    const pres = Array.from(drawer.querySelectorAll('pre')).map((el) => el.textContent)
+    expect(pres).toContain('first-in\nsecond-in')
+    expect(pres).toContain('first-exp\nsecond-exp')
+    expect(pres).toContain('first-act\nsecond-act')
+
+    // Open add-case form
+    const openAddBtn = Array.from(drawer.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('添加测试用例'),
+    )!
+    act(() => {
+      openAddBtn.click()
+    })
+
+    const inputArea = drawer.querySelector('textarea[aria-label="测试用例输入"]') as HTMLTextAreaElement
+    const expectArea = drawer.querySelector('textarea[aria-label="测试用例期望输出"]') as HTMLTextAreaElement
+    expect(inputArea).not.toBeNull()
+    expect(expectArea).not.toBeNull()
+
+    const submitBtn = Array.from(drawer.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '添加',
+    ) as HTMLButtonElement
+    expect(submitBtn.disabled).toBe(true)
+
+    // Clicking disabled blank submit does not add a case
+    act(() => {
+      submitBtn.click()
+    })
+    expect(useIdeStore.getState().problems.find((p) => p.id === prob.id)!.cases).toHaveLength(1)
+  })
 })

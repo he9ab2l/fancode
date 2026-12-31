@@ -79,6 +79,9 @@ function normalizeBackendExecuteResponse(
     mode: 'api-server',
     verified: true,
     compileOk: Boolean(data.compileOk),
+    runOk: typeof data.runOk === 'boolean' ? data.runOk : undefined,
+    timedOut: typeof data.timedOut === 'boolean' ? data.timedOut : undefined,
+    exitCode: typeof data.exitCode === 'number' && Number.isFinite(data.exitCode) ? data.exitCode : undefined,
     compileCommand:
       typeof data.compileCommand === 'string' && data.compileCommand
         ? data.compileCommand
@@ -144,9 +147,12 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
 export async function executeCode(req: ExecuteRequest, backend: BackendConfig): Promise<ExecuteResponse> {
   const entry = req.entryFile || 'main.cpp'
   const compileCommand = resolveCompilerCommand(req.compiler, req.language, req.flags, entry)
-  const targetCases = req.singleCaseId
-    ? req.cases.filter((c) => c.id === req.singleCaseId)
-    : req.cases
+  const targetCases =
+    req.runMode === 'stdin'
+      ? []
+      : req.singleCaseId
+        ? req.cases.filter((c) => c.id === req.singleCaseId)
+        : req.cases
 
   if (backend.mode === 'api-server') {
     const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
