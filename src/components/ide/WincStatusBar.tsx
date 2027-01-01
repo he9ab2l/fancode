@@ -84,8 +84,31 @@ export const WincStatusBar = memo(function WincStatusBar() {
     statusText = `本地预览 · 已保存 ${savedTime}`
   }
 
+  const themeLabel =
+    config.themeMode === 'system' ? '系统' : resolvedTheme === 'dark' ? '夜航' : '晴昼'
+
+  // Concise, non-spammy live announcement text (omits ticking save clock)
+  const liveSyncAnnouncement = isCloudMode
+    ? !hasToken
+      ? '云端后端未填写令牌'
+      : cloudSyncState === 'conflict'
+        ? '云端同步检测到冲突'
+        : cloudSyncState === 'error'
+          ? cloudSyncAuthError
+            ? '访问令牌无效，请前往设置更新'
+            : `云端同步失败：${cloudSyncMessage || '网络异常'}`
+          : cloudSyncState === 'syncing'
+            ? '正在与云端同步'
+            : cloudSyncState === 'synced'
+              ? '云端已同步'
+              : ''
+    : ''
+
   return (
     <footer className="flex h-[26px] shrink-0 items-center justify-between px-3 text-[11.5px] text-[var(--muted)] select-none">
+      <span role="status" aria-live="polite" className="sr-only">
+        {liveSyncAnnouncement}
+      </span>
       {/* Left: single unified sync/runtime status pill + language & cursor */}
       <div className="flex min-w-0 items-center gap-3">
         <button
@@ -101,6 +124,7 @@ export const WincStatusBar = memo(function WincStatusBar() {
           title={statusTitle}
         >
           <span
+            aria-hidden="true"
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ background: dotColor }}
           />
@@ -120,40 +144,38 @@ export const WincStatusBar = memo(function WincStatusBar() {
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          aria-label="打开全局命令面板"
           className="flex h-[24px] min-w-[24px] items-center gap-1 rounded px-1.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
           title="全局命令面板 (⌘K)"
         >
-          <Command className="h-3 w-3" />
+          <Command className="h-3 w-3" aria-hidden="true" />
           <span className="font-mono text-[10.5px]">⌘K</span>
+          <span className="sr-only"> 打开全局命令面板</span>
         </button>
 
         <button
           type="button"
           onClick={cycleTheme}
-          aria-label="切换浅深色主题"
           title={`主题：${config.themeMode === 'system' ? '跟随系统' : resolvedTheme === 'dark' ? 'Winc 夜航' : 'Winc 晴昼'}`}
           className="flex h-[24px] min-w-[24px] items-center gap-1 rounded px-1.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           {config.themeMode === 'system' ? (
-            <Monitor className="h-3 w-3" />
+            <Monitor className="h-3 w-3" aria-hidden="true" />
           ) : resolvedTheme === 'dark' ? (
-            <Moon className="h-3 w-3" />
+            <Moon className="h-3 w-3" aria-hidden="true" />
           ) : (
-            <Sun className="h-3 w-3" />
+            <Sun className="h-3 w-3" aria-hidden="true" />
           )}
-          <span className="hidden md:inline">
-            {config.themeMode === 'system' ? '系统' : resolvedTheme === 'dark' ? '夜航' : '晴昼'}
-          </span>
+          <span className="sr-only md:not-sr-only">{themeLabel}</span>
+          <span className="sr-only"> 切换浅深色主题</span>
         </button>
 
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          aria-label="打开设置"
+          title="打开设置 (⌘,)"
           className="flex h-[24px] min-w-[24px] items-center gap-1 rounded px-1.5 hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
         >
-          <Settings className="h-3 w-3" />
+          <Settings className="h-3 w-3" aria-hidden="true" />
           <span>设置</span>
         </button>
       </div>

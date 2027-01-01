@@ -1,5 +1,6 @@
 import type { BackendConfig } from '../core/config'
 import type { WorkspaceSnapshot } from '../types/ide'
+import { buildBearerHeaders, fetchWithTimeout, resolveBackendUrl } from './http'
 
 const SYNC_TIMEOUT_MS = 10000
 const WORKSPACE_ETAG_STORAGE_KEY = 'fancode-cloud-workspace-etag-v1'
@@ -7,8 +8,7 @@ const WORKSPACE_ETAG_STORAGE_KEY = 'fancode-cloud-workspace-etag-v1'
 let memoryWorkspaceEtag: { endpoint: string; etag: string } | null = null
 
 function resolveApiEndpoint(backend: BackendConfig, path: string): string {
-  const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
-  return `${base}${path}`
+  return resolveBackendUrl(backend.apiBaseUrl, path)
 }
 
 export function getStoredWorkspaceEtag(backend: BackendConfig): string | null {
@@ -63,14 +63,6 @@ export function clearStoredWorkspaceEtag(): void {
   }
 }
 
-function buildHeaders(backend: BackendConfig, withJson = false): Record<string, string> {
-  const headers: Record<string, string> = {}
-  if (withJson) headers['Content-Type'] = 'application/json'
-  const token = backend.apiToken.trim()
-  if (token) headers.Authorization = `Bearer ${token}`
-  return headers
-}
-
 export function isCloudSyncReady(backend: BackendConfig): boolean {
   return backend.mode === 'api-server' && Boolean(backend.apiToken.trim())
 }
@@ -89,19 +81,16 @@ export async function fetchCloudWorkspace(
   if (!isCloudSyncReady(backend)) {
     return { ok: false, snapshot: null, updatedAt: null, error: '未配置云端令牌' }
   }
-  const controller = new AbortController()
-  const timer = globalThis.setTimeout(() => controller.abort(), SYNC_TIMEOUT_MS)
   try {
-    const headers = buildHeaders(backend)
     const etagToSend =
       options && 'etag' in options ? (options.etag ?? null) : getStoredWorkspaceEtag(backend)
-    if (etagToSend) {
-      headers['If-None-Match'] = etagToSend
-    }
-    const res = await fetch(resolveApiEndpoint(backend, '/api/workspace'), {
+    const headers = buildBearerHeaders(backend.apiToken, {
+      extra: etagToSend ? { 'If-None-Match': etagToSend } : undefined,
+    })
+    const res = await fetchWithTimeout(resolveApiEndpoint(backend, '/api/workspace'), {
       method: 'GET',
       headers,
-      signal: controller.signal,
+      timeoutMs: SYNC_TIMEOUT_MS,
     })
     if (res.status === 304) {
       const responseEtag = res.headers.get('etag') ?? etagToSend ?? null
@@ -147,8 +136,6 @@ export async function fetchCloudWorkspace(
       updatedAt: null,
       error: err instanceof Error ? err.message : '网络异常',
     }
-  } finally {
-    globalThis.clearTimeout(timer)
   }
 }
 
@@ -171,15 +158,13 @@ export async function pushCloudWorkspace(
       return { ok: false, error: '快照体积超过 keepalive 限制，已保留本地副本' }
     }
   }
-  const controller = keepalive ? null : new AbortController()
-  const timer = controller ? globalThis.setTimeout(() => controller.abort(), SYNC_TIMEOUT_MS) : null
   try {
-    const res = await fetch(resolveApiEndpoint(backend, '/api/workspace'), {
+    const res = await fetchWithTimeout(resolveApiEndpoint(backend, '/api/workspace'), {
       method: 'PUT',
-      headers: buildHeaders(backend, true),
+      headers: buildBearerHeaders(backend.apiToken, { json: true }),
       body,
       keepalive,
-      signal: controller?.signal,
+      timeoutMs: SYNC_TIMEOUT_MS,
     })
     if (!res.ok) {
       return {
@@ -193,7 +178,5 @@ export async function pushCloudWorkspace(
     return { ok: true, updatedAt: data.updatedAt, etag: responseEtag ?? null }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : '网络异常' }
-  } finally {
-    if (timer !== null) globalThis.clearTimeout(timer)
   }
 }

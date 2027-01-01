@@ -419,7 +419,7 @@ export const WincSidebar = memo(function WincSidebar({
     <aside
       aria-label="工作区侧栏"
       style={{ width }}
-      className="winc-island flex h-full shrink-0 flex-col overflow-hidden select-none"
+      className="winc-island winc-sidebar-shell flex h-full shrink-0 flex-col overflow-hidden select-none"
     >
       {/* Top 40px bar: quiet brand + quick search + collapse */}
       <div className="flex h-[40px] shrink-0 items-center justify-between px-2.5">
@@ -521,7 +521,7 @@ export const WincSidebar = memo(function WincSidebar({
                     : '筛选笔记 / 白板 / 模板…'
               }
               aria-label="筛选列表"
-              className="h-[24px] w-full rounded-[6px] border border-[var(--border)] bg-[var(--group)] pl-6 pr-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              className="h-[24px] w-full rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] pl-6 pr-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             />
           </div>
 
@@ -552,11 +552,10 @@ export const WincSidebar = memo(function WincSidebar({
             <button
               type="button"
               onClick={onOpenNewProblem}
-              aria-label="新建或解析题目"
               title="新建题目 / AI 粘贴建题"
               className="flex h-[24px] shrink-0 items-center gap-1 rounded-[6px] bg-[var(--accent-soft)] px-2 text-[11.5px] font-medium text-[var(--accent)] hover:brightness-110 cursor-pointer"
             >
-              <Plus className="h-3 w-3 shrink-0" />
+              <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>建题</span>
             </button>
           )}

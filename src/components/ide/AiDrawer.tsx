@@ -1,9 +1,10 @@
-import { Suspense, lazy, memo, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, memo, useEffect, useId, useRef, useState } from 'react'
 import { Send, Sparkles, Square, X } from 'lucide-react'
 import { runAiAssist } from '../../services/ai'
 import type { AiAssistResponse, AiTaskKind } from '../../services/types'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useIdeStore } from '../../stores/useIdeStore'
+import { useDrawerFocus } from './WincModalShell'
 
 const LazyMarkdownView = lazy(() => import('../MarkdownView'))
 
@@ -36,6 +37,16 @@ export const AiDrawer = memo(function AiDrawer() {
   const [stateByTab, setStateByTab] = useState<Record<string, TabAiState>>({})
   const controllersRef = useRef<Map<string, { controller: AbortController; reqId: number }>>(new Map())
   const nextReqIdRef = useRef(0)
+  const drawerRef = useRef<HTMLElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const questionId = useId()
+
+  useDrawerFocus({
+    open,
+    onClose: () => setOpen(false),
+    containerRef: drawerRef,
+    initialFocusRef: inputRef,
+  })
 
   // Abort all active requests on unmount
   useEffect(() => {
@@ -184,8 +195,10 @@ export const AiDrawer = memo(function AiDrawer() {
 
   return (
     <aside
+      ref={drawerRef}
+      tabIndex={-1}
       aria-label="AI 助手"
-      className="flex w-[320px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--card)]"
+      className="flex max-h-[48vh] w-full shrink-0 flex-col border-t border-[var(--border)] bg-[var(--card)] focus:outline-none md:max-h-none md:w-[320px] md:border-l md:border-t-0"
     >
       <div className="flex h-[34px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
         <div className="flex min-w-0 items-center gap-1.5 text-[12px]">
@@ -225,7 +238,7 @@ export const AiDrawer = memo(function AiDrawer() {
             disabled={tabState.loading || !isCodeTarget}
             title={!isCodeTarget ? '请先切换到代码文件或题目标签' : undefined}
             onClick={() => void invoke(task)}
-            className="h-[26px] rounded-[6px] border border-[var(--border)] bg-[var(--group)] text-[11.5px] text-[var(--ink-2)] hover:border-[var(--accent)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            className="h-[26px] rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] text-[11.5px] text-[var(--ink-2)] hover:border-[var(--accent)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             {label}
           </button>
@@ -271,7 +284,12 @@ export const AiDrawer = memo(function AiDrawer() {
         }}
         className="flex items-center gap-1.5 border-t border-[var(--border)] p-2"
       >
+        <label htmlFor={questionId} className="sr-only">
+          向 AI 助手提问
+        </label>
         <input
+          ref={inputRef}
+          id={questionId}
           aria-label="向 AI 助手提问"
           value={tabState.question}
           onChange={(e) =>

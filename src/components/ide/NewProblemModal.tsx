@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { parseProblemWithAi } from '../../services/ai'
 import { useConfigStore } from '../../stores/useConfigStore'
@@ -18,6 +18,7 @@ export function NewProblemModal({
 
   const [rawPaste, setRawPaste] = useState('')
   const [parsing, setParsing] = useState(false)
+  const [parseError, setParseError] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [difficulty, setDifficulty] = useState<Difficulty>('中等')
   const [language, setLanguage] = useState<LanguageId>('cpp')
@@ -27,10 +28,12 @@ export function NewProblemModal({
   const [sampleInput, setSampleInput] = useState('')
   const [sampleOutput, setSampleOutput] = useState('')
   const pasteRef = useRef<HTMLTextAreaElement>(null)
+  const pasteId = useId()
 
   const handleParse = async () => {
     if (!rawPaste.trim()) return
     setParsing(true)
+    setParseError(null)
     try {
       const draft = await parseProblemWithAi(rawPaste, config.ai, {
         backendMode: config.backend.mode,
@@ -44,6 +47,11 @@ export function NewProblemModal({
       setStatement(draft.statement)
       setSampleInput(draft.sampleInput)
       setSampleOutput(draft.sampleOutput)
+      if (draft.aiError) {
+        setParseError(draft.aiError)
+      }
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : '拆解题面失败，请检查内容或 AI 配置后重试')
     } finally {
       setParsing(false)
     }
@@ -96,28 +104,34 @@ export function NewProblemModal({
         <form onSubmit={handleSubmit} className="flex-1 space-y-3 overflow-y-auto p-4 text-[12px]">
           {/* Smart paste box */}
           <div className="rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-2.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11.5px] font-medium text-[var(--ink)]">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={pasteId} className="text-[11.5px] font-medium text-[var(--ink)]">
                 粘贴题面文本（自动拆出标题、题干、标签与样例）
-              </span>
+              </label>
               <button
                 type="button"
                 disabled={parsing || !rawPaste.trim()}
                 onClick={() => void handleParse()}
-                className="flex items-center gap-1 rounded-[5px] bg-[var(--accent-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--accent)] disabled:opacity-40 cursor-pointer"
+                className="flex min-h-[24px] shrink-0 items-center gap-1 rounded-[5px] bg-[var(--accent-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--accent)] disabled:opacity-40 cursor-pointer"
               >
-                <Sparkles className="h-3 w-3" />
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
                 <span>{parsing ? '拆解中…' : '一键拆解'}</span>
               </button>
             </div>
             <textarea
+              id={pasteId}
               ref={pasteRef}
               rows={3}
               value={rawPaste}
               onChange={(e) => setRawPaste(e.target.value)}
               placeholder="直接粘贴来自 LeetCode / Codeforces / 洛谷的题目描述与示例…"
-              className="w-full resize-none rounded-[6px] border border-[var(--border)] bg-[var(--card)] p-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
+              className="w-full resize-none rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] p-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
             />
+            {parseError && (
+              <p role="alert" className="text-[11.5px] text-[var(--bad)]">
+                {parseError}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-[1fr_92px_96px] gap-2">

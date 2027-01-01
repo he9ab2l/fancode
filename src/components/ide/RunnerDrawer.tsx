@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
 import { cn } from '../../lib/utils'
 import { useIdeStore } from '../../stores/useIdeStore'
 import { isTabRunnable } from '../../types/ide'
+import { useDrawerFocus } from './WincModalShell'
 
 export const RunnerDrawer = memo(function RunnerDrawer() {
   const open = useIdeStore((s) => s.runnerOpen)
@@ -34,6 +35,13 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
   const [newIn, setNewIn] = useState('')
   const [newExp, setNewExp] = useState('')
   const [expandedCaseIds, setExpandedCaseIds] = useState<Record<string, boolean>>({})
+  const drawerRef = useRef<HTMLElement>(null)
+
+  useDrawerFocus({
+    open,
+    onClose: () => setOpen(false),
+    containerRef: drawerRef,
+  })
 
   if (!open) return null
 
@@ -82,8 +90,10 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
 
   return (
     <section
+      ref={drawerRef}
+      tabIndex={-1}
       aria-label="运行与测试输出"
-      className="flex h-[216px] shrink-0 flex-col border-t border-[var(--border)] bg-[var(--card)]"
+      className="flex h-[216px] shrink-0 flex-col border-t border-[var(--border)] bg-[var(--card)] focus:outline-none"
     >
       {/* Compact 30px drawer header */}
       <div className="flex h-[30px] shrink-0 items-center justify-between border-b border-[var(--border)] px-3 text-[11.5px]">
@@ -328,7 +338,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                       value={newIn}
                       onChange={(e) => setNewIn(e.target.value)}
                       placeholder="输入 (stdin，支持多行)"
-                      className="min-h-[48px] resize-y rounded-[5px] border border-[var(--border)] bg-[var(--card)] p-1.5 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                      className="min-h-[48px] resize-y rounded-[5px] border border-[var(--control-border)] bg-[var(--card)] p-1.5 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                     />
                     <textarea
                       rows={2}
@@ -336,7 +346,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                       value={newExp}
                       onChange={(e) => setNewExp(e.target.value)}
                       placeholder="期望输出（支持多行）"
-                      className="min-h-[48px] resize-y rounded-[5px] border border-[var(--border)] bg-[var(--card)] p-1.5 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                      className="min-h-[48px] resize-y rounded-[5px] border border-[var(--control-border)] bg-[var(--card)] p-1.5 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                     />
                     <div className="flex items-start gap-1">
                       <button
@@ -401,7 +411,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                     value={stdinDraft}
                     onChange={(e) => setStdinDraft(e.target.value)}
                     placeholder="运行单个文件或自定义调试时的标准输入…"
-                    className="flex-1 resize-none rounded-[6px] border border-[var(--border)] bg-[var(--group)] p-2 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                    className="flex-1 resize-none rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] p-2 font-mono text-[11.5px] text-[var(--ink)] focus:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                   />
                 </div>
                 <div className="flex flex-col">

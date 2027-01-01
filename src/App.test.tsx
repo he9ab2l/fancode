@@ -1282,4 +1282,178 @@ describe('Winc IDE Workbench', () => {
     expect(aside.textContent).toContain(firstTemplate.title)
     expect(aside.textContent).not.toContain('二分查找示意图')
   })
+
+  it('新建多语言题目预填对应语言模板，AI 拆解失败时在弹窗内联显示 role=alert 并提供语义化 label', async () => {
+    const rustProb = useIdeStore.getState().createProblem({ title: 'Rust 题', language: 'rust' })
+    const goProb = useIdeStore.getState().createProblem({ title: 'Go 题', language: 'go' })
+    const tsProb = useIdeStore.getState().createProblem({ title: 'TS 题', language: 'typescript' })
+    const javaProb = useIdeStore.getState().createProblem({ title: 'Java 题', language: 'java' })
+
+    expect(rustProb.solutionCode).toContain('fn main()')
+    expect(goProb.solutionCode).toContain('package main')
+    expect(tsProb.solutionCode).toContain('function solve(')
+    expect(javaProb.solutionCode).toContain('public class Main')
+
+    useConfigStore.getState().updateAi({
+      provider: 'openai-compatible',
+      apiKey: 'sk-fail',
+      useLocalProxy: false,
+    })
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    // Click visible "建题" button (SC 2.5.3 Label in Name: accessible name contains visible text)
+    const createBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '建题',
+    ) as HTMLButtonElement
+    expect(createBtn).toBeTruthy()
+    expect(createBtn.hasAttribute('aria-label')).toBe(false)
+
+    act(() => {
+      createBtn.click()
+    })
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    const pasteLabel = Array.from(dialog.querySelectorAll('label')).find((l) =>
+      l.textContent?.includes('粘贴题面文本'),
+    ) as HTMLLabelElement
+    expect(pasteLabel).toBeTruthy()
+    const pasteId = pasteLabel.getAttribute('for')
+    expect(pasteId).toBeTruthy()
+    const pasteArea = document.getElementById(pasteId!) as HTMLTextAreaElement
+    expect(pasteArea.tagName).toBe('TEXTAREA')
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(pasteArea, '1. 测试题\n给定数组求最大和')
+      pasteArea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    const parseBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('一键拆解'),
+    ) as HTMLButtonElement
+    await act(async () => {
+      parseBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const alert = dialog.querySelector('[role="alert"]')
+    expect(alert).not.toBeNull()
+    expect(alert!.textContent).toContain('AI 智能拆解失败')
+  })
+
+  it('分栏支持按焦点窗格执行右侧代码、关闭中间标签对齐焦点，以及命令面板 Escape 重置与核心命令', async () => {
+    const store = useIdeStore.getState()
+    const f1 = store.files[0]
+    const f2 = store.files[1]
+    const f3 = store.files[2]
+    store.openTab('file', f1.id)
+    store.openTab('file', f2.id)
+    store.openTab('file', f3.id)
+
+    const tab1 = `tab-file-${f1.id}`
+    const tab2 = `tab-file-${f2.id}`
+    useIdeStore.getState().setActiveTab(tab1)
+    useIdeStore.getState().toggleSplitTab(tab2)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    // Split header provides per-pane run & swap buttons
+    const runSplitBtn = container.querySelector(
+      `button[aria-label="运行分栏 ${f2.name}"]`,
+    ) as HTMLButtonElement
+    expect(runSplitBtn).not.toBeNull()
+    await act(async () => {
+      runSplitBtn.click()
+      await Promise.resolve()
+    })
+    expect(useIdeStore.getState().lastRunByRefId[f2.id]).toBeDefined()
+
+    // Closing middle tab focuses the store's newly activated tab (previous neighbor)
+    useIdeStore.getState().setActiveTab(tab2)
+    const closeTab2 = container.querySelector(
+      `button[aria-label="关闭 ${f2.name}"]`,
+    ) as HTMLButtonElement
+    await act(async () => {
+      closeTab2.click()
+      await Promise.resolve()
+    })
+    const expectedActive = useIdeStore.getState().activeTabId!
+    const tablist = container.querySelector('[role="tablist"][aria-label="打开的标签页"]')!
+    const selectedTabEl = tablist.querySelector('button[role="tab"][aria-selected="true"]')
+    expect(document.activeElement).toBe(selectedTabEl)
+    expect(expectedActive).toBeTruthy()
+
+    // Command palette resets stale query on Escape and includes Run & Save actions
+    act(() => {
+      useIdeStore.getState().setPaletteOpen(true)
+    })
+    const combobox = container.querySelector('input[role="combobox"]') as HTMLInputElement
+    expect(container.querySelector('[role="listbox"]')?.textContent).toContain('运行当前代码')
+    expect(container.querySelector('[role="listbox"]')?.textContent).toContain('立即保存并同步工作区')
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(combobox, 'stale-query')
+      combobox.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(combobox.value).toBe('stale-query')
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    })
+    expect(useIdeStore.getState().paletteOpen).toBe(false)
+
+    act(() => {
+      useIdeStore.getState().setPaletteOpen(true)
+    })
+    const reopened = container.querySelector('input[role="combobox"]') as HTMLInputElement
+    expect(reopened.value).toBe('')
+  })
+
+  it('工作台提供跳过导航链接、单主标题 h1、抽屉 Escape 焦点恢复以及无障碍按钮命名一致', async () => {
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    // Skip link points to #winc-main-workspace
+    const skipLink = container.querySelector('a[href="#winc-main-workspace"]')
+    expect(skipLink).not.toBeNull()
+    expect(container.querySelector('main#winc-main-workspace')).not.toBeNull()
+
+    // Active tab renders an h1 heading
+    expect(container.querySelectorAll('h1')).toHaveLength(1)
+
+    // Opening AI drawer moves focus inside, pressing Escape closes it and restores trigger focus
+    const aiTrigger = container.querySelector('[aria-label="切换 AI 助手"]') as HTMLButtonElement
+    act(() => {
+      aiTrigger.focus()
+      aiTrigger.click()
+    })
+    expect(useIdeStore.getState().aiOpen).toBe(true)
+    const aiInput = container.querySelector('input[aria-label="向 AI 助手提问"]') as HTMLInputElement
+    expect(document.activeElement).toBe(aiInput)
+    expect(aiInput.id).toBeTruthy()
+    expect(container.querySelector(`label[for="${aiInput.id}"]`)).not.toBeNull()
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    })
+    expect(useIdeStore.getState().aiOpen).toBe(false)
+    expect(document.activeElement).toBe(aiTrigger)
+
+    // Status bar ⌘K and theme buttons do not override visible text with mismatched aria-label
+    const footer = container.querySelector('footer')!
+    const footerButtons = Array.from(footer.querySelectorAll('button'))
+    const cmdBtn = footerButtons.find((b) => b.textContent?.includes('⌘K'))!
+    expect(cmdBtn.hasAttribute('aria-label')).toBe(false)
+    const themeBtn = footerButtons.find((b) => b.title.startsWith('主题：'))!
+    expect(themeBtn.hasAttribute('aria-label')).toBe(false)
+  })
 })

@@ -1,5 +1,12 @@
 import type { AiConfig, BackendConfig } from '../core/config'
 import type { Difficulty } from '../types/ide'
+import {
+  buildBearerHeaders,
+  fetchWithTimeout,
+  normalizeBaseUrl,
+  RequestTimeoutError,
+  resolveBackendUrl,
+} from './http'
 import { checkCppSyntax } from './syntax'
 import type { AiAssistRequest, AiAssistResponse } from './types'
 
@@ -20,6 +27,7 @@ export interface ParsedProblemDraft {
   statement: string
   sampleInput: string
   sampleOutput: string
+  aiError?: string
 }
 
 /**
@@ -223,20 +231,7 @@ export async function runAiAssist(
   const canCallDirect = aiConfig.provider === 'openai-compatible' && Boolean(aiConfig.apiKey.trim())
 
   if (canUseProxy || canCallDirect) {
-    const base = aiConfig.baseUrl.trim().replace(/\/+$/, '')
-    const controller = new AbortController()
-    let timedOut = false
-    const timer = globalThis.setTimeout(() => {
-      timedOut = true
-      controller.abort()
-    }, AI_TIMEOUT_MS)
-    const onExternalAbort = () => controller.abort()
-    if (options?.signal?.aborted) {
-      controller.abort()
-    } else {
-      options?.signal?.addEventListener('abort', onExternalAbort, { once: true })
-    }
-
+    const base = normalizeBaseUrl(aiConfig.baseUrl)
     const messages = [
       {
         role: 'system',
@@ -247,24 +242,23 @@ export async function runAiAssist(
     const model = aiConfig.model.trim() || 'gpt-4o-mini'
 
     try {
-      const proxyBase = (options?.localApiBaseUrl ?? '').trim().replace(/\/+$/, '')
-      const endpoint = canUseProxy ? `${proxyBase}/api/ai/chat` : `${base}/chat/completions`
+      const endpoint = canUseProxy
+        ? resolveBackendUrl(options?.localApiBaseUrl, '/api/ai/chat')
+        : `${base}/chat/completions`
 
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (canUseProxy) {
-        const localToken = options?.localApiToken?.trim()
-        if (localToken) headers.Authorization = `Bearer ${localToken}`
-      } else {
-        headers.Authorization = `Bearer ${aiConfig.apiKey.trim()}`
-      }
+      const headers = buildBearerHeaders(
+        canUseProxy ? options?.localApiToken : aiConfig.apiKey,
+        { json: true },
+      )
 
       const payload = canUseProxy
         ? { baseUrl: base, model, temperature: 0.2, messages, apiKey: aiConfig.apiKey.trim() || undefined }
         : { model, temperature: 0.2, messages }
 
-      const res = await fetch(endpoint, {
+      const res = await fetchWithTimeout(endpoint, {
         method: 'POST',
-        signal: controller.signal,
+        timeoutMs: AI_TIMEOUT_MS,
+        signal: options?.signal,
         headers,
         body: JSON.stringify(payload),
       })
@@ -289,7 +283,7 @@ export async function runAiAssist(
         abortErr.name = 'AbortError'
         throw abortErr
       }
-      if (timedOut) {
+      if (err instanceof RequestTimeoutError) {
         throw new Error(
           'AI 请求超时（超过 30 秒未响应）。请检查网络或模型服务状态，也可前往右下角「设置 → AI 助手接口」更换接口后重试。',
         )
@@ -302,9 +296,6 @@ export async function runAiAssist(
         )
       }
       throw err
-    } finally {
-      globalThis.clearTimeout(timer)
-      options?.signal?.removeEventListener('abort', onExternalAbort)
     }
   }
 
@@ -339,7 +330,12 @@ export async function parseProblemWithAi(
       sampleInput: typeof parsed.sampleInput === 'string' ? parsed.sampleInput : fallback.sampleInput,
       sampleOutput: typeof parsed.sampleOutput === 'string' ? parsed.sampleOutput : fallback.sampleOutput,
     }
-  } catch {
-    return fallback
+  } catch (err) {
+    const reason =
+      err instanceof Error && err.message ? err.message : 'AI 返回格式异常，无法解析为题目结构'
+    return {
+      ...fallback,
+      aiError: `AI 智能拆解失败，已改用本地规则兜底（${reason}）`,
+    }
   }
 }

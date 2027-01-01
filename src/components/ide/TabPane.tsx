@@ -25,24 +25,27 @@ type ExcalidrawApi = {
 }
 
 let wbModPromise: Promise<ExcalidrawModule> | null = null
+let resolvedExcalidrawMod: ExcalidrawModule | null = null
 
-export function loadExcalidraw(): Promise<ExcalidrawModule> {
+function loadExcalidraw(): Promise<ExcalidrawModule> {
+  if (resolvedExcalidrawMod) {
+    return Promise.resolve(resolvedExcalidrawMod)
+  }
   if (!wbModPromise) {
     wbModPromise = Promise.all([
       import('@excalidraw/excalidraw'),
       import('@excalidraw/excalidraw/index.css'),
     ])
-      .then(([mod]) => mod)
+      .then(([mod]) => {
+        resolvedExcalidrawMod = mod
+        return mod
+      })
       .catch((err) => {
         wbModPromise = null
         throw err
       })
   }
   return wbModPromise
-}
-
-export function resetExcalidrawLoaderForTest() {
-  wbModPromise = null
 }
 
 function getCardBackgroundColor(resolvedTheme: 'light' | 'dark'): string {
@@ -53,13 +56,19 @@ function getCardBackgroundColor(resolvedTheme: 'light' | 'dark'): string {
   return resolvedTheme === 'dark' ? 'rgb(27, 30, 36)' : 'rgb(251, 251, 252)'
 }
 
-const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId: string }) {
+const WhiteboardTabView = memo(function WhiteboardTabView({
+  boardId,
+  inSplit = false,
+}: {
+  boardId: string
+  inSplit?: boolean
+}) {
   const board = useIdeStore((s) => s.whiteboards.find((w) => w.id === boardId))
   const renameWhiteboard = useIdeStore((s) => s.renameWhiteboard)
   const updateWhiteboardScene = useIdeStore((s) => s.updateWhiteboardScene)
   const resolvedTheme = useConfigStore((s) => s.resolvedTheme)
 
-  const [mod, setMod] = useState<ExcalidrawModule | null>(null)
+  const [mod, setMod] = useState<ExcalidrawModule | null>(() => resolvedExcalidrawMod)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retrySeed, setRetrySeed] = useState(0)
 
@@ -94,6 +103,10 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
   // Load Excalidraw with retryable error handling
   useEffect(() => {
     if (isTestEnv) return
+    if (resolvedExcalidrawMod) {
+      setMod(resolvedExcalidrawMod)
+      return
+    }
     let active = true
     setLoadError(null)
     void loadExcalidraw()
@@ -141,7 +154,8 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
   const ExcalidrawComp = mod?.Excalidraw
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div className="flex h-full min-h-[260px] flex-col overflow-hidden">
+      {!inSplit && <h1 className="sr-only">{getDisplayTitle(board.title, UNTITLED_WHITEBOARD_TITLE)}</h1>}
       <div className="flex h-[34px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
         <input
           value={board.title}
@@ -159,19 +173,23 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
             Excalidraw 白板：{getDisplayTitle(board.title, UNTITLED_WHITEBOARD_TITLE)}
           </div>
         ) : loadError ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center">
+          <div role="alert" className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center">
             <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
             <button
               type="button"
               onClick={() => setRetrySeed((n) => n + 1)}
               className="flex min-h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>重试加载白板</span>
             </button>
           </div>
         ) : !ExcalidrawComp ? (
-          <div className="flex h-full w-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex h-full w-full items-center justify-center text-[12.5px] text-[var(--muted)]"
+          >
             正在加载 Excalidraw 白板…
           </div>
         ) : (
@@ -211,11 +229,17 @@ const WhiteboardTabView = memo(function WhiteboardTabView({ boardId }: { boardId
   )
 })
 
-const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
+const NoteTabView = memo(function NoteTabView({
+  noteId,
+  inSplit = false,
+}: {
+  noteId: string
+  inSplit?: boolean
+}) {
   const note = useIdeStore((s) => s.notes.find((n) => n.id === noteId))
   const updateNote = useIdeStore((s) => s.updateNote)
   const flushPersistNow = useIdeStore((s) => s.flushPersistNow)
-  const [mode, setMode] = useState<'edit' | 'split' | 'preview'>('split')
+  const [mode, setMode] = useState<'edit' | 'split' | 'preview'>(inSplit ? 'edit' : 'split')
   const deferredContent = useDeferredValue(note?.content ?? '')
 
   if (!note) {
@@ -223,7 +247,8 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div className="flex h-full min-h-[260px] flex-col overflow-hidden">
+      {!inSplit && <h1 className="sr-only">{getDisplayTitle(note.title, UNTITLED_NOTE_TITLE)}</h1>}
       <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-[var(--border)] px-3">
         <input
           value={note.title}
@@ -252,16 +277,23 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
                   : 'text-[var(--muted)] hover:text-[var(--ink)]',
               )}
             >
-              <Icon className="h-3 w-3" />
+              <Icon className="h-3 w-3" aria-hidden="true" />
               <span>{label}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         {mode !== 'preview' && (
-          <div className={cn('h-full min-w-0', mode === 'split' ? 'w-1/2 border-r border-[var(--border)]' : 'w-full')}>
+          <div
+            className={cn(
+              'min-h-[220px] min-w-0 md:h-full',
+              mode === 'split'
+                ? 'h-1/2 border-b border-[var(--border)] md:w-1/2 md:border-b-0 md:border-r'
+                : 'h-full w-full',
+            )}
+          >
             <CodeEditor
               modelPath={`note://${note.id}/note.md`}
               value={note.content}
@@ -272,7 +304,12 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
           </div>
         )}
         {mode !== 'edit' && (
-          <div className={cn('h-full overflow-y-auto px-6 py-4', mode === 'split' ? 'w-1/2' : 'mx-auto w-full max-w-[72ch]')}>
+          <div
+            className={cn(
+              'min-h-0 flex-1 overflow-y-auto px-6 py-4 md:h-full',
+              mode === 'split' ? 'md:w-1/2' : 'mx-auto w-full max-w-[72ch]',
+            )}
+          >
             <Suspense fallback={<MarkdownFallback content={deferredContent} />}>
               <LazyMarkdownView content={deferredContent} />
             </Suspense>
@@ -285,9 +322,11 @@ const NoteTabView = memo(function NoteTabView({ noteId }: { noteId: string }) {
 
 const ProblemTabView = memo(function ProblemTabView({
   problemId,
+  tabId,
   inSplit = false,
 }: {
   problemId: string
+  tabId: string
   inSplit?: boolean
 }) {
   const problem = useIdeStore((s) => s.problems.find((p) => p.id === problemId))
@@ -297,7 +336,7 @@ const ProblemTabView = memo(function ProblemTabView({
   const runActiveCode = useIdeStore((s) => s.runActiveCode)
   const flushPersistNow = useIdeStore((s) => s.flushPersistNow)
 
-  const [showStatement, setShowStatement] = useState(true)
+  const [showStatement, setShowStatement] = useState(!inSplit)
   const [editingStatement, setEditingStatement] = useState(false)
 
   if (!problem) {
@@ -305,12 +344,12 @@ const ProblemTabView = memo(function ProblemTabView({
   }
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden">
-      {showStatement && (
+    <div className="flex h-full min-h-[260px] flex-col overflow-hidden md:flex-row">
+      {showStatement ? (
         <div
           className={cn(
-            'flex flex-col border-r border-[var(--border)] overflow-hidden',
-            inSplit ? 'w-[35%] min-w-[180px] max-w-[340px]' : 'w-[40%] min-w-[260px] max-w-[460px]',
+            'flex max-h-[42vh] shrink-0 flex-col border-b border-[var(--border)] overflow-hidden md:max-h-none md:border-b-0 md:border-r',
+            inSplit ? 'md:w-[36%] md:min-w-[180px] md:max-w-[320px]' : 'md:w-[40%] md:min-w-[260px] md:max-w-[460px]',
           )}
         >
           {/* Quiet problem header */}
@@ -318,7 +357,11 @@ const ProblemTabView = memo(function ProblemTabView({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-mono text-[11.5px] text-[var(--dim)]">#{problem.code}</span>
-                <h2 className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{problem.title}</h2>
+                {inSplit ? (
+                  <h2 className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{problem.title}</h2>
+                ) : (
+                  <h1 className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{problem.title}</h1>
+                )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span
@@ -339,7 +382,7 @@ const ProblemTabView = memo(function ProblemTabView({
                   onChange={(e) =>
                     updateProblem(problem.id, { status: e.target.value as ProblemStatus })
                   }
-                  className="min-h-[24px] rounded-[4px] border border-[var(--border)] bg-[var(--group)] px-1.5 text-[11px] text-[var(--ink-2)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] cursor-pointer"
+                  className="min-h-[24px] rounded-[4px] border border-[var(--control-border)] bg-[var(--group)] px-1.5 text-[11px] text-[var(--ink-2)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] cursor-pointer"
                 >
                   <option value="未开始">未开始</option>
                   <option value="练习中">练习中</option>
@@ -362,7 +405,11 @@ const ProblemTabView = memo(function ProblemTabView({
                 title={editingStatement ? '完成编辑题面' : '编辑题面'}
                 className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
               >
-                {editingStatement ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Edit3 className="h-3.5 w-3.5" />}
+                {editingStatement ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--ok)]" aria-hidden="true" />
+                ) : (
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
               </button>
               <button
                 type="button"
@@ -371,7 +418,7 @@ const ProblemTabView = memo(function ProblemTabView({
                 title="收起题面，专注代码"
                 className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
               >
-                <PanelLeft className="h-3.5 w-3.5" />
+                <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -383,7 +430,7 @@ const ProblemTabView = memo(function ProblemTabView({
                 aria-label="题面内容"
                 value={problem.statement}
                 onChange={(e) => updateProblem(problem.id, { statement: e.target.value })}
-                className="h-full min-h-[260px] w-full resize-none rounded-[4px] bg-transparent p-1 font-mono text-[12.5px] leading-relaxed text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="h-full min-h-[200px] w-full resize-none rounded-[4px] border border-[var(--control-border)] bg-transparent p-1.5 font-mono text-[12.5px] leading-relaxed text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               />
             ) : (
               <Suspense fallback={<MarkdownFallback content={problem.statement} />}>
@@ -392,20 +439,24 @@ const ProblemTabView = memo(function ProblemTabView({
             )}
           </div>
         </div>
-      )}
-
-      {/* Solution code editor */}
-      <div className="relative min-w-0 flex-1">
-        {!showStatement && (
+      ) : (
+        <div className="flex h-[28px] shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-2.5 md:h-auto md:w-[28px] md:flex-col md:justify-start md:border-b-0 md:border-r md:px-0 md:py-2">
+          {!inSplit && <h1 className="sr-only">{problem.title}</h1>}
           <button
             type="button"
             onClick={() => setShowStatement(true)}
-            className="absolute right-3 top-2 z-10 flex min-h-[24px] items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--popup)] px-2 text-[11.5px] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+            aria-label="显示题面"
+            title={`显示题面：#${problem.code} ${problem.title}`}
+            className="flex min-h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-[5px] px-1.5 text-[11.5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer md:px-0"
           >
-            <PanelLeft className="h-3 w-3" />
-            <span>显示题面</span>
+            <PanelLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="md:sr-only">显示题面</span>
           </button>
-        )}
+        </div>
+      )}
+
+      {/* Solution code editor */}
+      <div className="min-h-[240px] min-w-0 flex-1">
         <CodeEditor
           modelPath={`problem://${problem.id}/solution.${problem.language}`}
           value={problem.solutionCode}
@@ -414,7 +465,7 @@ const ProblemTabView = memo(function ProblemTabView({
           onChange={(val) => updateProblem(problem.id, { solutionCode: val })}
           onCursorLineChange={setCursorLine}
           onSaveShortcut={() => void flushPersistNow()}
-          onRunShortcut={() => void runActiveCode()}
+          onRunShortcut={() => void runActiveCode({ tabId })}
         />
       </div>
     </div>
@@ -725,21 +776,24 @@ export const TabPane = memo(function TabPane({
       return <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--dim)]">文件不存在</div>
     }
     return (
-      <CodeEditor
-        modelPath={`file://${file.id}/${file.name}`}
-        value={file.content}
-        language={file.language}
-        diagnostics={diagnostics}
-        onChange={(val) => updateFileContent(file.id, val)}
-        onCursorLineChange={setCursorLine}
-        onSaveShortcut={() => void flushPersistNow()}
-        onRunShortcut={() => void runActiveCode()}
-      />
+      <div className="flex h-full min-h-[240px] flex-col overflow-hidden">
+        {!inSplit && <h1 className="sr-only">{file.name}</h1>}
+        <CodeEditor
+          modelPath={`file://${file.id}/${file.name}`}
+          value={file.content}
+          language={file.language}
+          diagnostics={diagnostics}
+          onChange={(val) => updateFileContent(file.id, val)}
+          onCursorLineChange={setCursorLine}
+          onSaveShortcut={() => void flushPersistNow()}
+          onRunShortcut={() => void runActiveCode({ tabId: tab.id })}
+        />
+      </div>
     )
   }
 
-  if (tab.kind === 'problem') return <ProblemTabView problemId={tab.refId} inSplit={inSplit} />
-  if (tab.kind === 'note') return <NoteTabView noteId={tab.refId} />
-  if (tab.kind === 'whiteboard') return <WhiteboardTabView boardId={tab.refId} />
+  if (tab.kind === 'problem') return <ProblemTabView problemId={tab.refId} tabId={tab.id} inSplit={inSplit} />
+  if (tab.kind === 'note') return <NoteTabView noteId={tab.refId} inSplit={inSplit} />
+  if (tab.kind === 'whiteboard') return <WhiteboardTabView boardId={tab.refId} inSplit={inSplit} />
   return <StatsTabView />
 })

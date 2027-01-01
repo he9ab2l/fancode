@@ -1,7 +1,8 @@
-import { memo, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
   Columns2,
   FileCode2,
   ListChecks,
@@ -89,11 +90,17 @@ const TabPill = memo(function TabPill({
       className={cn(
         'group flex h-[26px] max-w-[208px] min-w-[82px] shrink-0 items-center rounded-[6px] pl-2 pr-0.5 text-[12px] transition-colors select-none',
         active
-          ? 'border border-[var(--tab-active-border)] bg-[var(--tab-active-bg)] font-medium text-[var(--ink)]'
+          ? 'winc-tab-active font-medium text-[var(--ink)]'
           : split
             ? 'border border-[var(--tab-active-border)] bg-[var(--accent-soft)]/50 text-[var(--ink-2)]'
             : 'border border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
       )}
+      onAuxClick={(e) => {
+        if (e.button === 1) {
+          e.preventDefault()
+          onClose()
+        }
+      }}
     >
       <button
         ref={buttonRef}
@@ -133,6 +140,34 @@ const TabPill = memo(function TabPill({
   )
 })
 
+function TabOverflowMenuItem({
+  tab,
+  active,
+  onSelect,
+}: {
+  tab: IdeTab
+  active: boolean
+  onSelect: () => void
+}) {
+  const { title } = useTabTitle(tab)
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onSelect}
+      className={cn(
+        'flex min-h-[26px] w-full items-center gap-2 rounded-[5px] px-2 text-left text-[12px] cursor-pointer',
+        active
+          ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
+          : 'text-[var(--ink-2)] hover:bg-[var(--hover)]',
+      )}
+    >
+      <TabIcon kind={tab.kind} />
+      <span className="truncate">{title}</span>
+    </button>
+  )
+}
+
 export const WincTabBar = memo(function WincTabBar() {
   const sidebarCollapsed = useConfigStore((s) => s.config.sidebarCollapsed)
   const updateConfig = useConfigStore((s) => s.updateConfig)
@@ -156,7 +191,42 @@ export const WincTabBar = memo(function WincTabBar() {
   const running = useIdeStore((s) => s.running)
   const runActiveCode = useIdeStore((s) => s.runActiveCode)
 
+  const tabStripRef = useRef<HTMLDivElement>(null)
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const overflowWrapRef = useRef<HTMLDivElement>(null)
+  const [overflowOpen, setOverflowOpen] = useState(false)
+
+  // Keep active tab scrolled into view without animation jitter
+  useEffect(() => {
+    if (!activeTabId) return
+    tabButtonRefs.current[activeTabId]?.scrollIntoView?.({
+      behavior: 'auto',
+      block: 'nearest',
+      inline: 'nearest',
+    })
+  }, [activeTabId, openTabs.length])
+
+  // Close overflow popover on outside click or Escape
+  useEffect(() => {
+    if (!overflowOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (!overflowWrapRef.current?.contains(e.target as Node)) {
+        setOverflowOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOverflowOpen(false)
+      }
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [overflowOpen])
 
   const activeTab = openTabs.find((t) => t.id === activeTabId) ?? null
   const isRunnable = isTabRunnable(activeTab, files, problems)
@@ -186,13 +256,12 @@ export const WincTabBar = memo(function WincTabBar() {
     }
   }
 
-  const handleCloseTab = (idx: number, tabId: string) => {
-    const remaining = openTabs.filter((t) => t.id !== tabId)
-    const nextFocusTab = remaining[Math.max(0, Math.min(idx, remaining.length - 1))]
+  const handleCloseTab = (tabId: string) => {
     closeTab(tabId)
-    if (nextFocusTab) {
+    const nextActiveId = useIdeStore.getState().activeTabId
+    if (nextActiveId) {
       queueMicrotask(() => {
-        tabButtonRefs.current[nextFocusTab.id]?.focus()
+        tabButtonRefs.current[nextActiveId]?.focus()
       })
     }
   }
@@ -208,14 +277,22 @@ export const WincTabBar = memo(function WincTabBar() {
           title="展开侧栏 (⌘B)"
           className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[6px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
         >
-          <PanelLeftOpen className="h-3.5 w-3.5" />
+          <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
 
-      {/* Horizontal quiet tab strip */}
+      {/* Horizontal quiet tab strip with instant auto-scroll & wheel horizontal scroll */}
       <div
+        ref={tabStripRef}
         role="tablist"
         aria-label="打开的标签页"
+        onWheel={(e) => {
+          const el = tabStripRef.current
+          if (!el || el.scrollWidth <= el.clientWidth) return
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            el.scrollLeft += e.deltaY
+          }
+        }}
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar"
       >
         {openTabs.map((tab, idx) => (
@@ -229,11 +306,46 @@ export const WincTabBar = memo(function WincTabBar() {
               tabButtonRefs.current[tab.id] = el
             }}
             onSelect={() => setActiveTab(tab.id)}
-            onClose={() => handleCloseTab(idx, tab.id)}
+            onClose={() => handleCloseTab(tab.id)}
             onKeyDown={(e) => handleTabKeyDown(idx, e)}
           />
         ))}
       </div>
+
+      {openTabs.length > 4 && (
+        <div ref={overflowWrapRef} className="relative shrink-0">
+          <button
+            type="button"
+            aria-label="查看全部打开的标签页"
+            aria-haspopup="menu"
+            aria-expanded={overflowOpen}
+            title={`全部标签页 (${openTabs.length})`}
+            onClick={() => setOverflowOpen((v) => !v)}
+            className="flex h-[24px] w-[24px] items-center justify-center rounded-[6px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          {overflowOpen && (
+            <div
+              role="menu"
+              aria-label="已打开的标签页列表"
+              className="absolute right-0 top-[30px] z-40 max-h-[260px] w-[220px] overflow-y-auto rounded-[8px] border border-[var(--popup-border)] bg-[var(--popup)] p-1 shadow-[var(--shadow-popup)]"
+            >
+              {openTabs.map((tab) => (
+                <TabOverflowMenuItem
+                  key={tab.id}
+                  tab={tab}
+                  active={tab.id === activeTabId}
+                  onSelect={() => {
+                    setActiveTab(tab.id)
+                    setOverflowOpen(false)
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Right compact Winc action pill cluster */}
       <div className="flex shrink-0 items-center gap-1">
@@ -242,7 +354,7 @@ export const WincTabBar = memo(function WincTabBar() {
             aria-label="题目编程语言"
             value={activeProblem.language}
             onChange={(e) => updateProblem(activeProblem.id, { language: e.target.value as LanguageId })}
-            className="h-[24px] rounded-[6px] border border-[var(--border)] bg-[var(--group)] px-1.5 font-mono text-[11px] text-[var(--ink-2)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
+            className="h-[24px] rounded-[6px] border border-[var(--control-border)] bg-[var(--group)] px-1.5 font-mono text-[11px] text-[var(--ink-2)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
           >
             {CODE_LANGUAGES.map((lang) => (
               <option key={lang} value={lang}>

@@ -56,7 +56,6 @@ export interface ProblemItem {
   language: LanguageId
   solutionCode: string
   cases: TestCaseItem[]
-  nextReview?: string
   updatedAt: string
 }
 
@@ -81,7 +80,6 @@ export interface CodeTemplate {
   id: string
   title: string
   language: LanguageId
-  description: string
   code: string
 }
 

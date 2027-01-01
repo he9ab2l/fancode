@@ -93,7 +93,6 @@ console.log(lowerBound([1, 3, 5, 7, 9], 5))
         tags: ['哈希表', '数组'],
         source: 'LeetCode',
         language: 'cpp',
-        nextReview: today,
         updatedAt: today,
         statement: `给定一个整数数组 \`nums\` 和一个整数目标值 \`target\`，请你在该数组中找出 **和为目标值 \`target\`** 的那两个整数，并返回它们的数组下标。
 
@@ -147,7 +146,6 @@ int main() {
         tags: ['滑动窗口', '字符串'],
         source: 'LeetCode',
         language: 'cpp',
-        nextReview: today,
         updatedAt: today,
         statement: `给定一个字符串 \`s\`，请你找出其中不含有重复字符的 **最长子串** 的长度。
 
@@ -261,7 +259,6 @@ for (int r = 0; r < n; ++r) {
         id: 'tpl-cpp-fastio',
         title: 'C++20 竞赛快读骨架',
         language: 'cpp',
-        description: '标准 ios::sync_with_stdio(false) + cin.tie(nullptr) 入口',
         code: `#include <bits/stdc++.h>
 using namespace std;
 
@@ -277,7 +274,6 @@ int main() {
         id: 'tpl-cpp-dsu',
         title: '并查集 (路径压缩 + 按秩合并)',
         language: 'cpp',
-        description: '近 O(1) 连通性维护',
         code: `struct DSU {
     vector<int> p, sz;
     explicit DSU(int n) : p(n), sz(n, 1) { iota(p.begin(), p.end(), 0); }
@@ -296,7 +292,6 @@ int main() {
         id: 'tpl-py-bs',
         title: 'Python 二分答案模板',
         language: 'python',
-        description: '单调谓词最小可行解',
         code: `def first_true(lo: int, hi: int, check) -> int:
     while lo < hi:
         mid = (lo + hi) // 2

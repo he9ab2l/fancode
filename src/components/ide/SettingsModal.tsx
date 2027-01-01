@@ -126,7 +126,7 @@ export function SettingsModal() {
                   Winc 夜航（蓝灰炭底）与 Winc 晴昼（低眩光柔白）
                 </div>
               </div>
-              <div className="flex rounded-[6px] bg-[var(--card)] p-0.5 border border-[var(--border)]">
+              <div className="flex rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] p-0.5">
                 {(
                   [
                     ['dark', '夜航'],
@@ -139,7 +139,7 @@ export function SettingsModal() {
                     type="button"
                     onClick={() => updateConfig({ themeMode: mode })}
                     className={cn(
-                      'rounded-[4px] px-2.5 py-1 text-[11.5px] transition-colors cursor-pointer',
+                      'min-h-[24px] rounded-[4px] px-2.5 py-0.5 text-[11.5px] transition-colors cursor-pointer',
                       config.themeMode === mode
                         ? 'bg-[var(--accent-fill)] font-medium text-[var(--on-accent)]'
                         : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -163,7 +163,7 @@ export function SettingsModal() {
                     type="button"
                     aria-label="减小代码字号"
                     onClick={() => updateConfig({ codeFontSize: config.codeFontSize - 1 })}
-                    className="h-[24px] w-[24px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                    className="h-[24px] w-[24px] rounded-[5px] border border-[var(--control-border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
                   >
                     -
                   </button>
@@ -174,7 +174,7 @@ export function SettingsModal() {
                     type="button"
                     aria-label="增大代码字号"
                     onClick={() => updateConfig({ codeFontSize: config.codeFontSize + 1 })}
-                    className="h-[24px] w-[24px] rounded-[5px] border border-[var(--border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                    className="h-[24px] w-[24px] rounded-[5px] border border-[var(--control-border)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
                   >
                     +
                   </button>
@@ -221,7 +221,7 @@ export function SettingsModal() {
             <div className="space-y-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-[var(--ink)]">执行模式</span>
-                <div className="flex rounded-[6px] bg-[var(--card)] p-0.5 border border-[var(--border)]">
+                <div className="flex rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] p-0.5">
                   {(
                     [
                       ['local-browser', '本地静态预检'],
@@ -233,7 +233,7 @@ export function SettingsModal() {
                       type="button"
                       onClick={() => updateBackend({ mode })}
                       className={cn(
-                        'rounded-[4px] px-2.5 py-1 text-[11.5px] cursor-pointer',
+                        'min-h-[24px] rounded-[4px] px-2.5 py-0.5 text-[11.5px] cursor-pointer',
                         config.backend.mode === mode
                           ? 'bg-[var(--accent-fill)] font-medium text-[var(--on-accent)]'
                           : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -275,20 +275,26 @@ export function SettingsModal() {
                       type="button"
                       disabled={testingHealth}
                       onClick={() => void testBackend()}
-                      className="rounded-[6px] bg-[var(--accent-fill)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-accent)] hover:opacity-90 cursor-pointer"
+                      className="min-h-[24px] rounded-[6px] bg-[var(--accent-fill)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-accent)] hover:opacity-90 cursor-pointer"
                     >
                       {testingHealth ? '连接与同步中…' : '检测连接并同步'}
                     </button>
-                    {healthMsg && (
-                      <span
-                        className={cn(
-                          'text-[11.5px]',
-                          healthMsg.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]',
-                        )}
-                      >
-                        {healthMsg.text}
-                      </span>
-                    )}
+                    <div
+                      role={healthMsg && !healthMsg.ok ? 'alert' : 'status'}
+                      aria-live={healthMsg && !healthMsg.ok ? 'assertive' : 'polite'}
+                      className="min-h-[16px]"
+                    >
+                      {healthMsg && (
+                        <span
+                          className={cn(
+                            'text-[11.5px]',
+                            healthMsg.ok ? 'text-[var(--ok)]' : 'text-[var(--bad)]',
+                          )}
+                        >
+                          {healthMsg.text}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   {(cloudSyncState === 'conflict' || pendingCloudConflict) && (
                     <div
@@ -327,7 +333,7 @@ export function SettingsModal() {
             <div className="space-y-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--group)] p-3">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-[var(--ink)]">模式</span>
-                <div className="flex rounded-[6px] bg-[var(--card)] p-0.5 border border-[var(--border)]">
+                <div className="flex rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] p-0.5">
                   {(
                     [
                       ['offline-heuristic', '离线分析'],
@@ -339,7 +345,7 @@ export function SettingsModal() {
                       type="button"
                       onClick={() => updateAi({ provider })}
                       className={cn(
-                        'rounded-[4px] px-2.5 py-1 text-[11.5px] cursor-pointer',
+                        'min-h-[24px] rounded-[4px] px-2.5 py-0.5 text-[11.5px] cursor-pointer',
                         config.ai.provider === provider
                           ? 'bg-[var(--accent-fill)] font-medium text-[var(--on-accent)]'
                           : 'text-[var(--muted)] hover:text-[var(--ink)]',
@@ -398,13 +404,15 @@ export function SettingsModal() {
                     />
                   </label>
                   <div className="space-y-1">
-                    <label className="flex items-center gap-2 text-[11.5px] text-[var(--muted)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={config.ai.useLocalProxy}
-                        onChange={(e) => updateAi({ useLocalProxy: e.target.checked })}
-                        className="h-3.5 w-3.5 accent-[var(--accent-fill)]"
-                      />
+                    <label className="flex min-h-[24px] items-center gap-1.5 text-[11.5px] text-[var(--muted)] cursor-pointer">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={config.ai.useLocalProxy}
+                          onChange={(e) => updateAi({ useLocalProxy: e.target.checked })}
+                          className="h-4 w-4 accent-[var(--accent-fill)] cursor-pointer"
+                        />
+                      </span>
                       <span>通过本地后端 /api/ai/chat 转发（防 CORS，支持服务端 Key）</span>
                     </label>
                     {config.ai.useLocalProxy && config.backend.mode !== 'api-server' && (
@@ -425,17 +433,17 @@ export function SettingsModal() {
               <button
                 type="button"
                 onClick={handleExport}
-                className="flex items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                className="flex min-h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>导出备份</span>
               </button>
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
+                className="flex min-h-[24px] items-center gap-1.5 rounded-[6px] border border-[var(--control-border)] bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--ink)] hover:bg-[var(--hover)] cursor-pointer"
               >
-                <Upload className="h-3.5 w-3.5" />
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>导入备份</span>
               </button>
               <input
@@ -480,12 +488,14 @@ export function SettingsModal() {
                   <span>重置数据</span>
                 </button>
               )}
-              {dataNotice && (
-                <span className="flex w-full items-center gap-1 text-[11.5px] text-[var(--ok)]">
-                  <Check className="h-3.5 w-3.5" />
-                  {dataNotice}
-                </span>
-              )}
+              <div role="status" aria-live="polite" className="w-full">
+                {dataNotice && (
+                  <span className="flex items-center gap-1 text-[11.5px] text-[var(--ok)]">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    {dataNotice}
+                  </span>
+                )}
+              </div>
             </div>
           </section>
         </div>

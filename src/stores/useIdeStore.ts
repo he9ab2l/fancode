@@ -105,7 +105,6 @@ export interface CloudConflictInfo {
 }
 
 export interface IdeStoreState extends WorkspaceSnapshot {
-  hydrated: boolean
   saving: boolean
   lastSavedAt: string | null
   cloudSyncState: CloudSyncState
@@ -130,7 +129,6 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   syncFromCloud: (options?: { forcePull?: boolean }) => Promise<{ ok: boolean; message: string }>
   resolveCloudConflict: (choice: 'keep-local' | 'use-cloud') => Promise<{ ok: boolean; message: string }>
   retryCloudSync: () => Promise<{ ok: boolean; message: string }>
-  resetCloudSyncState: () => void
   exportWorkspaceJson: () => string
   importWorkspaceJson: (raw: string) => { ok: boolean; error?: string }
   resetWorkspace: () => Promise<void>
@@ -189,12 +187,11 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   renameWhiteboard: (boardId: string, nextTitle: string) => void
   updateWhiteboardScene: (boardId: string, sceneData: string) => void
   deleteWhiteboard: (boardId: string) => void
-  createTemplate: (tpl: Omit<CodeTemplate, 'id'>) => CodeTemplate
-  deleteTemplate: (templateId: string) => void
   insertTemplateIntoActive: (templateId: string) => boolean
 
   // Execution
   runActiveCode: (options?: {
+    tabId?: string
     singleCaseId?: string
     stdin?: string
     mode?: ExecuteRunMode
@@ -472,6 +469,131 @@ if (typeof window !== 'undefined') {
   })
 }
 
+const DEFAULT_PROBLEM_CODE: Partial<Record<LanguageId, string>> = {
+  cpp: `#include <iostream>
+using namespace std;
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    return 0;
+}
+`,
+  c: `#include <stdio.h>
+
+int main(void) {
+    return 0;
+}
+`,
+  python: `import sys
+
+
+def solve() -> None:
+    data = sys.stdin.read().strip()
+    if data:
+        print(data)
+
+
+if __name__ == "__main__":
+    solve()
+`,
+  typescript: `import * as fs from 'node:fs'
+
+function solve(input: string): void {
+  const trimmed = input.trim()
+  if (trimmed) console.log(trimmed)
+}
+
+solve(fs.readFileSync(0, 'utf8'))
+`,
+  javascript: `const fs = require('node:fs')
+
+function solve(input) {
+  const trimmed = input.trim()
+  if (trimmed) console.log(trimmed)
+}
+
+solve(fs.readFileSync(0, 'utf8'))
+`,
+  go: `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+func main() {
+	in := bufio.NewReader(os.Stdin)
+	_ = in
+	fmt.Println()
+}
+`,
+  rust: `use std::io::{self, Read};
+
+fn main() {
+    let mut input = String::new();
+    let _ = io::stdin().read_to_string(&mut input);
+    let trimmed = input.trim();
+    if !trimmed.is_empty() {
+        println!("{trimmed}");
+    }
+}
+`,
+  java: `import java.io.*;
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
+        String line = br.readLine();
+        if (line != null) {
+            System.out.println(line);
+        }
+    }
+}
+`,
+  shell: `#!/usr/bin/env bash
+set -euo pipefail
+
+cat
+`,
+}
+
+export function getDefaultProblemCode(lang: LanguageId): string {
+  return DEFAULT_PROBLEM_CODE[lang] ?? DEFAULT_PROBLEM_CODE.cpp!
+}
+
+function removeTabsForIds(
+  s: IdeStoreState,
+  removedTabIds: Set<string>,
+): Pick<IdeStoreState, 'openTabs' | 'activeTabId' | 'splitTabId'> {
+  const openTabs = s.openTabs.filter((t) => !removedTabIds.has(t.id))
+  const activeTabId =
+    s.activeTabId && removedTabIds.has(s.activeTabId) ? (openTabs[0]?.id ?? null) : s.activeTabId
+  let splitTabId = s.splitTabId && removedTabIds.has(s.splitTabId) ? null : s.splitTabId
+  if (splitTabId && splitTabId === activeTabId) splitTabId = null
+  return { openTabs, activeTabId, splitTabId }
+}
+
+function resetCloudSyncStateInternal() {
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer)
+    cloudSyncTimer = null
+  }
+  pendingCloudSnapshot = null
+  queuedCloudSnap = null
+  syncSeq += 1
+  clearStoredWorkspaceEtag()
+  const ready = isCloudSyncReady(useConfigStore.getState().config.backend)
+  useIdeStore.setState({
+    cloudSyncState: ready ? 'unverified' : 'local',
+    cloudSyncMessage: '',
+    cloudSyncAuthError: false,
+    pendingCloudConflict: null,
+  })
+}
+
 const initial = createInitialWorkspace()
 
 export const useIdeStore = create<IdeStoreState>()((set, get) => {
@@ -491,9 +613,94 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     }, 5000)
   }
 
+  const deleteSingleEntity = (
+    kind: 'file' | 'problem' | 'note' | 'whiteboard',
+    entityId: string,
+  ) => {
+    const cur = get()
+    const tabId = makeTabId(kind, entityId)
+    const prevTab = cur.openTabs.find((t) => t.id === tabId)
+
+    const collectionKey =
+      kind === 'file'
+        ? 'files'
+        : kind === 'problem'
+          ? 'problems'
+          : kind === 'note'
+            ? 'notes'
+            : 'whiteboards'
+
+    const list = cur[collectionKey] as { id: string }[]
+    const idx = list.findIndex((item) => item.id === entityId)
+    if (idx === -1) return
+
+    const hasRunState = kind === 'file' || kind === 'problem'
+    const prevRun = hasRunState ? cur.lastRunByRefId[entityId] : undefined
+
+    const buildPendingUndo = (s: IdeStoreState): PendingUndo => {
+      const common = {
+        index: idx,
+        tab: prevTab,
+        wasActive: s.activeTabId === tabId,
+        wasSplit: s.splitTabId === tabId,
+      }
+      if (kind === 'file') {
+        const item = cur.files[idx]
+        return {
+          ...common,
+          kind: 'file',
+          label: `已删除文件「${item.name}」`,
+          item,
+          lastRunEntry: prevRun ? { refId: entityId, response: prevRun } : undefined,
+        }
+      }
+      if (kind === 'problem') {
+        const item = cur.problems[idx]
+        return {
+          ...common,
+          kind: 'problem',
+          label: `已删除题目「${item.title}」`,
+          item,
+          lastRunEntry: prevRun ? { refId: entityId, response: prevRun } : undefined,
+        }
+      }
+      if (kind === 'note') {
+        const item = cur.notes[idx]
+        return {
+          ...common,
+          kind: 'note',
+          label: `已删除笔记「${getDisplayTitle(item.title, UNTITLED_NOTE_TITLE)}」`,
+          item,
+        }
+      }
+      const item = cur.whiteboards[idx]
+      return {
+        ...common,
+        kind: 'whiteboard',
+        label: `已删除白板「${getDisplayTitle(item.title, UNTITLED_WHITEBOARD_TITLE)}」`,
+        item,
+      }
+    }
+
+    scheduleUndoExpiry()
+    commit((s) => {
+      const tabPatch = removeTabsForIds(s, new Set([tabId]))
+      const patch: Partial<IdeStoreState> = {
+        ...tabPatch,
+        [collectionKey]: (s[collectionKey] as { id: string }[]).filter((x) => x.id !== entityId),
+        pendingUndo: buildPendingUndo(s),
+      }
+      if (hasRunState) {
+        const nextRuns = { ...s.lastRunByRefId }
+        delete nextRuns[entityId]
+        patch.lastRunByRefId = nextRuns
+      }
+      return patch
+    })
+  }
+
   return {
     ...initial,
-    hydrated: false,
     saving: false,
     lastSavedAt: null,
     cloudSyncState: isCloudSyncReady(useConfigStore.getState().config.backend) ? 'unverified' : 'local',
@@ -522,13 +729,11 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       if (saved) {
         set({
           ...saved,
-          hydrated: true,
           cloudSyncState: isCloudSyncReady(backend) ? 'unverified' : 'local',
         })
       } else {
         clearStoredWorkspaceEtag()
         set({
-          hydrated: true,
           cloudSyncState: isCloudSyncReady(backend) ? 'unverified' : 'local',
         })
       }
@@ -554,28 +759,10 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       }
     },
 
-    resetCloudSyncState: () => {
-      if (cloudSyncTimer) {
-        clearTimeout(cloudSyncTimer)
-        cloudSyncTimer = null
-      }
-      pendingCloudSnapshot = null
-      queuedCloudSnap = null
-      syncSeq += 1
-      clearStoredWorkspaceEtag()
-      const ready = isCloudSyncReady(useConfigStore.getState().config.backend)
-      set({
-        cloudSyncState: ready ? 'unverified' : 'local',
-        cloudSyncMessage: '',
-        cloudSyncAuthError: false,
-        pendingCloudConflict: null,
-      })
-    },
-
     retryCloudSync: async () => {
       const backend = useConfigStore.getState().config.backend
       if (!isCloudSyncReady(backend)) {
-        get().resetCloudSyncState()
+        resetCloudSyncStateInternal()
         return { ok: false, message: '请先填写访问令牌' }
       }
       if (cloudSyncTimer) {
@@ -628,7 +815,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     syncFromCloud: async (options) => {
       const backend = useConfigStore.getState().config.backend
       if (!isCloudSyncReady(backend)) {
-        get().resetCloudSyncState()
+        resetCloudSyncStateInternal()
         return { ok: false, message: '请先填写访问令牌' }
       }
       const seq = ++syncSeq
@@ -1090,49 +1277,12 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
       }))
     },
 
-    deleteFile: (fileId) => {
-      const cur = get()
-      const idx = cur.files.findIndex((f) => f.id === fileId)
-      if (idx === -1) return
-      const target = cur.files[idx]
-      const tabId = makeTabId('file', fileId)
-      const prevTab = cur.openTabs.find((t) => t.id === tabId)
-      const prevRun = cur.lastRunByRefId[fileId]
-      scheduleUndoExpiry()
-      commit((s) => {
-        const openTabs = s.openTabs.filter((t) => t.id !== tabId)
-        const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
-        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
-        if (splitTabId && splitTabId === activeTabId) splitTabId = null
-        const nextRuns = { ...s.lastRunByRefId }
-        delete nextRuns[fileId]
-        return {
-          files: s.files.filter((f) => f.id !== fileId),
-          openTabs,
-          activeTabId,
-          splitTabId,
-          lastRunByRefId: nextRuns,
-          pendingUndo: {
-            kind: 'file',
-            label: `已删除文件「${target.name}」`,
-            item: target,
-            index: idx,
-            tab: prevTab,
-            wasActive: s.activeTabId === tabId,
-            wasSplit: s.splitTabId === tabId,
-            lastRunEntry: prevRun ? { refId: fileId, response: prevRun } : undefined,
-          },
-        }
-      })
-    },
+    deleteFile: (fileId) => deleteSingleEntity('file', fileId),
 
     createProblem: (input) => {
       const nextCode = String(get().problems.length + 1)
       const lang = input.language ?? 'cpp'
-      const defaultCode =
-        lang === 'python'
-          ? 'import sys\n\ndef solve() -> None:\n    data = sys.stdin.read().strip()\n    print(data)\n\nif __name__ == "__main__":\n    solve()\n'
-          : '#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    return 0;\n}\n'
+      const defaultCode = getDefaultProblemCode(lang)
       const cases: TestCaseItem[] =
         input.sampleInput || input.sampleOutput
           ? [
@@ -1177,41 +1327,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         ),
       })),
 
-    deleteProblem: (problemId) => {
-      const cur = get()
-      const idx = cur.problems.findIndex((p) => p.id === problemId)
-      if (idx === -1) return
-      const target = cur.problems[idx]
-      const tabId = makeTabId('problem', problemId)
-      const prevTab = cur.openTabs.find((t) => t.id === tabId)
-      const prevRun = cur.lastRunByRefId[problemId]
-      scheduleUndoExpiry()
-      commit((s) => {
-        const openTabs = s.openTabs.filter((t) => t.id !== tabId)
-        const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
-        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
-        if (splitTabId && splitTabId === activeTabId) splitTabId = null
-        const nextRuns = { ...s.lastRunByRefId }
-        delete nextRuns[problemId]
-        return {
-          problems: s.problems.filter((p) => p.id !== problemId),
-          openTabs,
-          activeTabId,
-          splitTabId,
-          lastRunByRefId: nextRuns,
-          pendingUndo: {
-            kind: 'problem',
-            label: `已删除题目「${target.title}」`,
-            item: target,
-            index: idx,
-            tab: prevTab,
-            wasActive: s.activeTabId === tabId,
-            wasSplit: s.splitTabId === tabId,
-            lastRunEntry: prevRun ? { refId: problemId, response: prevRun } : undefined,
-          },
-        }
-      })
-    },
+    deleteProblem: (problemId) => deleteSingleEntity('problem', problemId),
 
     addTestCase: (problemId, input, expect, name) =>
       commit((s) => ({
@@ -1260,36 +1376,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         notes: s.notes.map((n) => (n.id === noteId ? { ...n, ...patch, updatedAt: todayStr() } : n)),
       })),
 
-    deleteNote: (noteId) => {
-      const cur = get()
-      const idx = cur.notes.findIndex((n) => n.id === noteId)
-      if (idx === -1) return
-      const target = cur.notes[idx]
-      const tabId = makeTabId('note', noteId)
-      const prevTab = cur.openTabs.find((t) => t.id === tabId)
-      scheduleUndoExpiry()
-      commit((s) => {
-        const openTabs = s.openTabs.filter((t) => t.id !== tabId)
-        const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
-        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
-        if (splitTabId && splitTabId === activeTabId) splitTabId = null
-        return {
-          notes: s.notes.filter((n) => n.id !== noteId),
-          openTabs,
-          activeTabId,
-          splitTabId,
-          pendingUndo: {
-            kind: 'note',
-            label: `已删除笔记「${getDisplayTitle(target.title, UNTITLED_NOTE_TITLE)}」`,
-            item: target,
-            index: idx,
-            tab: prevTab,
-            wasActive: s.activeTabId === tabId,
-            wasSplit: s.splitTabId === tabId,
-          },
-        }
-      })
-    },
+    deleteNote: (noteId) => deleteSingleEntity('note', noteId),
 
     createWhiteboard: (title = '新思维白板', problemId) => {
       const wb: WhiteboardItem = {
@@ -1324,45 +1411,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         ),
       })),
 
-    deleteWhiteboard: (boardId) => {
-      const cur = get()
-      const idx = cur.whiteboards.findIndex((w) => w.id === boardId)
-      if (idx === -1) return
-      const target = cur.whiteboards[idx]
-      const tabId = makeTabId('whiteboard', boardId)
-      const prevTab = cur.openTabs.find((t) => t.id === tabId)
-      scheduleUndoExpiry()
-      commit((s) => {
-        const openTabs = s.openTabs.filter((t) => t.id !== tabId)
-        const activeTabId = s.activeTabId === tabId ? (openTabs[0]?.id ?? null) : s.activeTabId
-        let splitTabId = s.splitTabId === tabId ? null : s.splitTabId
-        if (splitTabId && splitTabId === activeTabId) splitTabId = null
-        return {
-          whiteboards: s.whiteboards.filter((w) => w.id !== boardId),
-          openTabs,
-          activeTabId,
-          splitTabId,
-          pendingUndo: {
-            kind: 'whiteboard',
-            label: `已删除白板「${getDisplayTitle(target.title, UNTITLED_WHITEBOARD_TITLE)}」`,
-            item: target,
-            index: idx,
-            tab: prevTab,
-            wasActive: s.activeTabId === tabId,
-            wasSplit: s.splitTabId === tabId,
-          },
-        }
-      })
-    },
-
-    createTemplate: (tpl) => {
-      const item: CodeTemplate = { ...tpl, id: makeId('tpl') }
-      commit((s) => ({ templates: [item, ...s.templates] }))
-      return item
-    },
-
-    deleteTemplate: (templateId) =>
-      commit((s) => ({ templates: s.templates.filter((t) => t.id !== templateId) })),
+    deleteWhiteboard: (boardId) => deleteSingleEntity('whiteboard', boardId),
 
     insertTemplateIntoActive: (templateId) => {
       const s = get()
@@ -1389,176 +1438,99 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     runActiveCode: async (options) => {
       const s = get()
       if (s.running) return null
-      const activeTab = s.openTabs.find((t) => t.id === s.activeTabId)
-      if (!activeTab || (activeTab.kind !== 'file' && activeTab.kind !== 'problem')) return null
+      const targetTabId = options?.tabId ?? s.activeTabId
+      const targetTab = s.openTabs.find((t) => t.id === targetTabId)
+      if (!targetTab || (targetTab.kind !== 'file' && targetTab.kind !== 'problem')) return null
 
-      const activeProb =
-        activeTab.kind === 'problem' ? s.problems.find((p) => p.id === activeTab.refId) : null
-      const activeFile =
-        activeTab.kind === 'file' ? s.files.find((f) => f.id === activeTab.refId) : null
+      const prob =
+        targetTab.kind === 'problem' ? s.problems.find((p) => p.id === targetTab.refId) : null
+      const file =
+        targetTab.kind === 'file' ? s.files.find((f) => f.id === targetTab.refId) : null
 
-      if (activeTab.kind === 'problem') {
-        if (!activeProb || !isRunnableLanguage(activeProb.language)) return null
-      } else {
-        if (!activeFile || !isRunnableLanguage(activeFile.language)) return null
-      }
+      const isProblem = targetTab.kind === 'problem'
+      const rawLanguage = isProblem ? prob?.language : file?.language
+      if (!rawLanguage || !isRunnableLanguage(rawLanguage)) return null
+
+      const targetId = isProblem ? prob!.id : file!.id
+      const runMode: ExecuteRunMode = isProblem ? (options?.mode ?? 'cases') : 'stdin'
+      const entryFile = isProblem
+        ? rawLanguage === 'cpp'
+          ? 'main.cpp'
+          : `main.${rawLanguage}`
+        : file!.name
+      const normalizedLang = rawLanguage === 'cpp' ? 'c++20' : rawLanguage
+      const allCases = isProblem ? prob!.cases : []
+      const targetCases =
+        runMode === 'stdin'
+          ? []
+          : options?.singleCaseId
+            ? allCases.filter((c) => c.id === options.singleCaseId)
+            : allCases
+      const targetTitle = isProblem
+        ? `#${prob!.code} ${prob!.title}`
+        : file!.folder
+          ? `${file!.folder}/${file!.name}`
+          : file!.name
+      const workspaceFiles = isProblem
+        ? undefined
+        : s.files
+            .filter((f) => f.folder === file!.folder)
+            .map((f) => ({ path: f.name, content: f.content }))
 
       const backend = useConfigStore.getState().config.backend
       set({ running: true, runnerOpen: true })
 
       try {
-        if (activeTab.kind === 'problem' && activeProb) {
-          const prob = activeProb
-          const runMode: ExecuteRunMode = options?.mode ?? 'cases'
-          const entryFile = prob.language === 'cpp' ? 'main.cpp' : `main.${prob.language}`
-          const lang = prob.language === 'cpp' ? 'c++20' : prob.language
-          const targetCases =
-            runMode === 'stdin'
-              ? []
-              : options?.singleCaseId
-                ? prob.cases.filter((c) => c.id === options.singleCaseId)
-                : prob.cases
-
-          let res: ExecuteResponse
-          try {
-            res = await executeCode(
-              {
-                problemId: prob.id,
-                code: prob.solutionCode,
-                entryFile,
-                language: lang,
-                compiler: 'g++',
-                flags: '-O2 -Wall',
-                timeLimitMs: 2000,
-                memLimitMb: 256,
-                stdin: options?.stdin ?? s.stdinDraft,
-                cases: prob.cases,
-                singleCaseId: runMode === 'stdin' ? undefined : options?.singleCaseId,
-                runMode,
-              },
-              backend,
-            )
-          } catch (err) {
-            res = buildRunErrorResponse(
-              err,
-              resolveCompilerCommand('g++', lang, '-O2 -Wall', entryFile),
-              targetCases,
-            )
-            set((cur) => ({
-              runnerOpen: true,
-              lastRunByRefId: { ...cur.lastRunByRefId, [prob.id]: res },
-            }))
-            return res
-          }
-
-          const record: RunRecord = {
-            id: makeId('run'),
-            targetId: prob.id,
-            targetKind: 'problem',
-            targetTitle: `#${prob.code} ${prob.title}`,
-            language: prob.language,
-            status: !res.compileOk
-              ? 'compile-error'
-              : !res.verified
-                ? 'preview'
-                : runMode === 'stdin'
-                  ? res.runOk === false
-                    ? 'fail'
-                    : 'pass'
-                  : res.passed === res.total
-                    ? 'pass'
-                    : 'fail',
-            verified: res.verified,
-            passed: res.passed,
-            total: res.total,
-            ms: res.ms,
-            createdAt: new Date().toISOString(),
-          }
-
-          if (runMode === 'stdin') {
-            commit((cur) => ({
-              runHistory: [record, ...cur.runHistory].slice(0, 200),
-            }))
-          } else {
-            const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
-            commit((cur) => ({
-              problems: cur.problems.map((p) => {
-                if (p.id !== prob.id) return p
-                const nextCases = p.cases.map((c) => {
-                  const matched = caseMap.get(c.id)
-                  return matched
-                    ? { ...c, status: matched.status, actual: matched.actual, ms: matched.ms }
-                    : c
-                })
-                let nextStatus: ProblemStatus = p.status
-                if (res.verified && res.compileOk && res.total > 0 && res.passed === res.total) {
-                  nextStatus = '已完成'
-                } else if (p.status === '未开始') {
-                  nextStatus = '练习中'
-                }
-                return { ...p, cases: nextCases, status: nextStatus, updatedAt: todayStr() }
-              }),
-              runHistory: [record, ...cur.runHistory].slice(0, 200),
-            }))
-          }
-          set((cur) => ({
-            lastRunByRefId: { ...cur.lastRunByRefId, [prob.id]: res },
-            diagnosticsByTarget: { ...cur.diagnosticsByTarget, [prob.id]: res.diagnostics },
-          }))
-          return res
-        }
-
-        const file = activeFile
-        if (!file) return null
-        const lang = file.language === 'cpp' ? 'c++20' : file.language
-
         let res: ExecuteResponse
         try {
           res = await executeCode(
             {
-              problemId: file.id,
-              code: file.content,
-              entryFile: file.name,
-              files: s.files
-                .filter((f) => f.folder === file.folder)
-                .map((f) => ({ path: f.name, content: f.content })),
-              language: lang,
+              problemId: targetId,
+              code: isProblem ? prob!.solutionCode : file!.content,
+              entryFile,
+              files: workspaceFiles,
+              language: normalizedLang,
               compiler: 'g++',
               flags: '-O2 -Wall',
               timeLimitMs: 2000,
               memLimitMb: 256,
               stdin: options?.stdin ?? s.stdinDraft,
-              cases: [],
-              runMode: 'stdin',
+              cases: allCases,
+              singleCaseId: runMode === 'stdin' ? undefined : options?.singleCaseId,
+              runMode,
             },
             backend,
           )
         } catch (err) {
           res = buildRunErrorResponse(
             err,
-            resolveCompilerCommand('g++', lang, '-O2 -Wall', file.name),
-            [],
+            resolveCompilerCommand('g++', normalizedLang, '-O2 -Wall', entryFile),
+            targetCases,
           )
           set((cur) => ({
             runnerOpen: true,
-            lastRunByRefId: { ...cur.lastRunByRefId, [file.id]: res },
+            lastRunByRefId: { ...cur.lastRunByRefId, [targetId]: res },
           }))
           return res
         }
 
         const record: RunRecord = {
           id: makeId('run'),
-          targetId: file.id,
-          targetKind: 'file',
-          targetTitle: file.folder ? `${file.folder}/${file.name}` : file.name,
-          language: file.language,
+          targetId,
+          targetKind: isProblem ? 'problem' : 'file',
+          targetTitle,
+          language: rawLanguage,
           status: !res.compileOk
             ? 'compile-error'
             : !res.verified
               ? 'preview'
-              : res.runOk === false
-                ? 'fail'
-                : 'pass',
+              : runMode === 'stdin'
+                ? res.runOk === false
+                  ? 'fail'
+                  : 'pass'
+                : res.passed === res.total
+                  ? 'pass'
+                  : 'fail',
           verified: res.verified,
           passed: res.passed,
           total: res.total,
@@ -1566,10 +1538,36 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
           createdAt: new Date().toISOString(),
         }
 
-        commit((cur) => ({ runHistory: [record, ...cur.runHistory].slice(0, 200) }))
+        if (isProblem && runMode !== 'stdin') {
+          const caseMap = new Map(res.caseResults.map((r) => [r.caseId, r]))
+          commit((cur) => ({
+            problems: cur.problems.map((p) => {
+              if (p.id !== targetId) return p
+              const nextCases = p.cases.map((c) => {
+                const matched = caseMap.get(c.id)
+                return matched
+                  ? { ...c, status: matched.status, actual: matched.actual, ms: matched.ms }
+                  : c
+              })
+              let nextStatus: ProblemStatus = p.status
+              if (res.verified && res.compileOk && res.total > 0 && res.passed === res.total) {
+                nextStatus = '已完成'
+              } else if (p.status === '未开始') {
+                nextStatus = '练习中'
+              }
+              return { ...p, cases: nextCases, status: nextStatus, updatedAt: todayStr() }
+            }),
+            runHistory: [record, ...cur.runHistory].slice(0, 200),
+          }))
+        } else {
+          commit((cur) => ({
+            runHistory: [record, ...cur.runHistory].slice(0, 200),
+          }))
+        }
+
         set((cur) => ({
-          lastRunByRefId: { ...cur.lastRunByRefId, [file.id]: res },
-          diagnosticsByTarget: { ...cur.diagnosticsByTarget, [file.id]: res.diagnostics },
+          lastRunByRefId: { ...cur.lastRunByRefId, [targetId]: res },
+          diagnosticsByTarget: { ...cur.diagnosticsByTarget, [targetId]: res.diagnostics },
         }))
         return res
       } finally {
@@ -1585,6 +1583,6 @@ useConfigStore.subscribe((state) => {
   const nextKey = JSON.stringify(state.config.backend)
   if (nextKey !== prevBackendKey) {
     prevBackendKey = nextKey
-    useIdeStore.getState().resetCloudSyncState()
+    resetCloudSyncStateInternal()
   }
 })

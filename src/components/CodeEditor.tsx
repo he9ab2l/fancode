@@ -10,16 +10,29 @@ import { LANGUAGE_META, type LanguageId, type SyntaxDiagnostic } from '../types/
 const isTestEnv = import.meta.env.MODE === 'test'
 type MonacoReactModule = typeof import('@monaco-editor/react')
 
-let monacoBundlePromise: Promise<{ monaco: typeof MonacoNS; reactMod: MonacoReactModule }> | null =
-  null
+interface LoadedMonacoBundle {
+  monaco: typeof MonacoNS
+  reactMod: MonacoReactModule
+}
 
-function loadMonacoEditorBundle() {
+let monacoBundlePromise: Promise<LoadedMonacoBundle> | null = null
+let resolvedMonacoBundle: LoadedMonacoBundle | null = null
+const viewStateByModelPath = new Map<string, MonacoNS.editor.ICodeEditorViewState>()
+
+function loadMonacoEditorBundle(): Promise<LoadedMonacoBundle> {
+  if (resolvedMonacoBundle) {
+    return Promise.resolve(resolvedMonacoBundle)
+  }
   if (!monacoBundlePromise) {
     monacoBundlePromise = Promise.all([
       ensureLocalMonaco(),
       import('@monaco-editor/react'),
     ])
-      .then(([monaco, reactMod]) => ({ monaco, reactMod }))
+      .then(([monaco, reactMod]) => {
+        const bundle = { monaco, reactMod }
+        resolvedMonacoBundle = bundle
+        return bundle
+      })
       .catch((err) => {
         monacoBundlePromise = null
         throw err
@@ -61,12 +74,15 @@ export function CodeEditor({
     })),
   )
 
-  const [editorComp, setEditorComp] = useState<MonacoReactModule['default'] | null>(null)
+  const [editorComp, setEditorComp] = useState<MonacoReactModule['default'] | null>(
+    () => resolvedMonacoBundle?.reactMod.default ?? null,
+  )
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retrySeed, setRetrySeed] = useState(0)
 
-  const monacoRef = useRef<typeof MonacoNS | null>(null)
+  const monacoRef = useRef<typeof MonacoNS | null>(resolvedMonacoBundle?.monaco ?? null)
   const editorRef = useRef<MonacoNS.editor.IStandaloneCodeEditor | null>(null)
+  const prevModelPathRef = useRef<string | undefined>(modelPath)
   const cursorLineRef = useRef(onCursorLineChange)
   const saveRef = useRef(onSaveShortcut)
   const runRef = useRef(onRunShortcut)
@@ -76,6 +92,11 @@ export function CodeEditor({
 
   useEffect(() => {
     if (isTestEnv) return
+    if (resolvedMonacoBundle) {
+      monacoRef.current = resolvedMonacoBundle.monaco
+      setEditorComp(() => resolvedMonacoBundle!.reactMod.default)
+      return
+    }
     let active = true
     setLoadError(null)
     void loadMonacoEditorBundle()
@@ -93,6 +114,38 @@ export function CodeEditor({
     }
   }, [retrySeed])
 
+  // Persist and restore per-file scroll/cursor/selection view state across switches and remounts
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor || isTestEnv) return
+    const prevPath = prevModelPathRef.current
+    if (prevPath && prevPath !== modelPath) {
+      const saved = editor.saveViewState()
+      if (saved) viewStateByModelPath.set(prevPath, saved)
+    }
+    prevModelPathRef.current = modelPath
+    if (modelPath) {
+      const restored = viewStateByModelPath.get(modelPath)
+      if (restored) {
+        queueMicrotask(() => {
+          editorRef.current?.restoreViewState(restored)
+        })
+      }
+    }
+  }, [modelPath, editorComp])
+
+  useEffect(() => {
+    return () => {
+      const editor = editorRef.current
+      const currentPath = prevModelPathRef.current
+      if (editor && currentPath) {
+        const saved = editor.saveViewState()
+        if (saved) viewStateByModelPath.set(currentPath, saved)
+      }
+    }
+  }, [])
+
+  // Narrowed deps: typing does not trigger redundant setModelMarkers churn
   useEffect(() => {
     const editor = editorRef.current
     const monaco = monacoRef.current
@@ -111,7 +164,7 @@ export function CodeEditor({
       }
     })
     monaco.editor.setModelMarkers(model, 'fancode-diag', markers)
-  }, [diagnostics, value, editorComp])
+  }, [diagnostics, modelPath, editorComp])
 
   const editorOptions = useMemo(
     () => ({
@@ -152,7 +205,10 @@ export function CodeEditor({
 
   if (loadError) {
     return (
-      <div className={cn('flex h-full flex-col items-center justify-center gap-2 p-4 text-center', className)}>
+      <div
+        role="alert"
+        className={cn('flex h-full flex-col items-center justify-center gap-2 p-4 text-center', className)}
+      >
         <p className="text-[12.5px] text-[var(--muted)]">{loadError}</p>
         <button
           type="button"
@@ -167,7 +223,11 @@ export function CodeEditor({
 
   if (!editorComp) {
     return (
-      <div className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}>
+      <div
+        role="status"
+        aria-live="polite"
+        className={cn('flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]', className)}
+      >
         正在准备编辑器…
       </div>
     )
@@ -178,6 +238,10 @@ export function CodeEditor({
   const handleMount: OnMount = (editor, monacoInstance) => {
     editorRef.current = editor
     monacoRef.current = monacoInstance
+    if (modelPath) {
+      const saved = viewStateByModelPath.get(modelPath)
+      if (saved) editor.restoreViewState(saved)
+    }
     editor.onDidChangeCursorPosition((e) => {
       cursorLineRef.current?.(e.position.lineNumber)
     })
@@ -196,13 +260,18 @@ export function CodeEditor({
       <EditorComp
         height="100%"
         path={modelPath}
+        keepCurrentModel
         language={monacoLang}
         theme={resolvedTheme === 'dark' ? 'winc-night' : 'winc-day'}
         value={value}
         onChange={(next) => onChange?.(next ?? '')}
         onMount={handleMount}
         loading={
-          <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex h-full items-center justify-center text-[12.5px] text-[var(--muted)]"
+          >
             正在准备编辑器…
           </div>
         }

@@ -16,7 +16,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   )
 }
 
-export function useDialogFocus({
+function useDialogFocus({
   open,
   onClose,
   containerRef,
@@ -96,6 +96,61 @@ export function useDialogFocus({
       }
     }
   }, [open, containerRef, initialFocusRef, skipRestoreFocusRef])
+}
+
+export function useDrawerFocus({
+  open,
+  onClose,
+  containerRef,
+  initialFocusRef,
+}: {
+  open: boolean
+  onClose: () => void
+  containerRef: RefObject<HTMLElement | null>
+  initialFocusRef?: RefObject<HTMLElement | null>
+}) {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    if (!open) return
+    const previousActive =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+
+    const target = initialFocusRef?.current
+    if (target && containerRef.current?.contains(target)) {
+      target.focus()
+    } else if (containerRef.current) {
+      const focusables = getFocusableElements(containerRef.current)
+      if (focusables.length > 0) {
+        focusables[0].focus()
+      } else {
+        containerRef.current.focus()
+      }
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.key !== 'Escape') return
+      // Let modal dialogs handle Escape first when any dialog is mounted
+      if (document.querySelector('[role="dialog"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      onCloseRef.current()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      const active = document.activeElement
+      const shouldRestore =
+        !active ||
+        active === document.body ||
+        (containerRef.current && containerRef.current.contains(active))
+      if (shouldRestore && previousActive && previousActive.isConnected) {
+        previousActive.focus()
+      }
+    }
+  }, [open, containerRef, initialFocusRef])
 }
 
 export function WincModalShell({

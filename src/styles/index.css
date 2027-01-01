@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -6,7 +6,7 @@
  * Winc-inspired Clean Desktop IDE Design System
  * - Light: 「Winc 晴昼」 (low-glare off-white card on quiet cool-gray frame)
  * - Dark:  「Winc 夜航」 (calm blue-charcoal surfaces, no pure black glare)
- * - Contrast: primary >= 7:1 (AAA), secondary >= 4.5:1 (AA), controls >= 3:1
+ * - Contrast: primary >= 7:1 (AAA), secondary >= 4.5:1 (AA), controls >= 3.3:1 (SC 1.4.11)
  */
 :root {
   color-scheme: light;
@@ -25,19 +25,18 @@
   --muted: #5c6370;
   --dim: #616875;
 
-  /* Borders & dividers (restraint + 3:1 accessible control border) */
+  /* Borders & dividers (quiet layout dividers + >=3.3:1 WCAG SC 1.4.11 control borders) */
   --border: rgba(36, 39, 46, 0.1);
-  --popup-border: rgba(36, 39, 46, 0.08);
-  --control-border: rgba(36, 39, 46, 0.24);
-  --tab-divider: rgba(36, 39, 46, 0.12);
+  --popup-border: rgba(36, 39, 46, 0.14);
+  --control-border: #7d8592;
 
   /* Calm Winc blue accent */
   --accent: #2b66d2;
   --accent-fill: #2b66d2;
   --accent-soft: rgba(43, 102, 210, 0.1);
   --on-accent: #ffffff;
-  --tab-active-bg: rgba(43, 102, 210, 0.09);
-  --tab-active-border: rgba(43, 102, 210, 0.26);
+  --tab-active-bg: rgba(43, 102, 210, 0.11);
+  --tab-active-border: #3a70d4;
 
   /* Semantic status (WCAG AA >= 4.5:1 on --card & --group) */
   --ok: #147452;
@@ -46,45 +45,23 @@
   --warn-soft: rgba(148, 93, 5, 0.11);
   --bad: #c23535;
   --bad-soft: rgba(194, 53, 53, 0.1);
-  --info: #2b66d2;
-  --info-soft: rgba(43, 102, 210, 0.1);
   --heat-0-border: #787f8e;
   --heat-1: #5986d6;
   --heat-2: #3d74d4;
   --shadow-segment: 0 1px 2px rgba(15, 18, 24, 0.08);
 
-  /* Compatibility aliases for shared UI primitives */
-  --bg: var(--frame);
-  --surface: var(--card);
-  --surface-2: var(--group);
-  --surface-3: rgba(36, 39, 46, 0.09);
-  --faint: var(--dim);
-  --line: var(--border);
-  --line-2: var(--control-border);
-  --accent-ink: var(--accent);
-
-  /* Winc geometry & rhythm */
-  --island-margin: 6px;
-  --island-gap: 6px;
-  --top-bar: 40px;
-  --status-h: 26px;
+  /* Winc geometry & typography */
   --radius-card: 10px;
-  --radius-lg: 10px;
   --radius-md: 6px;
   --radius-sm: 4px;
   --code-size: 13px;
   --code-lh: 1.55;
-
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-base: 13px;
 
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   --shadow-popup: 0 12px 36px rgba(15, 18, 24, 0.14), 0 2px 8px rgba(15, 18, 24, 0.06);
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 [data-theme='dark'] {
@@ -104,17 +81,16 @@
   --dim: #929aa8;
 
   --border: rgba(212, 216, 223, 0.085);
-  --popup-border: rgba(212, 216, 223, 0.075);
-  --control-border: rgba(212, 216, 223, 0.22);
-  --tab-divider: rgba(212, 216, 223, 0.1);
+  --popup-border: rgba(212, 216, 223, 0.14);
+  --control-border: #78808f;
 
   /* Winc Night splits crisp accent (icons/edges) from muted accent_fill (buttons) */
   --accent: #78aef2;
   --accent-fill: #3d6fc4;
   --accent-soft: rgba(120, 174, 242, 0.13);
   --on-accent: #f4f7fc;
-  --tab-active-bg: rgba(120, 174, 242, 0.12);
-  --tab-active-border: rgba(120, 174, 242, 0.25);
+  --tab-active-bg: rgba(120, 174, 242, 0.13);
+  --tab-active-border: #6da4eb;
 
   --ok: #5fbfa0;
   --ok-soft: rgba(95, 191, 160, 0.14);
@@ -122,21 +98,10 @@
   --warn-soft: rgba(226, 186, 106, 0.14);
   --bad: #f07f7f;
   --bad-soft: rgba(240, 127, 127, 0.14);
-  --info: #78aef2;
-  --info-soft: rgba(120, 174, 242, 0.14);
   --heat-0-border: #6e7685;
   --heat-1: #4578bd;
   --heat-2: #5d93da;
   --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.28);
-
-  --bg: var(--frame);
-  --surface: var(--card);
-  --surface-2: var(--group);
-  --surface-3: rgba(212, 216, 223, 0.09);
-  --faint: var(--dim);
-  --line: var(--border);
-  --line-2: var(--control-border);
-  --accent-ink: var(--accent);
 
   --shadow-popup: 0 18px 48px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.24);
 }
@@ -155,6 +120,18 @@
     height: 100%;
     width: 100%;
     overflow: hidden;
+  }
+
+  /* WCAG 2.2 SC 1.4.10 Reflow: unlock vertical scroll at 320px / 400% zoom */
+  @media (max-width: 767px) {
+    html,
+    body,
+    #root {
+      height: auto;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
   }
 
   body {
@@ -312,6 +289,21 @@ html.theme-switching *::after {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+}
+
+/* Active tab accent indicator (WCAG SC 1.4.11 >= 3:1 non-color-only state cue) */
+.winc-tab-active {
+  border: 1px solid var(--tab-active-border);
+  border-bottom: 2px solid var(--accent);
+  background: var(--tab-active-bg);
+}
+
+/* Narrow-viewport sidebar reflow override */
+@media (max-width: 767px) {
+  .winc-sidebar-shell {
+    width: 100% !important;
+    max-height: 44vh;
+  }
 }
 
 /* Accessible activity heatmap cells (WCAG 2.2 SC 1.4.1 & SC 1.4.11) */

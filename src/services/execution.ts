@@ -1,4 +1,11 @@
 import type { BackendConfig } from '../core/config'
+import {
+  buildBearerHeaders,
+  fetchWithTimeout,
+  normalizeBaseUrl,
+  RequestTimeoutError,
+  resolveBackendUrl,
+} from './http'
 import { checkCppSyntax } from './syntax'
 import type { BackendHealth, CaseExecutionResult, ExecuteRequest, ExecuteResponse } from './types'
 
@@ -36,21 +43,6 @@ export function resolveCompilerCommand(
   const stdToken = lowerLang === 'cpp' ? 'c++20' : lowerLang === 'c' ? 'c17' : lowerLang
   const stdFlag = stdToken ? `-std=${stdToken}` : '-std=c++20'
   return [bin, stdFlag, flags.trim(), fileName].filter(Boolean).join(' ')
-}
-
-async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController()
-  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await fetch(input, { ...init, signal: controller.signal })
-  } finally {
-    globalThis.clearTimeout(timer)
-  }
-}
-
-function buildBackendAuthHeaders(backend: BackendConfig): Record<string, string> {
-  const token = backend.apiToken?.trim()
-  return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
 function normalizeBackendExecuteResponse(
@@ -105,14 +97,14 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
       statusText: '本地预览模式（未连接编译运行后端）',
     }
   }
-  const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
-  const endpoint = `${base}/api/health`
+  const base = normalizeBaseUrl(backend.apiBaseUrl)
+  const endpoint = resolveBackendUrl(backend.apiBaseUrl, '/api/health')
   try {
-    const res = await fetchWithTimeout(
-      endpoint,
-      { method: 'GET', headers: buildBackendAuthHeaders(backend) },
-      HEALTH_TIMEOUT_MS,
-    )
+    const res = await fetchWithTimeout(endpoint, {
+      method: 'GET',
+      headers: buildBearerHeaders(backend.apiToken),
+      timeoutMs: HEALTH_TIMEOUT_MS,
+    })
     if (!res.ok) {
       return {
         ok: false,
@@ -132,7 +124,7 @@ export async function checkBackendHealth(backend: BackendConfig): Promise<Backen
     }
   } catch (err) {
     const msg =
-      err instanceof DOMException && err.name === 'AbortError'
+      err instanceof RequestTimeoutError || (err instanceof DOMException && err.name === 'AbortError')
         ? `连接超时（>${HEALTH_TIMEOUT_MS / 1000}s）`
         : err instanceof Error
           ? err.message
@@ -155,19 +147,12 @@ export async function executeCode(req: ExecuteRequest, backend: BackendConfig): 
         : req.cases
 
   if (backend.mode === 'api-server') {
-    const base = backend.apiBaseUrl.trim().replace(/\/+$/, '')
-    const res = await fetchWithTimeout(
-      `${base}/api/execute`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...buildBackendAuthHeaders(backend),
-        },
-        body: JSON.stringify(req),
-      },
-      EXECUTE_TIMEOUT_MS,
-    )
+    const res = await fetchWithTimeout(resolveBackendUrl(backend.apiBaseUrl, '/api/execute'), {
+      method: 'POST',
+      headers: buildBearerHeaders(backend.apiToken, { json: true }),
+      body: JSON.stringify(req),
+      timeoutMs: EXECUTE_TIMEOUT_MS,
+    })
     if (!res.ok) {
       throw new Error(
         res.status === 401
