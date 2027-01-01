@@ -9,6 +9,7 @@ const execFileAsync = promisify(execFile)
 
 const MAX_OUTPUT_BYTES = 64 * 1024
 const MAX_CASES = 50
+const MAX_WORKSPACE_FILES = 64
 const MAX_CONCURRENT_RUNS = 4
 const MAX_QUEUED_RUNS = 16
 const PROBE_CACHE_TTL_MS = 30000
@@ -505,6 +506,15 @@ export async function stageWorkspaceFiles(workDir, req, options = {}) {
   const writtenFiles = []
 
   if (incomingFiles) {
+    if (incomingFiles.length > MAX_WORKSPACE_FILES) {
+      const errorResult = buildErrorResult(
+        compileCommandLabel,
+        targetCases,
+        `安全校验拦截：单次运行附带文件数量（${incomingFiles.length}）超出 ${MAX_WORKSPACE_FILES} 个上限`,
+        '附带文件数量超出限制，已中止执行。',
+      )
+      return { ok: false, errorResult, safeEntry, sourceFiles: [] }
+    }
     for (const item of incomingFiles) {
       const rel = sanitizeRelativePath(item?.path)
       if (!rel) {

@@ -38,4 +38,17 @@ describe('checkCppSyntax 词法感知静态预检', () => {
     const safeCode = 'int main() { vector<int> a; for (int i = 0; i < (int)a.size(); ++i) {} }'
     expect(checkCppSyntax(safeCode)).toEqual([])
   })
+
+  it('正确识别 C++14 数字分隔符而不误报字符字面量未闭合', () => {
+    const code = [
+      '#include <iostream>',
+      'int main() {',
+      "  const long long MOD = 1'000'000'007;",
+      "  unsigned mask = 0xFF'FF;",
+      '  std::cout << MOD + mask << "\\n";',
+      '  return 0;',
+      '}',
+    ].join('\n')
+    expect(checkCppSyntax(code)).toEqual([])
+  })
 })

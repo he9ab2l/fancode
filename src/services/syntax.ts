@@ -66,6 +66,11 @@ export function checkCppSyntax(code: string): SyntaxDiagnostic[] {
         continue
       }
       if (ch === '\'') {
+        // C++14 digit separator inside numeric literals (e.g. 1'000'000'007, 0xFF'FF)
+        const prev = i > 0 ? raw[i - 1] : ''
+        if (/[0-9a-fA-F]/.test(prev) && next && /[0-9a-fA-F]/.test(next)) {
+          continue
+        }
         inChar = true
         continue
       }

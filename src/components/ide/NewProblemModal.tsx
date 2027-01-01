@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { parseProblemWithAi } from '../../services/ai'
 import { useConfigStore } from '../../stores/useConfigStore'
@@ -29,6 +29,12 @@ export function NewProblemModal({
   const [sampleOutput, setSampleOutput] = useState('')
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   const pasteId = useId()
+
+  useEffect(() => {
+    if (!open) {
+      setParseError(null)
+    }
+  }, [open])
 
   const handleParse = async () => {
     if (!rawPaste.trim()) return

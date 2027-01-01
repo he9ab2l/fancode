@@ -114,6 +114,7 @@ export interface IdeStoreState extends WorkspaceSnapshot {
   pendingUndo: PendingUndo | null
   // Transient UI panels (default collapsed for Winc restraint)
   runnerOpen: boolean
+  runnerTabId: string | null
   aiOpen: boolean
   settingsOpen: boolean
   paletteOpen: boolean
@@ -283,47 +284,144 @@ function buildRunErrorResponse(
 }
 
 const VALID_SIDEBAR_VIEWS = new Set<SidebarView>(['files', 'problems', 'notes', 'stats'])
+const VALID_TAB_KINDS = new Set<IdeTabKind>(['file', 'problem', 'note', 'whiteboard', 'stats'])
 
-/** 严格白名单清洗外部/云端快照，防止恶意或损坏 JSON 覆盖 Zustand Store 方法 */
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v))
+}
+
+function sanitizeFiles(raw: unknown): ProjectFile[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(
+    (x): x is ProjectFile =>
+      isRecord(x) &&
+      typeof x.id === 'string' &&
+      typeof x.name === 'string' &&
+      typeof x.folder === 'string' &&
+      typeof x.language === 'string' &&
+      typeof x.content === 'string',
+  )
+}
+
+function sanitizeProblems(raw: unknown): ProblemItem[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(
+      (x): x is ProblemItem =>
+        isRecord(x) &&
+        typeof x.id === 'string' &&
+        typeof x.title === 'string' &&
+        typeof x.language === 'string' &&
+        typeof x.solutionCode === 'string',
+    )
+    .map((p) => ({
+      ...p,
+      code: typeof p.code === 'string' ? p.code : '',
+      tags: Array.isArray(p.tags) ? p.tags.filter((t): t is string => typeof t === 'string') : [],
+      statement: typeof p.statement === 'string' ? p.statement : '',
+      cases: Array.isArray(p.cases)
+        ? p.cases.filter(
+            (c): c is TestCaseItem =>
+              isRecord(c) &&
+              typeof c.id === 'string' &&
+              typeof c.input === 'string' &&
+              typeof c.expect === 'string',
+          )
+        : [],
+    }))
+}
+
+function sanitizeNotes(raw: unknown, fallback: NoteItem[]): NoteItem[] {
+  if (!Array.isArray(raw)) return fallback
+  return raw.filter(
+    (x): x is NoteItem =>
+      isRecord(x) &&
+      typeof x.id === 'string' &&
+      typeof x.title === 'string' &&
+      typeof x.content === 'string',
+  )
+}
+
+function sanitizeWhiteboards(raw: unknown, fallback: WhiteboardItem[]): WhiteboardItem[] {
+  if (!Array.isArray(raw)) return fallback
+  return raw.filter(
+    (x): x is WhiteboardItem =>
+      isRecord(x) &&
+      typeof x.id === 'string' &&
+      typeof x.title === 'string' &&
+      typeof x.sceneData === 'string',
+  )
+}
+
+function sanitizeTemplates(raw: unknown, fallback: CodeTemplate[]): CodeTemplate[] {
+  if (!Array.isArray(raw)) return fallback
+  return raw.filter(
+    (x): x is CodeTemplate =>
+      isRecord(x) &&
+      typeof x.id === 'string' &&
+      typeof x.title === 'string' &&
+      typeof x.language === 'string' &&
+      typeof x.code === 'string',
+  )
+}
+
+function sanitizeOpenTabs(raw: unknown, fallback: IdeTab[]): IdeTab[] {
+  if (!Array.isArray(raw)) return fallback
+  return raw.filter(
+    (x): x is IdeTab =>
+      isRecord(x) &&
+      typeof x.id === 'string' &&
+      typeof x.refId === 'string' &&
+      typeof x.kind === 'string' &&
+      VALID_TAB_KINDS.has(x.kind as IdeTabKind),
+  )
+}
+
+function sanitizeRunHistory(raw: unknown, fallback: RunRecord[]): RunRecord[] {
+  if (!Array.isArray(raw)) return fallback
+  return raw.filter(
+    (x): x is RunRecord =>
+      isRecord(x) &&
+      typeof x.id === 'string' &&
+      typeof x.targetId === 'string' &&
+      typeof x.targetTitle === 'string' &&
+      typeof x.createdAt === 'string',
+  )
+}
+
+/** 严格白名单清洗外部/云端快照，防止恶意或损坏 JSON 覆盖 Zustand Store 方法或导致渲染崩溃 */
 export function sanitizeWorkspaceSnapshot(raw: unknown): WorkspaceSnapshot | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const input = raw as Record<string, unknown>
-  if (input.version !== 3 || !Array.isArray(input.files) || !Array.isArray(input.problems)) {
+  if (!isRecord(raw)) return null
+  if (raw.version !== 3 || !Array.isArray(raw.files) || !Array.isArray(raw.problems)) {
     return null
   }
   const defaults = createInitialWorkspace()
-  const openTabs = Array.isArray(input.openTabs) ? (input.openTabs as IdeTab[]) : defaults.openTabs
+  const openTabs = sanitizeOpenTabs(raw.openTabs, defaults.openTabs)
   const activeTabId =
-    typeof input.activeTabId === 'string' && openTabs.some((t) => t.id === input.activeTabId)
-      ? input.activeTabId
+    typeof raw.activeTabId === 'string' && openTabs.some((t) => t.id === raw.activeTabId)
+      ? raw.activeTabId
       : (openTabs[0]?.id ?? null)
-  const rawSplit = typeof input.splitTabId === 'string' ? input.splitTabId : null
+  const rawSplit = typeof raw.splitTabId === 'string' ? raw.splitTabId : null
   const splitTabId =
     rawSplit && rawSplit !== activeTabId && openTabs.some((t) => t.id === rawSplit)
       ? rawSplit
       : null
   const sidebarView =
-    typeof input.sidebarView === 'string' && VALID_SIDEBAR_VIEWS.has(input.sidebarView as SidebarView)
-      ? (input.sidebarView as SidebarView)
+    typeof raw.sidebarView === 'string' && VALID_SIDEBAR_VIEWS.has(raw.sidebarView as SidebarView)
+      ? (raw.sidebarView as SidebarView)
       : defaults.sidebarView
 
   return {
     version: 3,
-    folders: Array.isArray(input.folders)
-      ? input.folders.filter((x): x is string => typeof x === 'string')
+    folders: Array.isArray(raw.folders)
+      ? raw.folders.filter((x): x is string => typeof x === 'string')
       : defaults.folders,
-    files: input.files as ProjectFile[],
-    problems: input.problems as ProblemItem[],
-    notes: Array.isArray(input.notes) ? (input.notes as NoteItem[]) : defaults.notes,
-    whiteboards: Array.isArray(input.whiteboards)
-      ? (input.whiteboards as WhiteboardItem[])
-      : defaults.whiteboards,
-    templates: Array.isArray(input.templates)
-      ? (input.templates as CodeTemplate[])
-      : defaults.templates,
-    runHistory: Array.isArray(input.runHistory)
-      ? (input.runHistory as RunRecord[])
-      : defaults.runHistory,
+    files: sanitizeFiles(raw.files),
+    problems: sanitizeProblems(raw.problems),
+    notes: sanitizeNotes(raw.notes, defaults.notes),
+    whiteboards: sanitizeWhiteboards(raw.whiteboards, defaults.whiteboards),
+    templates: sanitizeTemplates(raw.templates, defaults.templates),
+    runHistory: sanitizeRunHistory(raw.runHistory, defaults.runHistory),
     openTabs,
     activeTabId,
     splitTabId,
@@ -709,6 +807,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
     pendingCloudConflict: null,
     pendingUndo: null,
     runnerOpen: false,
+    runnerTabId: null,
     aiOpen: false,
     settingsOpen: false,
     paletteOpen: false,
@@ -960,6 +1059,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         lastRunByRefId: {},
         diagnosticsByTarget: {},
         runnerOpen: false,
+        runnerTabId: null,
         aiOpen: false,
         settingsOpen: false,
         paletteOpen: false,
@@ -1097,7 +1197,7 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         const exists = s.openTabs.some((t) => t.id === id)
         const openTabs: IdeTab[] = exists ? s.openTabs : [...s.openTabs, { id, kind, refId }]
         const splitTabId = reconcileSplitOnActivate(openTabs, s.activeTabId, s.splitTabId, id)
-        return { openTabs, activeTabId: id, splitTabId }
+        return { openTabs, activeTabId: id, splitTabId, runnerTabId: null }
       }),
 
     closeTab: (tabId) =>
@@ -1113,14 +1213,15 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         if (splitTabId && splitTabId === activeTabId) {
           splitTabId = null
         }
-        return { openTabs, activeTabId, splitTabId }
+        const runnerTabId = s.runnerTabId === tabId ? null : s.runnerTabId
+        return { openTabs, activeTabId, splitTabId, runnerTabId }
       }),
 
     setActiveTab: (tabId) =>
       commit((s) => {
         if (!s.openTabs.some((t) => t.id === tabId)) return {}
         const splitTabId = reconcileSplitOnActivate(s.openTabs, s.activeTabId, s.splitTabId, tabId)
-        return { activeTabId: tabId, splitTabId }
+        return { activeTabId: tabId, splitTabId, runnerTabId: null }
       }),
 
     toggleSplitTab: (tabId) =>
@@ -1471,14 +1572,21 @@ export const useIdeStore = create<IdeStoreState>()((set, get) => {
         : file!.folder
           ? `${file!.folder}/${file!.name}`
           : file!.name
+      // For C/C++ standalone files, attach only the entry file plus same-folder headers so sibling
+      // .cpp/.c files with their own main() don't cause duplicate symbol link errors.
+      const isCppLikeFile = !isProblem && (rawLanguage === 'cpp' || rawLanguage === 'c')
       const workspaceFiles = isProblem
         ? undefined
         : s.files
-            .filter((f) => f.folder === file!.folder)
+            .filter((f) => {
+              if (f.folder !== file!.folder) return false
+              if (!isCppLikeFile) return true
+              return f.id === file!.id || /\.(?:h|hpp|hh|hxx)$/i.test(f.name)
+            })
             .map((f) => ({ path: f.name, content: f.content }))
 
       const backend = useConfigStore.getState().config.backend
-      set({ running: true, runnerOpen: true })
+      set({ running: true, runnerOpen: true, runnerTabId: targetTab.id })
 
       try {
         let res: ExecuteResponse

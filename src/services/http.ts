@@ -27,10 +27,6 @@ export interface TimeoutFetchOptions extends Omit<RequestInit, 'signal'> {
   keepalive?: boolean
 }
 
-export interface TimeoutFetchResult {
-  response: Response
-}
-
 export class RequestTimeoutError extends Error {
   readonly timeoutMs: number
 

@@ -236,20 +236,25 @@ export function WincWorkbench() {
       if (sidebarDragRef.current) {
         const finalW = sidebarDragRef.current.currentW
         sidebarDragRef.current = null
+        document.body.style.userSelect = ''
         updateConfig({ sidebarWidth: finalW })
       }
       if (splitDragRef.current) {
         const finalRatio = splitDragRef.current.currentRatio
         splitDragRef.current = null
+        document.body.style.userSelect = ''
         setDraggingSplit(false)
         updateConfig({ splitRatio: finalRatio })
       }
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+    window.addEventListener('blur', onUp)
     return () => {
+      document.body.style.userSelect = ''
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('blur', onUp)
     }
   }, [updateConfig])
 
@@ -330,6 +335,7 @@ export function WincWorkbench() {
               aria-valuemax={400}
               aria-valuenow={sidebarWidth}
               onMouseDown={(e) => {
+                document.body.style.userSelect = 'none'
                 sidebarDragRef.current = { startX: e.clientX, startW: sidebarWidth, currentW: sidebarWidth }
               }}
               onKeyDown={handleSidebarSeparatorKeyDown}
@@ -384,6 +390,7 @@ export function WincWorkbench() {
                           onMouseDown={() => {
                             const rect = panesContainerRef.current?.getBoundingClientRect()
                             if (rect && rect.width > 0) {
+                              document.body.style.userSelect = 'none'
                               splitDragRef.current = {
                                 containerLeft: rect.left,
                                 containerWidth: rect.width,

@@ -18,6 +18,7 @@ import { useDrawerFocus } from './WincModalShell'
 export const RunnerDrawer = memo(function RunnerDrawer() {
   const open = useIdeStore((s) => s.runnerOpen)
   const setOpen = useIdeStore((s) => s.setRunnerOpen)
+  const runnerTabId = useIdeStore((s) => s.runnerTabId)
   const openTabs = useIdeStore((s) => s.openTabs)
   const activeTabId = useIdeStore((s) => s.activeTabId)
   const files = useIdeStore((s) => s.files)
@@ -45,11 +46,20 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
 
   if (!open) return null
 
-  const activeTab = openTabs.find((t) => t.id === activeTabId)
+  const targetTab =
+    (runnerTabId ? openTabs.find((t) => t.id === runnerTabId) : null) ??
+    openTabs.find((t) => t.id === activeTabId) ??
+    null
   const activeProblem =
-    activeTab?.kind === 'problem' ? problems.find((p) => p.id === activeTab.refId) : null
-  const canRun = isTabRunnable(activeTab, files, problems)
-  const lastRun = activeTab && canRun ? (lastRunByRefId[activeTab.refId] ?? null) : null
+    targetTab?.kind === 'problem' ? problems.find((p) => p.id === targetTab.refId) : null
+  const activeFile =
+    targetTab?.kind === 'file' ? files.find((f) => f.id === targetTab.refId) : null
+  const canRun = isTabRunnable(targetTab, files, problems)
+  const lastRun = targetTab && canRun ? (lastRunByRefId[targetTab.refId] ?? null) : null
+  const isShowingSplitTarget = Boolean(targetTab && targetTab.id !== activeTabId)
+  const targetLabel = activeProblem
+    ? `#${activeProblem.code} ${activeProblem.title}`
+    : activeFile?.name ?? null
   const diags = lastRun?.diagnostics ?? []
   const hasStdout = Boolean(lastRun?.stdout)
   const hasStderr = Boolean(lastRun?.stderr)
@@ -143,6 +153,11 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
             >
               诊断 (<span className="num">{diags.length}</span>)
             </button>
+            {isShowingSplitTarget && targetLabel && (
+              <span className="ml-1 truncate rounded-[4px] bg-[var(--group)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--muted)]">
+                分栏 · {targetLabel}
+              </span>
+            )}
           </div>
         ) : (
           <span className="font-medium text-[var(--muted)]">运行输出</span>
@@ -309,7 +324,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                         <button
                           type="button"
                           disabled={running}
-                          onClick={() => void runActiveCode({ singleCaseId: c.id })}
+                          onClick={() => void runActiveCode({ tabId: targetTab?.id, singleCaseId: c.id })}
                           aria-label={`单独运行 ${c.name}`}
                           title="单独运行此用例"
                           className="flex h-6 w-6 min-h-[24px] min-w-[24px] items-center justify-center rounded-[5px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
@@ -399,7 +414,7 @@ export const RunnerDrawer = memo(function RunnerDrawer() {
                     <button
                       type="button"
                       disabled={running}
-                      onClick={() => void runActiveCode({ mode: 'stdin', stdin: stdinDraft })}
+                      onClick={() => void runActiveCode({ tabId: targetTab?.id, mode: 'stdin', stdin: stdinDraft })}
                       className="inline-flex min-h-[24px] items-center gap-1 rounded-[5px] border border-[var(--control-border)] bg-[var(--card)] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
                     >
                       <Play aria-hidden="true" className="h-3 w-3 shrink-0" />

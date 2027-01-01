@@ -1456,4 +1456,91 @@ describe('Winc IDE Workbench', () => {
     const themeBtn = footerButtons.find((b) => b.title.startsWith('主题：'))!
     expect(themeBtn.hasAttribute('aria-label')).toBe(false)
   })
+
+  it('同目录多 C++ 文件仅附带当前入口与头文件，右侧分栏运行后 RunnerDrawer 展示右侧结果，且坏备份元素会被安全过滤', async () => {
+    const store = useIdeStore.getState()
+    // Add a sibling .cpp and a .hpp in 'algorithms' (which already has main.cpp)
+    const siblingCpp = store.createFile('scratch.cpp', 'algorithms', 'int main() { return 0; }')
+    store.createFile('helper.hpp', 'algorithms', '#pragma once\ninline int add(int a,int b){return a+b;}')
+
+    // Left active tab is a non-runnable Note, right split tab is scratch.cpp
+    const note = useIdeStore.getState().notes[0]
+    const scratchTabId = `tab-file-${siblingCpp.id}`
+    useIdeStore.getState().openTab('note', note.id)
+    useIdeStore.getState().toggleSplitTab(scratchTabId)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    act(() => {
+      useConfigStore.getState().updateBackend({
+        mode: 'api-server',
+        apiBaseUrl: 'http://127.0.0.1:3456',
+        apiToken: 'tok-ok',
+      })
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          compileOk: true,
+          runOk: true,
+          stdout: 'SPLIT_OUTPUT_OK',
+          stderr: '',
+          passed: 0,
+          total: 0,
+          ms: 5,
+          caseResults: [],
+          notice: '运行完成（耗时 5 ms）',
+        }),
+        { status: 200 },
+      ),
+    )
+
+    const runSplitBtn = container.querySelector(
+      `button[aria-label="运行分栏 ${siblingCpp.name}"]`,
+    ) as HTMLButtonElement
+    await act(async () => {
+      runSplitBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // Verify sent files include scratch.cpp + helper.hpp, NOT sibling main.cpp
+    const execCall = fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/execute'))
+    expect(execCall).toBeTruthy()
+    const reqBody = JSON.parse(String(execCall![1]?.body)) as {
+      files?: { path: string }[]
+    }
+    const paths = (reqBody.files ?? []).map((f) => f.path)
+    expect(paths).toContain('scratch.cpp')
+    expect(paths).toContain('helper.hpp')
+    expect(paths).not.toContain('main.cpp')
+
+    // RunnerDrawer shows the right split pane's output instead of "当前标签页不支持运行"
+    const drawer = container.querySelector('section[aria-label="运行与测试输出"]')!
+    expect(drawer.textContent).toContain('SPLIT_OUTPUT_OK')
+    expect(drawer.textContent).toContain(`分栏 · ${siblingCpp.name}`)
+    expect(drawer.textContent).not.toContain('当前标签页不支持运行')
+
+    // Corrupted backup entries inside arrays are safely stripped without crashing render
+    const corrupted = JSON.stringify({
+      version: 3,
+      folders: ['lab', 123, null],
+      files: [null, {}, { id: 'ok1', name: 'ok.py', folder: 'lab', language: 'python', content: 'print(1)', updatedAt: '2027-01-01' }],
+      problems: [null, { id: 99 }],
+      notes: [null],
+      whiteboards: [null],
+      templates: [null],
+      runHistory: [null],
+      openTabs: [{ id: 'bad' }, { id: 'tab-file-ok1', kind: 'file', refId: 'ok1' }],
+      activeTabId: 'tab-file-ok1',
+      splitTabId: null,
+      sidebarView: 'files',
+    })
+    expect(useIdeStore.getState().importWorkspaceJson(corrupted).ok).toBe(true)
+    expect(useIdeStore.getState().files).toHaveLength(1)
+    expect(useIdeStore.getState().files[0].name).toBe('ok.py')
+    expect(useIdeStore.getState().problems).toHaveLength(0)
+  })
 })

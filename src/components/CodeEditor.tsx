@@ -83,12 +83,36 @@ export function CodeEditor({
   const monacoRef = useRef<typeof MonacoNS | null>(resolvedMonacoBundle?.monaco ?? null)
   const editorRef = useRef<MonacoNS.editor.IStandaloneCodeEditor | null>(null)
   const prevModelPathRef = useRef<string | undefined>(modelPath)
+  const diagnosticsRef = useRef(diagnostics)
   const cursorLineRef = useRef(onCursorLineChange)
   const saveRef = useRef(onSaveShortcut)
   const runRef = useRef(onRunShortcut)
+  diagnosticsRef.current = diagnostics
   cursorLineRef.current = onCursorLineChange
   saveRef.current = onSaveShortcut
   runRef.current = onRunShortcut
+
+  const applyDiagnosticsMarkers = (
+    editor: MonacoNS.editor.IStandaloneCodeEditor | null,
+    monaco: typeof MonacoNS | null,
+    items: SyntaxDiagnostic[],
+  ) => {
+    if (!editor || !monaco || isTestEnv) return
+    const model = editor.getModel()
+    if (!model) return
+    const markers: MonacoNS.editor.IMarkerData[] = items.map((d) => {
+      const clampedLine = Math.max(1, Math.min(d.line, model.getLineCount()))
+      return {
+        startLineNumber: clampedLine,
+        endLineNumber: clampedLine,
+        startColumn: 1,
+        endColumn: model.getLineMaxColumn(clampedLine),
+        message: d.text,
+        severity: d.level === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+      }
+    })
+    monaco.editor.setModelMarkers(model, 'fancode-diag', markers)
+  }
 
   useEffect(() => {
     if (isTestEnv) return
@@ -147,23 +171,7 @@ export function CodeEditor({
 
   // Narrowed deps: typing does not trigger redundant setModelMarkers churn
   useEffect(() => {
-    const editor = editorRef.current
-    const monaco = monacoRef.current
-    if (!editor || !monaco || isTestEnv) return
-    const model = editor.getModel()
-    if (!model) return
-    const markers: MonacoNS.editor.IMarkerData[] = diagnostics.map((d) => {
-      const clampedLine = Math.max(1, Math.min(d.line, model.getLineCount()))
-      return {
-        startLineNumber: clampedLine,
-        endLineNumber: clampedLine,
-        startColumn: 1,
-        endColumn: model.getLineMaxColumn(clampedLine),
-        message: d.text,
-        severity: d.level === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
-      }
-    })
-    monaco.editor.setModelMarkers(model, 'fancode-diag', markers)
+    applyDiagnosticsMarkers(editorRef.current, monacoRef.current, diagnostics)
   }, [diagnostics, modelPath, editorComp])
 
   const editorOptions = useMemo(
@@ -242,6 +250,7 @@ export function CodeEditor({
       const saved = viewStateByModelPath.get(modelPath)
       if (saved) editor.restoreViewState(saved)
     }
+    applyDiagnosticsMarkers(editor, monacoInstance, diagnosticsRef.current)
     editor.onDidChangeCursorPosition((e) => {
       cursorLineRef.current?.(e.position.lineNumber)
     })

@@ -584,4 +584,34 @@ describe('HTTP 服务端路由与安全边界集成测试', () => {
       await new Promise<void>((resolve) => customServer.close(() => resolve()))
     }
   })
+
+  it('拒绝单次执行附带超过 64 个文件的恶意请求体', async () => {
+    const tooManyFiles = Array.from({ length: 65 }, (_, i) => ({
+      path: `f${i}.h`,
+      content: `// ${i}`,
+    }))
+    const res = await fetch(`${baseUrl}/api/execute`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeader,
+      },
+      body: JSON.stringify({
+        problemId: 'limit-test',
+        code: 'int main(){return 0;}',
+        entryFile: 'main.cpp',
+        files: tooManyFiles,
+        language: 'c++20',
+        compiler: 'g++',
+        flags: '-O2',
+        timeLimitMs: 1000,
+        memLimitMb: 256,
+        cases: [],
+      }),
+    })
+    expect(res.status).toBe(200)
+    const data = (await res.json()) as { compileOk: boolean; stderr: string }
+    expect(data.compileOk).toBe(false)
+    expect(data.stderr).toContain('64')
+  })
 })

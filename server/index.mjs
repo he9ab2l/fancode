@@ -11,6 +11,7 @@ import { createWorkspaceStorage } from './storage.mjs'
 
 const MAX_BODY_BYTES = 1024 * 1024 // 1 MB
 const MAX_WORKSPACE_BYTES = 10 * 1024 * 1024 // 10 MB for workspace snapshots & whiteboards
+const MAX_UPSTREAM_RESPONSE_BYTES = 4 * 1024 * 1024 // 4 MB cap for upstream AI proxy responses
 const DEFAULT_ALLOWED_ORIGINS = ['http://127.0.0.1:5180', 'http://127.0.0.1:5181']
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 const MAX_ERROR_MESSAGE_LENGTH = 300
@@ -158,6 +159,11 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   const mediaType = rawContentType.split(';')[0].trim().toLowerCase()
   if (mediaType !== 'application/json') {
     throw Object.assign(new Error('仅支持 Content-Type: application/json 请求'), { statusCode: 415 })
+  }
+
+  const declaredLength = Number(req.headers['content-length'])
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw Object.assign(new Error(`请求体超出 ${Math.round(maxBytes / (1024 * 1024))}MB 限制`), { statusCode: 413 })
   }
 
   const chunks = []
@@ -433,8 +439,25 @@ function pinnedPostJson(endpointUrl, pinned, { headers, body, signal }) {
           return
         }
         const chunks = []
-        res.on('data', (c) => chunks.push(c))
+        let totalBytes = 0
+        let abortedForSize = false
+        res.on('data', (c) => {
+          if (abortedForSize) return
+          totalBytes += c.length
+          if (totalBytes > MAX_UPSTREAM_RESPONSE_BYTES) {
+            abortedForSize = true
+            res.destroy()
+            req.destroy()
+            rejectPromise(Object.assign(new Error('upstream response too large'), { isTooLarge: true }))
+            return
+          }
+          chunks.push(c)
+        })
+        res.on('error', (err) => {
+          if (!abortedForSize) rejectPromise(err)
+        })
         res.on('end', () => {
+          if (abortedForSize) return
           resolvePromise({
             ok: status >= 200 && status < 300,
             status,
@@ -564,11 +587,14 @@ export async function handleAiProxy(body, options = {}) {
         })
       }
     } catch (err) {
-      if (err?.name === 'AbortError') {
+      if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR') {
         throw createHttpError('上游 AI 接口请求超时', 504)
       }
       if (err?.isRedirect || isRedirectFetchError(err)) {
         throw createHttpError('上游 AI 接口尝试重定向，已出于安全策略拦截', 502)
+      }
+      if (err?.isTooLarge) {
+        throw createHttpError('上游 AI 接口返回内容过大，已拦截', 502)
       }
       throw createHttpError('上游 AI 接口连接失败', 502)
     }

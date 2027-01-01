@@ -1,11 +1,6 @@
 import type * as MonacoNS from 'monaco-editor'
 
 let monacoInitPromise: Promise<typeof MonacoNS> | null = null
-let resolvedMonaco: typeof MonacoNS | null = null
-
-export function getLoadedMonaco(): typeof MonacoNS | null {
-  return resolvedMonaco
-}
 
 /**
  * 按需加载 Monaco 核心编辑器与主流语言语法定义，配置原汁原味 Winc 夜航 / 晴昼 编辑器配色。
@@ -119,7 +114,6 @@ export function ensureLocalMonaco(): Promise<typeof MonacoNS> {
             'editorWidget.border': '#DCDFE6',
           },
         })
-        resolvedMonaco = monacoMod
         return monacoMod
       })
       .catch((err) => {

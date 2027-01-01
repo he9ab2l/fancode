@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -189,6 +189,15 @@ export const WincSidebar = memo(function WincSidebar({
 
   const listRef = useRef<HTMLDivElement>(null)
   const segRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const templateNoticeTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (templateNoticeTimerRef.current !== null) {
+        window.clearTimeout(templateNoticeTimerRef.current)
+      }
+    }
+  }, [])
 
   const activeTab = useMemo(
     () => openTabs.find((t) => t.id === activeTabId) ?? null,
@@ -1026,7 +1035,13 @@ export const WincSidebar = memo(function WincSidebar({
                     onClick={() => {
                       const ok = insertTemplateIntoActive(tpl.id)
                       setTemplateNotice(ok ? `已插入「${tpl.title}」` : '请先打开一个代码或题目标签')
-                      setTimeout(() => setTemplateNotice(''), 2000)
+                      if (templateNoticeTimerRef.current !== null) {
+                        window.clearTimeout(templateNoticeTimerRef.current)
+                      }
+                      templateNoticeTimerRef.current = window.setTimeout(() => {
+                        setTemplateNotice('')
+                        templateNoticeTimerRef.current = null
+                      }, 2000)
                     }}
                     className="flex min-h-[24px] w-full items-center justify-between rounded-[6px] px-2 py-1 text-left text-[12px] text-[var(--ink-2)] hover:bg-[var(--hover)] cursor-pointer"
                   >
